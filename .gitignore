@@ -1,0 +1,29 @@
+# ambiente
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# dados, entregas e progresso de cada aluno (ficam só na sua máquina)
+dados/*
+!dados/.gitkeep
+entregas/*
+!entregas/.gitkeep
+meu-progresso/*
+!meu-progresso/README.md
+labs/**/RELATORIO.md
+
+# cópia do portal para o claude.ai (o GitHub Pages usa docs/)
+portal/dist/
+
+# material interno do autor
+referencia-dsa/
+_arquivo/
+pagina/
+00-plano-do-curso.md
+fontes.md
+labs/_reaproveitar/

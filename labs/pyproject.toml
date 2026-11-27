@@ -1,0 +1,19 @@
+[project]
+name = "curso-agentes"
+version = "0.1.0"
+description = "Labs do curso Agentes de IA com Claude Code"
+requires-python = ">=3.10"
+dependencies = [
+    "claude-agent-sdk",
+    "duckdb",
+    "numpy",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+addopts = "-q -rA"
+norecursedirs = ["_reaproveitar", ".venv"]

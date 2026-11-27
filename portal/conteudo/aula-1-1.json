@@ -1,0 +1,581 @@
+{
+  "id": "1-1",
+  "modulo": "1",
+  "titulo": "Tokens e tokenização",
+  "horas": 3,
+  "objetivos": [
+    "Explicar por que os LLMs cortam o texto em subpalavras e o papel dos bytes",
+    "Treinar e aplicar um BPE à mão e em código, junção por junção",
+    "Medir a fertilidade do Claude em idiomas e tipos de conteúdo diferentes",
+    "Transformar tokens em orçamento de custo e de contexto para um agente"
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "O modelo só entende números",
+        "beats": [
+          { "fala": "Comece com uma pergunta simples: o que o modelo realmente lê quando você digita uma frase? A resposta surpreende. Ele não lê letras, nem palavras. Ele lê números.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 230, "txt": "Os dados chegaram atrasados.", "tam": 48, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Antes de tudo, um programa chamado tokenizador corta o texto em pedaços, e troca cada pedaço por um número: o seu id no vocabulário.",
+            "desenhar": [
+              { "t": "seta", "de": [640, 262], "para": [640, 345], "rotulo": "tokenizador" },
+              { "t": "caixa", "x": 152, "y": 360, "w": 90, "h": 64, "rot": "Os", "tam": 28 },
+              { "t": "caixa", "x": 257, "y": 360, "w": 150, "h": 64, "rot": "␣dados", "tam": 28 },
+              { "t": "caixa", "x": 422, "y": 360, "w": 60, "h": 64, "rot": "␣", "tam": 28 },
+              { "t": "caixa", "x": 497, "y": 360, "w": 100, "h": 64, "rot": "che", "tam": 28 },
+              { "t": "caixa", "x": 612, "y": 360, "w": 140, "h": 64, "rot": "garam", "tam": 28 },
+              { "t": "caixa", "x": 767, "y": 360, "w": 150, "h": 64, "rot": "␣atras", "tam": 28 },
+              { "t": "caixa", "x": 932, "y": 360, "w": 120, "h": 64, "rot": "ados", "tam": 28 },
+              { "t": "caixa", "x": 1067, "y": 360, "w": 60, "h": 64, "rot": ".", "tam": 28 }
+            ] },
+          { "fala": "A frase vira uma lista de inteiros. É só essa lista que entra no modelo. E é só uma lista assim que sai dele, um número de cada vez.",
+            "desenhar": [
+              { "t": "texto", "x": 197, "y": 462, "txt": "0", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 332, "y": 462, "txt": "1", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 452, "y": 462, "txt": "3", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 547, "y": 462, "txt": "4", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 682, "y": 462, "txt": "5", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 842, "y": 462, "txt": "2", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 992, "y": 462, "txt": "6", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 1097, "y": 462, "txt": "7", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 640, "y": 550, "txt": "[0, 1, 3, 4, 5, 2, 6, 7]", "tam": 46, "anc": "meio", "cor": "azul", "fonte": "tit" }
+            ] },
+          { "fala": "Por isso, tudo num LLM é medido em tokens: o tamanho do contexto, o tempo de resposta e o custo. Vamos entender esse corte de ponta a ponta.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "contexto · tempo · custo = tokens", "tam": 38, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Três jeitos de cortar",
+        "beats": [
+          { "fala": "Há três jeitos naturais de cortar um texto: por caractere, por palavra, ou por pedaços de palavra. Cada um cobra um preço diferente.",
+            "desenhar": [
+              { "t": "texto", "x": 220, "y": 200, "txt": "caractere", "tam": 38, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 200, "txt": "palavra", "tam": 38, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 1060, "y": 200, "txt": "subpalavra", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Por caractere, nada fica de fora. Mas a frase de quatro palavras vira vinte e sete posições. Sequências longas deixam o modelo lento e caro.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 230, "w": 260, "h": 300 },
+              { "t": "texto", "x": 220, "y": 300, "txt": "O s ␣ d a d o s", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 220, "y": 340, "txt": "␣ c h e g a r a m", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 220, "y": 380, "txt": "␣ a t r a s …", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 220, "y": 450, "txt": "27 posições", "tam": 32, "anc": "meio", "cor": "vermelho" },
+              { "t": "texto", "x": 220, "y": 500, "txt": "nada fica de fora", "tam": 26, "anc": "meio", "cor": "verde" }
+            ] },
+          { "fala": "Por palavra, a sequência fica curta. Mas o vocabulário explode: conjugações, plurais, siglas e nomes de colunas nunca cabem num dicionário fechado.",
+            "desenhar": [
+              { "t": "caixa", "x": 510, "y": 230, "w": 260, "h": 300 },
+              { "t": "texto", "x": 640, "y": 300, "txt": "Os | dados |", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 340, "txt": "chegaram |", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 380, "txt": "atrasados", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 450, "txt": "4 posições", "tam": 32, "anc": "meio", "cor": "verde" },
+              { "t": "texto", "x": 640, "y": 500, "txt": "dt_ultima_compra = ?", "tam": 26, "anc": "meio", "cor": "vermelho" }
+            ] },
+          { "fala": "Por subpalavra, as palavras comuns viram um pedaço só, e as raras viram alguns pedaços conhecidos. Nada fica de fora, e a sequência continua curta.",
+            "desenhar": [
+              { "t": "caixa", "x": 930, "y": 230, "w": 260, "h": 300, "cor": "azul" },
+              { "t": "texto", "x": 1060, "y": 300, "txt": "Os | ␣dados |", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 1060, "y": 340, "txt": "␣cheg | aram |", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 1060, "y": 380, "txt": "␣atras | ados", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 1060, "y": 450, "txt": "6 posições", "tam": 32, "anc": "meio", "cor": "verde" },
+              { "t": "texto", "x": 1060, "y": 500, "txt": "nada fica de fora", "tam": 26, "anc": "meio", "cor": "verde" }
+            ] },
+          { "fala": "Todos os grandes modelos de hoje usam subpalavras. Então a pergunta passa a ser outra: quais pedaços entram no vocabulário? E quem decide isso?",
+            "desenhar": [
+              { "t": "marca", "x": 930, "y": 548, "w": 260, "h": 14 },
+              { "t": "texto", "x": 640, "y": 640, "txt": "quais pedaços entram no vocabulário?", "tam": 40, "anc": "meio", "cor": "azul", "fonte": "tit" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Bytes: a rede de segurança",
+        "beats": [
+          { "fala": "Para o computador, cada caractere é guardado como um ou mais bytes. Na codificação UTF-8, letras sem acento ocupam um byte. As acentuadas, dois.",
+            "desenhar": [
+              { "t": "texto", "x": 220, "y": 275, "txt": "ação", "tam": 72, "anc": "meio", "fonte": "tit" },
+              { "t": "seta", "de": [330, 255], "para": [440, 255] },
+              { "t": "caixa", "x": 460, "y": 222, "w": 90, "h": 64, "rot": "61", "tam": 28 },
+              { "t": "caixa", "x": 565, "y": 222, "w": 160, "h": 64, "rot": "C3 A7", "tam": 28, "cor": "laranja" },
+              { "t": "caixa", "x": 740, "y": 222, "w": 160, "h": 64, "rot": "C3 A3", "tam": 28, "cor": "laranja" },
+              { "t": "caixa", "x": 915, "y": 222, "w": 90, "h": 64, "rot": "6F", "tam": 28 },
+              { "t": "texto", "x": 730, "y": 340, "txt": "4 caracteres → 6 bytes", "tam": 32, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Um emoji pode ocupar quatro bytes. Mas repare: qualquer texto, em qualquer idioma, é sempre uma sequência de bytes. E um byte só tem duzentos e cinquenta e seis valores possíveis.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 430, "txt": "📊  →  F0 9F 93 8A", "tam": 36, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 495, "txt": "1 byte = 256 valores possíveis", "tam": 36, "anc": "meio", "cor": "azul", "fonte": "tit" }
+            ] },
+          { "fala": "A grande sacada foi começar o vocabulário pelos duzentos e cinquenta e seis bytes. Assim, no pior caso, qualquer texto pode ser cortado byte a byte, e não existe mais token desconhecido.",
+            "desenhar": [
+              { "t": "icone", "nome": "check", "x": 360, "y": 585, "s": 0.5, "cor": "verde" },
+              { "t": "texto", "x": 420, "y": 600, "txt": "sem token desconhecido", "tam": 38, "cor": "verde" }
+            ] },
+          { "fala": "Esse é o byte-level BPE. O GPT-2 popularizou a ideia em 2019, e a maioria dos modelos usa alguma variação dela até hoje.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 670, "txt": "byte-level BPE · GPT-2, 2019", "tam": 30, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "BPE: a ideia",
+        "beats": [
+          { "fala": "O BPE aprende o vocabulário contando. A regra é uma só: junte o par de símbolos vizinhos que aparece mais vezes, e transforme esse par num símbolo novo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "junte o par vizinho mais frequente", "tam": 46, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "É como uma equipe que escreve tanto Business Intelligence que passa a escrever só BI. De tanto aparecer junto, o par vira uma palavra do time.",
+            "desenhar": [
+              { "t": "texto", "x": 330, "y": 340, "txt": "Business Intelligence", "tam": 38, "anc": "meio" },
+              { "t": "seta", "de": [555, 330], "para": [720, 330], "rotulo": "de tanto usar" },
+              { "t": "texto", "x": 800, "y": 350, "txt": "BI", "tam": 72, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "Depois de cada junção, o processo recomeça com o texto já modificado: conta os pares de novo, junta o mais frequente, e assim por diante, até o vocabulário chegar ao tamanho desejado.",
+            "desenhar": [
+              { "t": "seta", "de": [460, 470], "para": [820, 470], "curva": -70, "rotulo": "conta" },
+              { "t": "seta", "de": [820, 520], "para": [460, 520], "curva": -70, "rotulo": "junta" },
+              { "t": "texto", "x": 640, "y": 505, "txt": "repete", "tam": 36, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "O resultado do treino é uma lista ordenada de junções. Guarde a palavra ordem. Ela vai fazer diferença na hora de codificar um texto novo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 665, "txt": "resultado = lista ORDENADA de junções", "tam": 38, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Um corpus de brinquedo",
+        "beats": [
+          { "fala": "Vamos treinar um BPE de verdade, à mão. O corpus tem cinco palavras: caixa, seis vezes. Baixo, cinco. Baixa, quatro. Faixa, três. E caixote, duas.",
+            "desenhar": [
+              { "t": "lista", "x": 120, "y": 210, "tam": 34, "itens": ["caixa × 6", "baixo × 5", "baixa × 4", "faixa × 3", "caixote × 2"] }
+            ] },
+          { "fala": "Cada palavra começa como letras soltas, com um sublinhado marcando o fim da palavra. O fim importa: o a final de caixa não se comporta como o a do meio.",
+            "desenhar": [
+              { "t": "texto", "x": 520, "y": 210, "txt": "c a i x a _", "tam": 34 },
+              { "t": "texto", "x": 520, "y": 261, "txt": "b a i x o _", "tam": 34 },
+              { "t": "texto", "x": 520, "y": 312, "txt": "b a i x a _", "tam": 34 },
+              { "t": "texto", "x": 520, "y": 363, "txt": "f a i x a _", "tam": 34 },
+              { "t": "texto", "x": 520, "y": 414, "txt": "c a i x o t e _", "tam": 34 },
+              { "t": "texto", "x": 860, "y": 210, "txt": "_ = fim da palavra", "tam": 28, "cor": "laranja" }
+            ] },
+          { "fala": "O vocabulário inicial tem dez símbolos: as letras que aparecem, mais o sublinhado. Com ele, o corpus inteiro ocupa cento e vinte e quatro tokens.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 510, "txt": "vocabulário: _ a b c e f i o t x  (10)", "tam": 32, "cor": "azul" },
+              { "t": "texto", "x": 120, "y": 575, "txt": "corpus = 124 tokens", "tam": 42, "fonte": "tit" }
+            ] },
+          { "fala": "A conta: seis vezes seis, mais cinco vezes seis, mais quatro vezes seis, mais três vezes seis, mais duas vezes oito. Cento e vinte e quatro.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 640, "txt": "6×6 + 5×6 + 4×6 + 3×6 + 2×8 = 124", "tam": 30, "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Passo 1: contar os pares",
+        "beats": [
+          { "fala": "Primeiro passo: contar cada par de símbolos vizinhos, somando a frequência da palavra em que ele aparece.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "par vizinho → soma das frequências", "tam": 36, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "O par a, i aparece em todas as palavras: seis, mais cinco, mais quatro, mais três, mais dois. Vinte ao todo. O par i, x também soma vinte.",
+            "desenhar": [
+              { "t": "barras", "x": 110, "y": 250, "w": 560, "h": 280, "valores": [20, 20, 13, 13, 9, 8], "rotulos": ["a i", "i x", "a _", "x a", "b a", "c a"], "cor": "azul" }
+            ] },
+          { "fala": "Temos um empate. Precisamos de uma regra fixa de desempate, para o treino ser reproduzível. Aqui, vence a ordem alfabética do par: a, i.",
+            "desenhar": [
+              { "t": "texto", "x": 760, "y": 300, "txt": "empate: 20 × 20", "tam": 34, "cor": "laranja" },
+              { "t": "texto", "x": 760, "y": 350, "txt": "regra: ordem alfabética", "tam": 30 },
+              { "t": "texto", "x": 760, "y": 410, "txt": "vence: a i", "tam": 42, "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "Junção número um: a mais i vira ai. Em todo o corpus, cada a seguido de i passa a ser um símbolo só.",
+            "desenhar": [
+              { "t": "texto", "x": 760, "y": 490, "txt": "junção 1: a + i → ai", "tam": 36, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Caixa agora é c, ai, x, a, sublinhado. E o corpus cai de cento e vinte e quatro para cento e quatro tokens, porque vinte pares viraram vinte símbolos.",
+            "desenhar": [
+              { "t": "texto", "x": 760, "y": 560, "txt": "c ai x a _", "tam": 34 },
+              { "t": "texto", "x": 760, "y": 625, "txt": "124 → 104 tokens", "tam": 38, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Passos 2 a 6: juntar, juntar, juntar",
+        "beats": [
+          { "fala": "Repetimos. O par mais frequente agora é ai com x, de novo vinte vezes. Junção dois: aix. O corpus vai para oitenta e quatro tokens.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 195, "txt": "passo   junção              contagem   tokens", "tam": 24, "cor": "cinza" },
+              { "t": "texto", "x": 90, "y": 245, "txt": "2        ai + x → aix              20         84", "tam": 28 }
+            ] },
+          { "fala": "Junção três: a com o fim de palavra vira a sublinhado, treze vezes. Junção quatro: aix com a sublinhado vira aixa sublinhado, mais treze.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 300, "txt": "3        a + _ → a_                  13         71", "tam": 28 },
+              { "t": "texto", "x": 90, "y": 355, "txt": "4        aix + a_ → aixa_         13         58", "tam": 28 }
+            ] },
+          { "fala": "Junção cinco: aix com o, sete vezes, que vêm de baixo e de caixote. Junção seis: c com aixa sublinhado, seis vezes. Caixa virou um token só.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 410, "txt": "5        aix + o → aixo             7          51", "tam": 28 },
+              { "t": "texto", "x": 90, "y": 465, "txt": "6        c + aixa_ → caixa_       6          45", "tam": 28, "cor": "azul" }
+            ] },
+          { "fala": "O resultado: dezesseis símbolos no vocabulário, dez iniciais mais seis junções. E o corpus caiu de cento e vinte e quatro para quarenta e cinco tokens. Sessenta e quatro por cento de compressão.",
+            "desenhar": [
+              { "t": "barras", "x": 900, "y": 200, "w": 300, "h": 260, "valores": [124, 45], "rotulos": ["antes", "depois"], "cor": "verde" },
+              { "t": "texto", "x": 1050, "y": 520, "txt": "−64%", "tam": 46, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "Caixa, a palavra mais frequente, virou um token. Caixote, a mais rara, ficou em cinco pedaços. No BPE, frequência vira economia.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 620, "txt": "frequente = barato · raro = caro", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Codificando palavras novas",
+        "beats": [
+          { "fala": "Para tokenizar um texto novo, você parte das letras e aplica as junções exatamente na ordem em que foram aprendidas.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 200, "txt": "letras → junção 1 → junção 2 → … → junção 6", "tam": 34, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "Faixote nunca apareceu no treino. Aplicando as junções, vira f, aixo, t, e, sublinhado. Cinco tokens. Funciona, só que em mais pedaços.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 290, "txt": "faixote", "tam": 34, "fonte": "tit" },
+              { "t": "caixa", "x": 330, "y": 250, "w": 60, "h": 56, "rot": "f", "tam": 26 },
+              { "t": "caixa", "x": 400, "y": 250, "w": 110, "h": 56, "rot": "aixo", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 520, "y": 250, "w": 60, "h": 56, "rot": "t", "tam": 26 },
+              { "t": "caixa", "x": 590, "y": 250, "w": 60, "h": 56, "rot": "e", "tam": 26 },
+              { "t": "caixa", "x": 660, "y": 250, "w": 60, "h": 56, "rot": "_", "tam": 26 }
+            ] },
+          { "fala": "Eixo também nunca apareceu, e nenhuma junção se aplica, porque todas começam pelo par a, i. Fica letra por letra. O vocabulário reflete o corpus, e não a gramática.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 380, "txt": "eixo", "tam": 34, "fonte": "tit" },
+              { "t": "caixa", "x": 330, "y": 340, "w": 60, "h": 56, "rot": "e", "tam": 26 },
+              { "t": "caixa", "x": 400, "y": 340, "w": 60, "h": 56, "rot": "i", "tam": 26 },
+              { "t": "caixa", "x": 470, "y": 340, "w": 60, "h": 56, "rot": "x", "tam": 26 },
+              { "t": "caixa", "x": 540, "y": 340, "w": 60, "h": 56, "rot": "o", "tam": 26 },
+              { "t": "caixa", "x": 610, "y": 340, "w": 60, "h": 56, "rot": "_", "tam": 26 },
+              { "t": "texto", "x": 760, "y": 380, "txt": "reflete o corpus", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "E caixão? O a com til nunca apareceu. Num vocabulário de letras, ele viraria desconhecido. Num BPE de bytes, o a com til vira os seus dois bytes, que sempre existem.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 470, "txt": "caixão", "tam": 34, "fonte": "tit" },
+              { "t": "caixa", "x": 330, "y": 430, "w": 60, "h": 56, "rot": "c", "tam": 26 },
+              { "t": "caixa", "x": 400, "y": 430, "w": 90, "h": 56, "rot": "aix", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 500, "y": 430, "w": 60, "h": 56, "rot": "ã", "tam": 26, "cor": "vermelho" },
+              { "t": "caixa", "x": 570, "y": 430, "w": 60, "h": 56, "rot": "o", "tam": 26 },
+              { "t": "caixa", "x": 640, "y": 430, "w": 60, "h": 56, "rot": "_", "tam": 26 },
+              { "t": "texto", "x": 760, "y": 470, "txt": "ã → C3 A3 (bytes)", "tam": 32, "cor": "verde" }
+            ] },
+          { "fala": "Essa é a essência do BPE. Os tokenizadores de verdade fazem a mesma coisa com bilhões de palavras e dezenas de milhares de junções.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "mesma ideia, bilhões de palavras", "tam": 38, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "BPE, WordPiece e Unigram",
+        "beats": [
+          { "fala": "O BPE é o mais comum, mas há outros dois algoritmos que você vai encontrar quando ler sobre modelos abertos e modelos de embedding.",
+            "desenhar": [
+              { "t": "caixa", "x": 70, "y": 180, "w": 350, "h": 320, "cor": "azul" },
+              { "t": "texto", "x": 245, "y": 235, "txt": "BPE", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 245, "y": 300, "txt": "junta o par", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 245, "y": 340, "txt": "mais frequente", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 245, "y": 430, "txt": "GPT, Llama 3", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "O WordPiece, usado no BERT, também junta pares, mas escolhe o par que mais melhora a probabilidade do texto, e não simplesmente o mais frequente.",
+            "desenhar": [
+              { "t": "caixa", "x": 465, "y": 180, "w": 350, "h": 320 },
+              { "t": "texto", "x": 640, "y": 235, "txt": "WordPiece", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 300, "txt": "junta o par que", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 340, "txt": "mais ajuda o modelo", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 430, "txt": "BERT", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "O Unigram faz o caminho inverso: começa com um vocabulário grande e vai removendo os pedaços que menos fazem falta. A biblioteca SentencePiece implementa BPE e Unigram.",
+            "desenhar": [
+              { "t": "caixa", "x": 860, "y": 180, "w": 350, "h": 320 },
+              { "t": "texto", "x": 1035, "y": 235, "txt": "Unigram", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 1035, "y": 300, "txt": "começa grande", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 1035, "y": 340, "txt": "e vai podando", "tam": 28, "anc": "meio" },
+              { "t": "texto", "x": 1035, "y": 430, "txt": "T5 · SentencePiece", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Para quem constrói agentes, o algoritmo importa menos que a consequência: cada modelo tem o seu vocabulário, e a mesma frase tem contagens diferentes em modelos diferentes.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 600, "txt": "cada modelo, um vocabulário", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Tokenizadores de verdade",
+        "beats": [
+          { "fala": "Um tokenizador de produção tem mais peças em volta do BPE. A primeira é a pré-tokenização: uma regra que separa letras, números, pontuação e espaços antes de qualquer junção.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 200, "txt": "1. pré-tokenização", "tam": 36, "fonte": "tit" },
+              { "t": "texto", "x": 120, "y": 250, "txt": "letras | números | pontuação | espaços", "tam": 28 }
+            ] },
+          { "fala": "Muitos tokenizadores cortam números em grupos de até três dígitos. Um, dois, três, quatro, cinco, seis, sete vira cento e vinte e três, quatrocentos e cinquenta e seis, e sete.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 325, "txt": "1234567 →", "tam": 32 },
+              { "t": "caixa", "x": 290, "y": 290, "w": 80, "h": 52, "rot": "123", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 380, "y": 290, "w": 80, "h": 52, "rot": "456", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 470, "y": 290, "w": 50, "h": 52, "rot": "7", "tam": 26, "cor": "azul" }
+            ] },
+          { "fala": "A segunda peça são os tokens especiais: marcadores de fim de texto, de quem fala na conversa e de chamadas de ferramenta. Estrutura também custa tokens.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 430, "txt": "2. tokens especiais", "tam": 36, "fonte": "tit" },
+              { "t": "texto", "x": 120, "y": 480, "txt": "<fim>  <sistema>  <usuário>  <ferramenta>", "tam": 26, "cor": "laranja" },
+              { "t": "texto", "x": 120, "y": 530, "txt": "estrutura também custa tokens", "tam": 28, "cor": "vermelho" }
+            ] },
+          { "fala": "A terceira é o tamanho do vocabulário. Mais tokens deixam as sequências curtas, mas aumentam a tabela que transforma cada token em vetor. Os vocabulários cresceram com o tempo.",
+            "desenhar": [
+              { "t": "texto", "x": 720, "y": 200, "txt": "3. tamanho (mil tokens)", "tam": 32, "fonte": "tit" },
+              { "t": "barras", "x": 720, "y": 225, "w": 460, "h": 230, "valores": [30, 32, 50, 128], "rotulos": ["BERT", "Llama 2", "GPT-2", "Llama 3"], "cor": "azul" }
+            ] },
+          { "fala": "No GPT-2, essa tabela tinha cinquenta mil linhas de setecentos e sessenta e oito números: trinta e oito milhões de parâmetros. Quase um terço do modelo, só para o vocabulário.",
+            "desenhar": [
+              { "t": "texto", "x": 720, "y": 560, "txt": "50.257 × 768 ≈ 38,6 milhões", "tam": 32, "cor": "verde" },
+              { "t": "texto", "x": 720, "y": 605, "txt": "≈ 31% do GPT-2", "tam": 32, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "E o tokenizador do Claude?",
+        "beats": [
+          { "fala": "A Anthropic não publica o vocabulário do Claude. Mas a documentação dá a ordem de grandeza: um milhão de tokens equivale a cerca de quinhentas e cinquenta e cinco mil palavras, ou dois milhões e meio de caracteres.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 215, "txt": "1 milhão de tokens ≈ 555 mil palavras", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 265, "txt": "≈ 2,5 milhões de caracteres", "tam": 32, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "Fazendo a conta, dá cerca de um vírgula oito token por palavra, e dois caracteres e meio por token. São médias. Não são a verdade para o seu texto.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 345, "txt": "≈ 1,8 token por palavra · ≈ 2,5 caracteres por token", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 640, "y": 395, "txt": "médias, não verdades", "tam": 28, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "Para medir de verdade, use o campo de uso de cada resposta: tokens de entrada, de saída e de cache. No Agent SDK, ele chega no fim de cada consulta, e é assim que você vai medir no lab.",
+            "desenhar": [
+              { "t": "icone", "nome": "terminal", "x": 280, "y": 500, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 370, "y": 510, "txt": "usage: input · output · cache", "tam": 34, "cor": "verde" }
+            ] },
+          { "fala": "E nunca estime tokens do Claude com o tokenizador de outro fornecedor. Os vocabulários são diferentes, e o erro aparece justamente em português, código e números.",
+            "desenhar": [
+              { "t": "icone", "nome": "xis", "x": 280, "y": 620, "s": 0.5, "cor": "vermelho" },
+              { "t": "texto", "x": 360, "y": 635, "txt": "tokenizador de outro fornecedor ≠ Claude", "tam": 32, "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Fertilidade e idioma",
+        "beats": [
+          { "fala": "Para comparar textos e tokenizadores, use a fertilidade: quantos tokens, em média, cada palavra gera.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "fertilidade = tokens ÷ palavras", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Cento e oitenta tokens em cem palavras dão fertilidade um vírgula oito. Quanto mais perto de um, mais palavras inteiras viraram um token só.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 275, "txt": "180 ÷ 100 = 1,8", "tam": 38, "anc": "meio" }
+            ] },
+          { "fala": "O idioma pesa porque o vocabulário é aprendido onde há mais texto, e a internet é majoritariamente em inglês. Acentos e conjugações também quebram palavras em mais pedaços.",
+            "desenhar": [
+              { "t": "barras", "x": 140, "y": 330, "w": 420, "h": 240, "valores": [100, 125], "rotulos": ["inglês", "português"], "cor": "azul" },
+              { "t": "texto", "x": 350, "y": 630, "txt": "(ilustrativo: você mede no lab)", "tam": 24, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "E o tipo de conteúdo pesa tanto quanto o idioma. Números, tabelas, JSON, código e identificadores costumam gastar mais tokens por caractere que um texto corrido.",
+            "desenhar": [
+              { "t": "lista", "x": 720, "y": 370, "tam": 32, "itens": ["números e tabelas", "JSON", "código", "IDs e hashes"], "cor": "laranja" }
+            ] },
+          { "fala": "A solução não é traduzir seus prompts para o inglês. É medir com o seu conteúdo real. No lab, você mede a fertilidade do Claude em seis tipos de texto.",
+            "desenhar": [
+              { "t": "texto", "x": 920, "y": 640, "txt": "não traduza: meça", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Onde os tokens atrapalham",
+        "beats": [
+          { "fala": "Algumas falhas que parecem burrice do modelo nascem dos tokens. Quantos erres há em carro? O modelo não vê c, a, r, r, o. Vê um ou dois pedaços.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 250, "txt": "carro →", "tam": 44, "fonte": "tit" },
+              { "t": "caixa", "x": 290, "y": 208, "w": 110, "h": 56, "rot": "␣car", "tam": 26 },
+              { "t": "caixa", "x": 410, "y": 208, "w": 80, "h": 56, "rot": "ro", "tam": 26 },
+              { "t": "texto", "x": 520, "y": 250, "txt": "quantos r?", "tam": 32, "cor": "cinza" }
+            ] },
+          { "fala": "Para responder, ele precisa ter aprendido como cada pedaço se soletra. Os modelos atuais acertam muitas vezes, mas tarefas de letra por letra continuam frágeis.",
+            "desenhar": [
+              { "t": "texto", "x": 800, "y": 250, "txt": "letra por letra = frágil", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "Números longos são cortados em grupos que não respeitam as casas decimais. As unidades de um número caem num lugar, as do outro, em outro. Por isso a conta sai pior que a de uma calculadora.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 370, "txt": "1234567 → 123 | 456 | 7", "tam": 32 },
+              { "t": "texto", "x": 90, "y": 420, "txt": "2345678 → 234 | 567 | 8", "tam": 32 },
+              { "t": "texto", "x": 800, "y": 395, "txt": "casas desalinhadas", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "E identificadores, como um CPF ou um código de pedido, viram pedaços arbitrários. Pedir ao modelo para redigitar um deles é arriscar a troca de um dígito sem ninguém perceber.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 510, "txt": "CPF, UUID, código de pedido = pedaços arbitrários", "tam": 30 }
+            ] },
+          { "fala": "Daí a regra de projeto: tudo que precisa ser exato vai para uma ferramenta. O modelo decide o que calcular, e o Python ou o SQL calcula.",
+            "desenhar": [
+              { "t": "icone", "nome": "terminal", "x": 420, "y": 625, "s": 0.55, "cor": "verde" },
+              { "t": "texto", "x": 500, "y": 640, "txt": "exato → ferramenta", "tam": 44, "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Tokens viram dinheiro",
+        "beats": [
+          { "fala": "Agora, a conta de custo. Cem mil mensagens de clientes, uma chamada por mensagem, para classificar cada uma numa categoria.",
+            "desenhar": [
+              { "t": "icone", "nome": "balao", "x": 200, "y": 215, "s": 0.6 },
+              { "t": "texto", "x": 280, "y": 230, "txt": "100 mil mensagens", "tam": 44, "fonte": "tit" }
+            ] },
+          { "fala": "Cada chamada leva quatrocentos tokens de instruções fixas e cento e oito da mensagem, e devolve quinze tokens de saída, um JSON curto com a categoria.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 310, "txt": "entrada: 400 fixos + 108 = 508", "tam": 32 },
+              { "t": "texto", "x": 120, "y": 360, "txt": "saída: 15", "tam": 32 }
+            ] },
+          { "fala": "No Haiku, a conta sai por cerca de seis dólares. No Sonnet, cento e dezessete. No Opus, duzentos e trinta e três. Só a escolha do modelo multiplica a conta por quarenta.",
+            "desenhar": [
+              { "t": "barras", "x": 120, "y": 395, "w": 460, "h": 230, "valores": [5.83, 116.6, 233.2], "rotulos": ["Haiku", "Sonnet", "Opus"], "cor": "laranja" },
+              { "t": "texto", "x": 620, "y": 520, "txt": "× 40", "tam": 52, "fonte": "tit", "cor": "vermelho" }
+            ] },
+          { "fala": "Repare que as instruções fixas são quase oitenta por cento da entrada. O que se repete em toda chamada pesa mais do que a diferença entre português e inglês.",
+            "desenhar": [
+              { "t": "texto", "x": 800, "y": 330, "txt": "fixo = 79% da entrada", "tam": 34, "cor": "azul" }
+            ] },
+          { "fala": "É aí que entram o cache de prompt, que barateia a parte repetida, e o processamento em lote, pela metade do preço. Os detalhes ficam para a aula um ponto seis.",
+            "desenhar": [
+              { "t": "texto", "x": 800, "y": 430, "txt": "cache: parte repetida", "tam": 30, "cor": "verde" },
+              { "t": "texto", "x": 800, "y": 480, "txt": "lote: −50%", "tam": 30, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A mesa enche rápido",
+        "beats": [
+          { "fala": "A janela de contexto tem um milhão de tokens. Parece infinita, até um agente rodar um select asterisco numa tabela de vendas.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 220, "txt": "SELECT * FROM vendas", "tam": 42, "fonte": "tit" }
+            ] },
+          { "fala": "Dez mil linhas de oitenta caracteres são oitocentos mil caracteres. Uns trezentos e vinte mil tokens. Quase um terço da janela, num único resultado de ferramenta.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 285, "txt": "10.000 × 80 = 800 mil caracteres ≈ 320 mil tokens", "tam": 30 },
+              { "t": "caixa", "x": 120, "y": 320, "w": 1040, "h": 70 },
+              { "t": "caixa", "x": 120, "y": 320, "w": 333, "h": 70, "preench": true, "cor": "laranja" },
+              { "t": "texto", "x": 286, "y": 368, "txt": "32%", "tam": 34, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 800, "y": 368, "txt": "janela de 1 milhão", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "E mais contexto não é só mais caro. A precisão cai quando a mesa lota. A documentação chama isso de context rot.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 470, "txt": "mesa lotada = context rot", "tam": 40, "anc": "meio", "cor": "vermelho" }
+            ] },
+          { "fala": "A regra: agregue na fonte. Um group by por mês devolve doze linhas, uns quatrocentos tokens. O banco soma, e o agente lê o resumo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 560, "txt": "GROUP BY mes → 12 linhas ≈ 400 tokens", "tam": 32, "anc": "meio", "cor": "verde" },
+              { "t": "texto", "x": 640, "y": 640, "txt": "agregue na fonte", "tam": 46, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Do token ao vetor",
+        "beats": [
+          { "fala": "Último passo desta aula. Dentro do modelo, cada id vira um vetor, uma lista de números, tirada de uma tabela com uma linha por token do vocabulário.",
+            "desenhar": [
+              { "t": "caixa", "x": 520, "y": 180, "w": 560, "h": 280 },
+              { "t": "texto", "x": 545, "y": 230, "txt": "0   _          [ 0,02  −0,31   0,77   0,10 ]", "tam": 24 },
+              { "t": "texto", "x": 545, "y": 280, "txt": "1   a          [ 0,45   0,12  −0,08   0,60 ]", "tam": 24 },
+              { "t": "texto", "x": 545, "y": 330, "txt": "…", "tam": 24 },
+              { "t": "texto", "x": 545, "y": 400, "txt": "15  caixa_   [ 0,12  −0,40   0,88   0,05 ]", "tam": 24, "cor": "azul" }
+            ] },
+          { "fala": "O id quinze, caixa sublinhado, aponta para a linha quinze. Converter um token em vetor é só ler a linha certa da tabela.",
+            "desenhar": [
+              { "t": "texto", "x": 120, "y": 405, "txt": "caixa_", "tam": 38, "fonte": "tit" },
+              { "t": "seta", "de": [270, 395], "para": [505, 395], "rotulo": "id 15", "cor": "azul" },
+              { "t": "marca", "x": 540, "y": 378, "w": 520, "h": 30 }
+            ] },
+          { "fala": "No começo do treino, esses números são aleatórios. Com o treino, tokens usados em contextos parecidos ganham vetores parecidos.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 540, "txt": "aleatório → aprendido", "tam": 40, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "É assim que o significado ganha coordenadas, o assunto da próxima aula. Agora, mãos à obra: no lab, você escreve o seu próprio BPE e mede os tokens do Claude.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 625, "txt": "próxima aula: embeddings · agora: o lab", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "leituras": [
+    { "titulo": "Hugging Face, curso de LLM: Tokenizers", "url": "https://huggingface.co/learn/llm-course/pt/chapter2/4", "idioma": "pt", "nota": "tokenização por palavra, caractere e subpalavra, com código" },
+    { "titulo": "Visão geral dos modelos Claude (tokens, contexto e preços)", "url": "https://platform.claude.com/docs/pt/about-claude/models/overview", "idioma": "pt", "nota": "notas de rodapé sobre o tokenizador atual" },
+    { "titulo": "Janelas de contexto", "url": "https://platform.claude.com/docs/pt/build-with-claude/context-windows", "idioma": "pt" },
+    { "titulo": "Cache de prompt (prefixo, mínimo cacheável e preços)", "url": "https://platform.claude.com/docs/pt/build-with-claude/prompt-caching", "idioma": "pt" },
+    { "titulo": "Hugging Face, curso de LLM: Byte-Pair Encoding tokenization", "url": "https://huggingface.co/learn/llm-course/chapter6/5", "idioma": "en", "nota": "o mesmo algoritmo do lab, com implementação comentada" },
+    { "titulo": "Andrej Karpathy: Let's build the GPT Tokenizer (vídeo)", "url": "https://www.youtube.com/watch?v=zduSFxRajkE", "idioma": "en", "nota": "2 h construindo um tokenizador; legenda automática em português" },
+    { "titulo": "Sennrich, Haddow e Birch (2016): Neural Machine Translation of Rare Words with Subword Units", "url": "https://arxiv.org/abs/1508.07909", "idioma": "en", "nota": "o artigo que levou o BPE para a tokenização" },
+    { "titulo": "tiktoken (tokenizador aberto da OpenAI)", "url": "https://github.com/openai/tiktoken", "idioma": "en", "nota": "para explorar um tokenizador real; não serve para contar tokens do Claude" }
+  ],
+  "quiz": [
+    { "topico": "Granularidade do corte", "secao": "s-granularidade",
+      "pergunta": "Por que os LLMs não tokenizam por palavra inteira?",
+      "opcoes": ["Porque palavras inteiras gastam mais memória de vídeo", "Porque o vocabulário ficaria gigante e palavras novas (siglas, conjugações, nomes de colunas) virariam \"desconhecido\"", "Porque o modelo não consegue ler espaços", "Porque palavras inteiras deixam as sequências longas demais"],
+      "correta": 1, "explicacao": "Nenhum vocabulário fechado cobre todas as palavras. Subpalavras resolvem isso: palavras raras viram pedaços conhecidos, e as sequências continuam curtas." },
+    { "topico": "Bytes e UTF-8", "secao": "s-unicode",
+      "pergunta": "Qual é a vantagem de começar o vocabulário pelos 256 valores de um byte?",
+      "opcoes": ["Garante que qualquer texto, em qualquer idioma ou com emoji, tenha corte possível, sem token desconhecido", "Deixa o vocabulário menor que o de caracteres", "Faz cada caractere virar exatamente um token", "Elimina a necessidade de treinar o tokenizador"],
+      "correta": 0, "explicacao": "Todo texto é uma sequência de bytes. Com os 256 bytes no vocabulário, o pior caso é cortar byte a byte, e nada fica de fora." },
+    { "topico": "BPE: contagem de pares", "secao": "s-bpe",
+      "pergunta": "No corpus da aula (caixa ×6, baixo ×5, baixa ×4, faixa ×3, caixote ×2), quanto vale o par \"x a\" na primeira contagem?",
+      "opcoes": ["6", "20", "15", "13"],
+      "correta": 3, "explicacao": "\"x a\" aparece em caixa (6), baixa (4) e faixa (3): 6 + 4 + 3 = 13. Em baixo e caixote, o x vem seguido de o." },
+    { "topico": "BPE: codificação", "secao": "s-bpe",
+      "pergunta": "Com as 6 junções aprendidas na aula, como fica a palavra \"baixa\"?",
+      "opcoes": ["b | a | i | x | a | _", "baixa_", "b | aixa_", "b | aix | a_"],
+      "correta": 2, "explicacao": "Aplicando em ordem: a+i → ai, ai+x → aix, a+_ → a_, aix+a_ → aixa_. A junção 6 (c + aixa_) não se aplica, porque a palavra começa com b." },
+    { "topico": "BPE: ordem das junções", "secao": "s-algoritmo",
+      "pergunta": "Por que, ao codificar, as junções precisam ser aplicadas na ordem em que foram aprendidas?",
+      "opcoes": ["Porque cada junção foi aprendida sobre o corpus já modificado pelas anteriores; outra ordem produz outros cortes", "Porque a ordem alfabética é obrigatória", "Por desempenho apenas; o resultado seria o mesmo", "Porque as últimas junções são as mais frequentes"],
+      "correta": 0, "explicacao": "A junção aix + a_ só existe depois de a+i, ai+x e a+_. A ordem é parte do que o treino aprendeu." },
+    { "topico": "BPE: substituição sem sobreposição", "secao": "s-algoritmo",
+      "pergunta": "Aplicando a junção \"a a\" na sequência a a a, da esquerda para a direita e sem sobreposição, qual é o resultado?",
+      "opcoes": ["a | aa", "aa | aa", "aa | a", "aaa"],
+      "correta": 2, "explicacao": "Os dois primeiros \"a\" viram \"aa\"; o terceiro fica sozinho, porque não há outro \"a\" depois dele." },
+    { "topico": "Tokenizador do Claude", "secao": "s-claude",
+      "pergunta": "Pela documentação, quantas palavras cabem, em média, em 1 milhão de tokens no tokenizador atual do Claude?",
+      "opcoes": ["Cerca de 1 milhão", "Cerca de 750 mil", "Cerca de 250 mil", "Cerca de 555 mil"],
+      "correta": 3, "explicacao": "A página de modelos diz cerca de 555 mil palavras ou 2,5 milhões de caracteres. Os 750 mil valiam para o tokenizador anterior." },
+    { "topico": "Medir tokens do Claude", "secao": "s-claude",
+      "pergunta": "Você usa o Claude pela assinatura, sem chave de API. Como medir quantos tokens um texto ocupa?",
+      "opcoes": ["Contar com o tiktoken, que é compatível", "Ler o uso (usage) informado no fim da consulta e descontar a sobrecarga fixa medida numa chamada mínima", "Dividir o número de caracteres por 4", "Perguntar ao próprio modelo quantos tokens o texto tem"],
+      "correta": 1, "explicacao": "O usage traz os tokens reais. Como toda chamada carrega instruções e ferramentas, a diferença para uma chamada mínima isola o seu texto." },
+    { "topico": "Fertilidade", "secao": "s-idiomas",
+      "pergunta": "Um texto de 250 palavras gerou 450 tokens. Qual é a fertilidade?",
+      "opcoes": ["1,8", "0,56", "2,5", "200"],
+      "correta": 0, "explicacao": "Fertilidade = tokens ÷ palavras = 450 ÷ 250 = 1,8." },
+    { "topico": "Limitações e ferramentas", "secao": "s-limites",
+      "pergunta": "Um agente precisa somar valores de pedidos e citar os códigos dos pedidos na resposta. Qual é o desenho certo?",
+      "opcoes": ["Pedir ao modelo para somar com cuidado e repetir os códigos", "Usar o maior modelo disponível, que não erra contas", "Somar com SQL ou Python e passar os códigos por campos estruturados, validados", "Converter os números para texto por extenso"],
+      "correta": 2, "explicacao": "Números longos e identificadores viram pedaços arbitrários. O que precisa ser exato vai para uma ferramenta, e identificadores não são redigitados pelo modelo." },
+    { "topico": "Orçamento em tokens", "secao": "s-custo",
+      "pergunta": "No exemplo das 100 mil mensagens, por que trocar a fertilidade de 1,8 por 2,3 mudou pouco o custo?",
+      "opcoes": ["Porque o Haiku não cobra por tokens de entrada", "Porque as instruções fixas, repetidas em toda chamada, são a maior parte da entrada", "Porque a saída é gratuita", "Porque o cache é automático para qualquer tamanho"],
+      "correta": 1, "explicacao": "400 dos 508 tokens de entrada são instruções fixas (79%). A mensagem passa de 108 para 138 tokens: só 6% a mais por chamada." },
+    { "topico": "Tokens e contexto", "secao": "s-contexto",
+      "pergunta": "Um agente executou SELECT * e recebeu 800 mil caracteres de CSV. O que muda no desenho?",
+      "opcoes": ["Nada, a janela de 1 milhão de tokens comporta", "Trocar para um modelo com janela maior", "Converter o resultado para JSON", "Agregar na fonte (GROUP BY, filtros) e limitar o tamanho do que a ferramenta devolve"],
+      "correta": 3, "explicacao": "800 mil caracteres são cerca de 320 mil tokens, um terço da janela, com custo, lentidão e context rot. O banco agrega; o agente lê o resumo." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-1-1",
+    "comando": "corrige a aula 1.1",
+    "missao": [
+      { "titulo": "Implemente o BPE", "html": "<p>Abra <code>labs/aula-1-1/bpe.py</code>: as funções estão definidas, com o contrato no docstring, mas vazias. Implemente <code>treinar</code>, <code>codificar</code>, <code>decodificar</code> e <code>fertilidade</code>, seguindo o pseudocódigo da seção 6 do texto. Use o Claude Code como par, mas entenda cada linha: a análise do Claude na correção olha o seu código.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-1 -k bpe</pre><p>Os testes conferem as 6 junções do exemplo da aula, a ida e volta (codificar e decodificar devolve o texto), o caso <code>a a a</code>, palavras novas e a compressão num corpus real.</p>" },
+      { "titulo": "Treine no corpus em português", "html": "<p>Rode <code>uv run aula-1-1/treinar_corpus.py</code>. Ele treina o seu BPE no <code>corpus_pt.txt</code> (o texto desta aula), com 300 junções, e mostra a compressão e a fertilidade em português e em inglês. Repare quais são as primeiras junções aprendidas e por quê.</p>" },
+      { "titulo": "Meça os tokens do Claude", "html": "<pre>uv run aula-1-1/medir_claude.py</pre><p>São 7 chamadas curtas ao Haiku pela sua assinatura: uma chamada mínima (<code>base</code>) e seis textos (prosa em português, a mesma prosa em inglês, SQL, JSON, números e código Python). Os tokens de cada texto são a diferença para a chamada mínima. Tudo vai para <code>lab.tokens_claude</code>.</p>" },
+      { "titulo": "Compare com o Claude Code", "html": "<p>Peça ao Claude Code um script <code>labs/aula-1-1/comparar.py</code> que imprima, para cada um dos seis textos, palavras, caracteres, tokens do Claude, fertilidade do Claude, caracteres por token e fertilidade do seu BPE (treinado no corpus com 300 junções). No fim, uma linha exatamente no formato <code>razão pt/en (Claude): 1,23</code>.</p>" },
+      { "titulo": "Relatório e entrega", "html": "<p>Escreva <code>labs/aula-1-1/RELATORIO.md</code> com as seções <code>## Meu tokenizador</code>, <code>## Claude</code> e <code>## Custo</code>. Na última, refaça a conta das 100 mil mensagens de 60 palavras usando a fertilidade que <em>você</em> mediu para português, no Haiku 5.5 e no Opus 5.5, com valores em US$.</p><pre>uv run pytest aula-1-1</pre><p>Depois, no Claude Code: <strong>corrige a aula 1.1</strong>.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "BPE correto (junções da aula, ida e volta, sobreposição, palavras novas, compressão), medições completas, comparação com a razão pt/en e relatório com as três seções"],
+      ["Análise do Claude", "30%", "código do BPE claro e correto (desempenho e desempate explicados), leitura crítica das medições e conta de custo coerente com os números medidos"]
+    ]
+  }
+}

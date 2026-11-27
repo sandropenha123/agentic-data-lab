@@ -1,0 +1,1216 @@
+<title>Agentic Data Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<style>
+/* Marca sandropenha · Agentic Data Lab.
+   Layout: portfólio de uma pessoa. Fundo preto com grade técnica sutil, azul como única cor de destaque.
+   O "quadro" escuro com desenho à mão é a assinatura visual (hero e vídeo-aulas), igual nos dois temas.
+   Tema padrão escuro; tema claro inverte só as superfícies. */
+:root{
+  --bg:#07090d; --bg2:#0b0f17; --surface:#10161f; --surface2:#151d2a; --line:#1f2a3a; --line2:#2a374b;
+  --ink:#eaf0f8; --muted:#8b98ac; --blue:#3d7dff; --blue2:#7aa6ff; --on-blue:#ffffff;
+  --blue-soft:rgba(61,125,255,.14); --glow:rgba(61,125,255,.28); --grid:rgba(122,166,255,.05);
+  --ok:#4fd6a0; --ok-soft:rgba(79,214,160,.13); --warn:#ffbf5e; --warn-soft:rgba(255,191,94,.13); --bad:#ff7d7d; --bad-soft:rgba(255,125,125,.13);
+  --board:#0a1121; --board-ink:#e8eefc; --board-muted:#8fa1c0; --board-dot:rgba(122,166,255,.11); --frame:#1c2638;
+  --m-blue:#78a6ff; --m-green:#5fe0aa; --m-red:#ff8484; --m-orange:#ffb84f; --hl-a:rgba(255,212,84,.30);
+  --cap-bg:rgba(5,8,14,.88); --cap-fg:#f1f5fc;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 18px 40px -24px rgba(0,0,0,.8);
+  --f-display:"Sora","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --f-hand:"Caveat","Segoe Print",cursive;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  --bg:#f3f6fb; --bg2:#e9eef7; --surface:#ffffff; --surface2:#f7f9fd; --line:#d8e0ec; --line2:#c6d1e2;
+  --ink:#0a0f1a; --muted:#55627a; --blue:#1f5cff; --blue2:#1746c2; --on-blue:#ffffff;
+  --blue-soft:#e5edff; --glow:rgba(31,92,255,.16); --grid:rgba(10,15,26,.045);
+  --ok:#12845a; --ok-soft:#dcf3e8; --warn:#9a5a00; --warn-soft:#fbeed6; --bad:#c23b33; --bad-soft:#fbe3e0;
+  --shadow:0 1px 0 rgba(10,15,26,.03),0 16px 34px -22px rgba(10,15,26,.35); color-scheme:light}}
+:root[data-theme="light"]{
+  --bg:#f3f6fb; --bg2:#e9eef7; --surface:#ffffff; --surface2:#f7f9fd; --line:#d8e0ec; --line2:#c6d1e2;
+  --ink:#0a0f1a; --muted:#55627a; --blue:#1f5cff; --blue2:#1746c2; --on-blue:#ffffff;
+  --blue-soft:#e5edff; --glow:rgba(31,92,255,.16); --grid:rgba(10,15,26,.045);
+  --ok:#12845a; --ok-soft:#dcf3e8; --warn:#9a5a00; --warn-soft:#fbeed6; --bad:#c23b33; --bad-soft:#fbe3e0;
+  --shadow:0 1px 0 rgba(10,15,26,.03),0 16px 34px -22px rgba(10,15,26,.35); color-scheme:light}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.65;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+h1,h2,h3,h4{font-family:var(--f-display);margin:0;line-height:1.1;text-wrap:balance;letter-spacing:-.025em}
+h1{font-size:clamp(2.4rem,6vw,4.4rem);font-weight:800}
+h2{font-size:clamp(1.5rem,2.8vw,2.1rem);font-weight:700}
+h3{font-size:1.14rem;font-weight:600;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--blue2)}
+button,select,textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:6px}
+code,pre{font-family:var(--f-mono)}
+.kicker{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kicker b{color:var(--blue2);font-weight:500}
+.muted{color:var(--muted)}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.dot{color:var(--blue)}
+.lead{font-size:1.12rem;color:var(--muted);max-width:60ch}
+
+/* botões */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:10px;padding:10px 18px;cursor:pointer;font-weight:600;text-decoration:none;line-height:1.2;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--on-blue);box-shadow:0 10px 26px -12px var(--glow)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.lg{padding:13px 22px;font-size:1.02rem}
+.btn.sm{padding:6px 12px;font-size:.86rem;border-radius:8px}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.ghost:hover{border-color:var(--line2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn svg{width:17px;height:17px;flex:none}
+
+/* topo */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);margin-right:auto;min-width:0}
+.brand svg{width:34px;height:34px;flex:none}
+.wordmark{font-family:var(--f-display);font-weight:700;font-size:1.08rem;letter-spacing:-.03em;white-space:nowrap}
+.wordmark i{font-style:normal;color:var(--blue)}
+.brand .sub{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);white-space:nowrap}
+@media (max-width:520px){.brand .sub{display:none}}
+.nav{display:flex;gap:2px;flex-wrap:wrap}
+.nav a{text-decoration:none;color:var(--muted);padding:7px 12px;border-radius:8px;font-weight:500;font-size:.94rem}
+.nav a:hover{color:var(--ink)}
+.nav a[aria-current="page"]{color:var(--ink);background:var(--surface2)}
+
+main{max-width:1180px;margin:0 auto;display:grid;gap:72px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:44px 120px}
+main.dense{gap:30px}
+.banner{border-radius:12px;padding:11px 15px;font-size:.92rem;background:var(--warn-soft);border:1px solid var(--line)}
+.banner b{color:var(--warn)}
+.sec{display:grid;gap:22px}
+.sec-head{display:grid;gap:8px;max-width:760px}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:.68rem;font-weight:500;padding:3px 10px;border-radius:999px;white-space:nowrap;letter-spacing:.03em;border:1px solid transparent}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-bloqueada{color:var(--muted);border-color:var(--line2)}
+.st-disponivel{color:var(--blue2);background:var(--blue-soft)}
+.st-andamento,.st-aguardando{color:var(--warn);background:var(--warn-soft)}
+.st-concluida,.st-aprovado{color:var(--ok);background:var(--ok-soft)}
+.st-abaixo{color:var(--bad);background:var(--bad-soft)}
+.meter{height:6px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.meter>span{display:block;height:100%;border-radius:4px;background:var(--blue)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:44px;align-items:center;position:relative}
+.hero::before{content:"";position:absolute;right:-8%;top:-30%;width:60%;height:120%;background:radial-gradient(closest-side,var(--glow),transparent);pointer-events:none;z-index:-1}
+@media (max-width:900px){.hero{grid-template-columns:1fr}}
+.hero-txt{display:grid;gap:22px;min-width:0}
+.hero-cta{display:flex;flex-wrap:wrap;gap:10px}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{font-family:var(--f-mono);font-size:.74rem;color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:4px 11px}
+.boardcard{margin:0;background:var(--board);border:1px solid var(--frame);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;
+  background-image:radial-gradient(var(--board-dot) 1px,transparent 1.3px);background-size:24px 24px;display:grid}
+.boardcard svg{width:100%;height:auto;display:block;color:var(--board-ink)}
+.boardcard figcaption{font-family:var(--f-mono);font-size:.74rem;color:var(--board-muted);padding:0 18px 14px;letter-spacing:.04em}
+
+/* cartões */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:860px){.grid3{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:grid;gap:10px;align-content:start;min-width:0;box-shadow:var(--shadow)}
+.card .n{font-family:var(--f-mono);font-size:.78rem;color:var(--blue2)}
+.card p{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:4px;min-width:0}
+.stat b{font-family:var(--f-display);font-weight:800;font-size:1.9rem;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.stat span{font-size:.84rem;color:var(--muted)}
+.next{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;background:var(--surface);border:1px solid var(--blue);border-radius:16px;padding:20px 22px;box-shadow:0 0 0 4px var(--blue-soft)}
+.next>div{flex:1 1 280px;display:grid;gap:4px;min-width:0}
+.owner-box{display:grid;gap:16px}
+
+/* motivação */
+.manifesto{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr);gap:40px;align-items:start}
+@media (max-width:860px){.manifesto{grid-template-columns:1fr;gap:18px}}
+.manifesto .quote{display:grid;gap:16px;font-size:1.12rem;line-height:1.7;border-left:3px solid var(--blue);padding-left:22px}
+.manifesto .sig{font-family:var(--f-display);font-weight:600;font-size:.98rem;color:var(--muted)}
+
+/* trilha */
+.trail{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:m}
+.stop a{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:18px;align-items:center;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px 18px 0;transition:border-color .15s,transform .15s}
+.stop a:hover{border-color:var(--blue);transform:translateX(2px)}
+.stop-num{justify-self:center;font-family:var(--f-display);font-weight:800;font-size:1.9rem;color:var(--line2);letter-spacing:-.04em;line-height:1}
+.stop.st-andamento .stop-num,.stop.st-disponivel .stop-num{color:var(--blue)}
+.stop.st-aprovado .stop-num{color:var(--ok)}
+.stop-body{display:grid;gap:6px;min-width:0}
+.stop-body p{color:var(--muted);font-size:.94rem}
+.stop-meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+@media (max-width:620px){.stop a{grid-template-columns:48px minmax(0,1fr);padding-right:14px}.stop-num{font-size:1.4rem}.stop-st{grid-column:2}}
+
+/* sobre */
+.about{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px;align-items:start}
+@media (max-width:860px){.about{grid-template-columns:1fr;gap:20px}}
+.idcard{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:grid;gap:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.idcard::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent)}
+.avatar{width:64px;height:64px;border-radius:16px;background:var(--bg2);border:1px solid var(--line2);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:1.5rem;letter-spacing:-.04em}
+.avatar i{font-style:normal;color:var(--blue)}
+.idcard h3{font-size:1.4rem}
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:0;position:relative}
+.timeline li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;padding:0 0 22px;position:relative}
+.timeline li::before{content:"";position:absolute;left:118px;top:10px;bottom:-4px;border-left:1px dashed var(--line2)}
+.timeline li:last-child::before{display:none}
+.timeline .per{font-family:var(--f-mono);font-size:.78rem;color:var(--muted);padding-top:2px}
+.timeline .it{display:grid;gap:2px;padding-left:22px;position:relative}
+.timeline .it::before{content:"";position:absolute;left:-5px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--blue)}
+.timeline li:last-child .it::before{background:var(--blue)}
+.timeline .it span{color:var(--muted);font-size:.93rem}
+@media (max-width:520px){.timeline li{grid-template-columns:1fr;gap:4px}.timeline li::before{display:none}.timeline .it{padding-left:0}.timeline .it::before{display:none}}
+
+/* módulo e aula */
+.crumbs{display:flex;flex-wrap:wrap;gap:6px;font-size:.88rem;color:var(--muted)}
+.crumbs a{color:var(--muted);text-decoration:none}
+.crumbs a:hover{color:var(--ink)}
+.page-head{display:grid;gap:12px;max-width:860px}
+.lessons{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.lesson{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;text-decoration:none;color:var(--ink)}
+a.lesson:hover{border-color:var(--blue)}
+.lesson.locked{background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.lesson .lt{display:grid;gap:3px;min-width:0}
+.lesson .lt span{color:var(--muted);font-size:.9rem}
+.tick{width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);display:grid;place-items:center;font-family:var(--f-mono);font-size:.74rem;color:var(--muted)}
+.tick svg{width:20px;height:20px}
+.lesson.st-concluida .tick{border-color:var(--ok);color:var(--ok)}
+.lesson.st-disponivel .tick,.lesson.st-andamento .tick,.lesson.st-aguardando .tick{border-color:var(--blue);color:var(--blue2)}
+.lesson .lr{display:flex;align-items:center;gap:10px}
+.objs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.objs li{font-size:.86rem;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
+.aula-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px;align-items:start}
+@media (max-width:980px){.aula-grid{grid-template-columns:1fr}}
+.side{display:grid;gap:14px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 80px)}
+@media (max-width:980px){.side{position:static}}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:.93rem}
+.big-nota{font-family:var(--f-display);font-weight:800;font-size:2.8rem;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.steps li{display:flex;align-items:center;gap:10px;font-size:.93rem}
+.steps i{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line2);flex:none;display:grid;place-items:center}
+.steps li.ok i{border-color:var(--ok);background:var(--ok);color:var(--bg)}
+.steps li.ok i::after{content:"";width:8px;height:4px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translate(1px,-1px)}
+
+/* player */
+.player{display:grid;gap:12px;min-width:0}
+.stage{position:relative;aspect-ratio:16/9;max-width:100%;border:1px solid var(--frame);border-radius:18px;background:var(--board);overflow:hidden;box-shadow:var(--shadow);
+  background-image:radial-gradient(var(--board-dot) 1px,transparent 1.3px);background-size:26px 26px}
+.stage svg.board{position:absolute;inset:0;width:100%;height:100%;display:block;color:var(--board-ink)}
+.stage:fullscreen{border:0;border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+.tx{font-family:var(--f-hand);font-weight:600;fill:currentColor}
+.tx-tit{font-weight:700}
+.cover{position:absolute;inset:0;display:grid;place-items:center;background:rgba(5,9,18,.55)}
+.cover-in{display:grid;justify-items:center;gap:12px;text-align:center;background:var(--surface);color:var(--ink);border:1px solid var(--line2);border-radius:18px;padding:22px 28px;box-shadow:var(--shadow);max-width:88%}
+.cover-in b{font-family:var(--f-display);font-size:1.1rem}
+.play-big{width:76px;height:76px;border-radius:50%;border:0;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 30px -10px var(--glow)}
+.play-big svg{width:32px;height:32px;margin-left:5px}
+.cap{position:absolute;left:4%;right:4%;bottom:4.5%;background:var(--cap-bg);color:var(--cap-fg);border-radius:10px;padding:8px 14px;font-size:clamp(.78rem,1.7vw,1.02rem);line-height:1.45;text-align:center}
+@media (max-width:520px){.cap{left:2%;right:2%;bottom:3%;padding:5px 8px;border-radius:7px}}
+.pbar{display:flex;gap:2px;height:5px}
+.pbar i{flex:1;border-radius:3px;background:var(--surface2)}
+.pbar i.done{background:var(--blue)}
+.pbar i.cur{background:var(--blue2)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl .sep{flex:1}
+.ctl select{border:1px solid var(--line2);background:var(--surface);border-radius:8px;padding:6px 8px;max-width:100%}
+.ctl label{font-size:.86rem;color:var(--muted)}
+.chapters{list-style:none;margin:0;padding:2px 0 6px;display:flex;gap:8px;overflow-x:auto}
+.chapters button{display:flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid var(--line2);background:var(--surface);border-radius:999px;padding:5px 13px 5px 5px;cursor:pointer;font-size:.86rem}
+.chapters button b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--surface2);font-family:var(--f-mono);font-size:.72rem}
+.chapters button.vista b{background:var(--ok);color:var(--bg)}
+.chapters button.atual{border-color:var(--blue)}
+.chapters button.atual b{background:var(--blue);color:var(--on-blue)}
+.note{font-size:.86rem;color:var(--muted)}
+details.roteiro{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+details.roteiro summary{cursor:pointer;font-weight:600}
+details.roteiro ol{margin:10px 0 0;padding-left:20px;display:grid;gap:10px;font-size:.93rem;color:var(--muted)}
+details.roteiro h4{font-family:var(--f-display);font-size:.98rem;margin-bottom:4px;color:var(--ink)}
+
+/* abas e texto */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:11px 16px;cursor:pointer;color:var(--muted);font-weight:600;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--blue)}
+.tabpanel{padding-top:24px;display:grid;gap:16px;min-width:0}
+.prose{display:grid;gap:15px;max-width:76ch}
+.prose h2{margin-top:18px;font-size:1.5rem;scroll-margin-top:90px}
+.prose h3{margin-top:6px;scroll-margin-top:90px}
+.prose ol,.prose ul{margin:0;padding-left:22px;display:grid;gap:6px}
+.prose code{background:var(--surface2);border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:.85em;overflow-wrap:anywhere}
+.prose pre{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:.84rem;margin:0;white-space:pre;color:var(--ink)}
+.prose .box{background:var(--blue-soft);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:10px;padding:12px 14px}
+.prose .box.alerta{background:var(--warn-soft);border-left-color:var(--warn)}
+.prose pre code{background:none;border:0;padding:0;font-size:inherit}
+.prose .exemplo{border:1px solid var(--line2);border-radius:12px;padding:14px 16px;background:var(--surface);display:grid;gap:10px}
+.prose .exemplo>.rot,.prose .conta>.rot{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--blue2)}
+.prose .conta{font-family:var(--f-mono);font-size:.88rem;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:4px;overflow-x:auto}
+.prose .conta span{white-space:pre}
+.prose .levar{border-top:1px solid var(--line);padding-top:14px}
+.prose .toc{border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--surface)}
+.prose .toc ol{columns:2;column-gap:28px;display:block}
+.prose .toc li{break-inside:avoid;margin-bottom:4px}
+@media (max-width:640px){.prose .toc ol{columns:1}}
+.prose td.n,.prose th.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.prose figure{margin:0}
+.prose details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg2)}
+.prose details[open]{display:grid;gap:10px}
+.prose summary{cursor:pointer;font-weight:600;color:var(--blue2)}
+.prose figcaption{font-size:.85rem;color:var(--muted);margin-top:6px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-weight:500;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.leituras a{font-weight:500}
+.lang{font-family:var(--f-mono);font-size:.68rem;color:var(--muted);border:1px solid var(--line2);border-radius:4px;padding:0 5px;margin-left:6px}
+
+/* quiz */
+.q{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:grid;gap:10px}
+.q fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+.q legend{font-weight:600;padding:0;margin-bottom:6px;font-size:1.02rem}
+.q .topico{font-family:var(--f-mono);font-size:.7rem;color:var(--muted);letter-spacing:.05em}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+.opt:hover{background:var(--surface2)}
+.opt input{margin-top:5px;accent-color:var(--blue)}
+.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.expl{font-size:.92rem;border-left:2px solid var(--line2);padding-left:12px;color:var(--muted)}
+.result{display:grid;gap:14px;background:var(--surface);border:1px solid var(--blue);border-radius:16px;padding:18px 20px}
+.result .top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+.revisar{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.revisar li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;background:var(--surface2);border-radius:10px;padding:9px 12px}
+.revisar b{font-weight:600}
+.linkbtn{background:none;border:0;color:var(--blue2);font-weight:600;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px}
+.plano{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px}
+.plano pre{background:var(--bg2);border-radius:8px;padding:8px;overflow-x:auto;font-size:.8rem;margin:0}
+.plano ul{margin:0;padding-left:18px}
+
+/* lab */
+.missao{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:mi}
+.missao>li{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px 16px 60px;position:relative;display:grid;gap:8px;counter-increment:mi}
+.missao>li::before{content:counter(mi);position:absolute;left:18px;top:15px;width:28px;height:28px;border-radius:8px;background:var(--blue-soft);color:var(--blue2);display:grid;place-items:center;font-family:var(--f-mono);font-size:.85rem;font-weight:500}
+.missao h4{font-family:var(--f-display);font-size:1.02rem}
+.missao .corpo{display:grid;gap:8px;color:var(--muted)}
+.missao pre{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.82rem;margin:0;color:var(--ink)}
+.missao code{background:var(--surface2);padding:1px 5px;border-radius:5px;font-size:.85em}
+.cmd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--blue);border-radius:12px;padding:12px 14px}
+.cmd code{font-size:1rem;color:var(--ink);flex:1;min-width:0}
+.labres{display:grid;gap:10px;background:var(--surface);border:1px solid var(--ok);border-radius:16px;padding:18px 20px}
+.labres p{white-space:pre-wrap;color:var(--muted)}
+
+/* boletim */
+.bol{display:grid;gap:18px}
+.bol-mod{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:grid;gap:10px;min-width:0}
+.bol-mod header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bol-mod header .m{margin-left:auto;font-family:var(--f-mono);font-size:.84rem}
+
+/* professor */
+.fab{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:25;display:flex;align-items:center;gap:10px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 18px 7px 7px;cursor:pointer;box-shadow:0 16px 36px -14px rgba(0,0,0,.7);font-weight:600}
+.fab:hover{border-color:var(--blue)}
+.fab .av,.dr-head .av{width:38px;height:38px;border-radius:50%;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;flex:none}
+.fab svg,.dr-head .av svg{width:20px;height:20px}
+.drawer{position:fixed;top:0;bottom:0;right:0;width:min(460px,100%);z-index:40;background:var(--surface);border-left:1px solid var(--line2);display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px);box-shadow:-20px 0 50px rgba(0,0,0,.4)}
+.dr-head{display:flex;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dr-head div.t{flex:1;min-width:0;display:grid}
+.dr-body{flex:1;overflow-y:auto;padding:16px;display:grid;gap:12px;align-content:start;background:var(--bg2)}
+.msg-u,.msg-a{border-radius:14px;padding:10px 13px;font-size:.94rem;min-width:0;overflow-wrap:anywhere}
+.msg-u{background:var(--blue);color:var(--on-blue);justify-self:end;max-width:88%;white-space:pre-wrap;border-bottom-right-radius:4px}
+.msg-a{background:var(--surface);border:1px solid var(--line);display:grid;gap:8px;border-bottom-left-radius:4px}
+.msg-a pre{background:var(--bg2);border-radius:8px;padding:8px;overflow-x:auto;font-size:.8rem;margin:0}
+.msg-a ul{margin:0;padding-left:18px}
+.dr-foot{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:8px}
+.dr-foot textarea{width:100%;border:1px solid var(--line2);background:var(--bg2);border-radius:10px;padding:10px 12px;min-height:76px;resize:vertical}
+.dr-foot .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dr-foot .row .note{margin-right:auto}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.9rem;max-width:calc(100% - 32px)}
+footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;color:var(--muted);font-size:.86rem;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:22px 110px}
+</style>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#inicio" aria-label="sandropenha, Agentic Data Lab, início">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0b1222" stroke="var(--blue)" stroke-width="1.5"/><path d="M15.5 14.5c-1.2-1.4-3.3-1.9-5-1.1-1.8.8-2 3.1-.3 4.1l3.4 1.9c1.9 1.1 1.7 3.6-.4 4.4-1.8.7-3.8.1-5-1.3" fill="none" stroke="#eaf0f8" stroke-width="2.4" stroke-linecap="round"/><path d="M21 31V13.4m0 0h4.6a4.3 4.3 0 1 1 0 8.6H21" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="31.5" cy="29.5" r="2.2" fill="var(--blue)"/></svg>
+      <span class="wordmark">sandro<i>penha</i></span><span class="sub">/ agentic data lab</span>
+    </a>
+    <nav class="nav" aria-label="Seções">
+      <a href="#inicio" id="nav-inicio">Curso</a>
+      <a href="#trilha" id="nav-trilha">Trilha</a>
+      <a href="#sobre" id="nav-sobre">Sobre</a>
+      <a href="#boletim" id="nav-boletim" hidden>Boletim</a>
+    </nav>
+  </div>
+</header>
+
+<main id="view">
+  <section class="hero"><div class="hero-txt"><span class="kicker"><b>sandropenha</b> / agentic data lab</span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
+</main>
+<footer class="rod"><span><b style="color:var(--ink)">sandro<span style="color:var(--blue)">penha</span></b> · Agentic Data Lab · 2026</span><span>Construído com Claude Code. Conteúdo de estudo aberto.</span></footer>
+
+<button class="fab" id="btn-prof" type="button" aria-haspopup="dialog"><span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span>Professor</button>
+
+<aside class="drawer" id="drawer" hidden aria-label="Professor" role="dialog">
+  <div class="dr-head">
+    <span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span>
+    <div class="t"><h3>Professor</h3><span class="note" id="dr-ctx">Visão geral do curso</span></div>
+    <button class="btn ghost sm" type="button" id="dr-new">Nova conversa</button>
+    <button class="btn ghost sm" type="button" id="dr-close">Fechar</button>
+  </div>
+  <div class="dr-body" id="dr-body"></div>
+  <div class="dr-foot">
+    <label for="dr-in" class="note">Pergunte sobre a aula aberta. O professor explica e dá pistas, mas não entrega a resposta pronta do quiz ou do lab.</label>
+    <textarea id="dr-in" placeholder="Ex.: por que uma chave de API passa na frente da assinatura?"></textarea>
+    <div class="row"><span class="note" id="dr-state"></span><button class="btn sm" type="button" id="dr-stop" hidden>Parar</button><button class="btn primary sm" type="button" id="dr-send">Enviar</button></div>
+  </div>
+</aside>
+
+<script type="application/json" id="dados">__DADOS__</script>
+<script>
+(function(){
+"use strict";
+let EMB = null;
+try { const d = document.getElementById("dados"); if (d && d.textContent.trim().charAt(0) === "{") EMB = JSON.parse(d.textContent); } catch (e) { EMB = null; }
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const r1 = n => Math.round(n * 10) / 10;
+const fmt = n => (n == null ? "—" : r1(n).toFixed(1).replace(".", ","));
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const RM = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
+const idTxt = id => String(id).replace("-", ".");
+
+const S = { curso: null, aulas: {}, prog: {}, ent: {}, notas: {}, db: null, owner: null, dbState: "carregando", sample: null, route: null };
+const P = { aulaId: null, rate: 1, tab: "texto" };
+const CHAT = { turns: [], ctl: null, busy: false, disabled: "" };
+let RESTORE = {};
+const dono = () => S.owner === true;
+
+const ICO = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',
+  cc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></svg>',
+  full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'
+};
+
+/* ================= dados e notas ================= */
+const allAulas = () => S.curso ? S.curso.modulos.flatMap(m => m.aulas.map(a => Object.assign({ mod: m }, a))) : [];
+const findAula = id => allAulas().find(a => a.id === id);
+const crit = () => (S.curso && S.curso.criterio) || { pesoQuiz: .3, pesoLab: .7, minimo: 7 };
+function notaAula(id) {
+  const p = S.prog[id] || {}, n = S.notas[id] || {};
+  const q = typeof p.quizMelhor === "number" ? p.quizMelhor : null, l = typeof n.lab === "number" ? n.lab : null;
+  if (q === null || l === null) return null;
+  const c = crit(); return r1(q * c.pesoQuiz + l * c.pesoLab);
+}
+function statusAula(a) {
+  if (!a.liberada) return "bloqueada";
+  if (!dono()) return "disponivel";
+  const nota = notaAula(a.id);
+  if (nota !== null) return nota >= crit().minimo ? "concluida" : "abaixo";
+  const p = S.prog[a.id], n = S.notas[a.id];
+  if ((p && (p.videoVisto || p.quizTentativas)) || (n && n.lab != null)) return "andamento";
+  return "disponivel";
+}
+const ST_TXT = { bloqueada: "Em breve", disponivel: "Disponível", andamento: "Em andamento", aguardando: "Aguardando", concluida: "Concluída", abaixo: "Abaixo de 7,0", aprovado: "Aprovado" };
+const chip = st => `<span class="chip st-${st}">${ST_TXT[st]}</span>`;
+function resumoModulo(m) {
+  const notas = m.aulas.map(a => notaAula(a.id)).filter(n => n !== null);
+  const media = notas.length ? r1(notas.reduce((s, n) => s + n, 0) / notas.length) : null;
+  const concl = m.aulas.filter(a => statusAula(a) === "concluida").length;
+  const lib = m.aulas.filter(a => a.liberada).length;
+  let st = lib ? "disponivel" : "bloqueada";
+  if (dono() && m.aulas.some(a => ["andamento", "concluida", "abaixo"].includes(statusAula(a)))) st = "andamento";
+  if (dono() && notas.length === m.aulas.length && media >= crit().minimo) st = "aprovado";
+  return { media, concl, total: m.aulas.length, lib, st };
+}
+function resumoCurso() {
+  const aulas = allAulas();
+  const concl = aulas.filter(a => statusAula(a) === "concluida").length;
+  const notas = aulas.map(a => notaAula(a.id)).filter(n => n !== null);
+  return { concl, total: aulas.length, media: notas.length ? r1(notas.reduce((s, n) => s + n, 0) / notas.length) : null,
+    horas: S.curso.modulos.reduce((s, m) => s + m.horas, 0), horasFeitas: concl * 3, lib: aulas.filter(a => a.liberada).length };
+}
+const proximaAula = () => allAulas().find(a => a.liberada && statusAula(a) !== "concluida") || null;
+function topicosRevisar() {
+  const out = [];
+  allAulas().forEach(a => {
+    const p = S.prog[a.id] || {}, n = S.notas[a.id] || {};
+    (p.quizRevisar || []).forEach(t => out.push({ aula: a, topico: t, origem: "quiz" }));
+    (n.revisar || []).forEach(t => out.push({ aula: a, topico: t, origem: "lab" }));
+  });
+  return out;
+}
+
+/* ================= gravação ================= */
+const wq = {};
+const canWrite = () => !!S.db && dono();
+function writeMerge(col, id, patch) {
+  if (!canWrite()) return Promise.reject({ code: "off" });
+  const key = col + "/" + id, store = col === "progresso" ? "prog" : col === "entregas" ? "ent" : "notas";
+  const run = () => S.db.collection(col).doc(id).set(Object.assign({}, S[store][id] || {}, patch));
+  wq[key] = (wq[key] || Promise.resolve()).catch(() => {}).then(run);
+  return wq[key];
+}
+function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 3400); }
+function saveErr(e) { return e && e.code === "off" ? "Não salvo: só o dono do portal grava progresso." : "Não consegui salvar agora. Tente de novo em instantes."; }
+
+/* ================= capacidades ================= */
+/* Modo local (GitHub Pages ou servidor local): quem abre é o aluno. O progresso fica no navegador
+   e as notas dos labs vêm de /meu-progresso/notas.json, que a skill "lab" do Claude Code grava. */
+const LS_PREFIX = "adl:";
+const semProfessor = () => S.local
+  ? "Neste modo, o professor fica no Claude Code: abra a pasta do curso no Claude Code e escreva, por exemplo, \"professor, explique a seção 5 da aula 1.1\"."
+  : "O professor responde quando o portal está aberto no claude.ai.";
+function initLocal() {
+  S.local = true; S.owner = true;
+  const ler = k => { try { return JSON.parse(lsGet(LS_PREFIX + k) || "{}") || {}; } catch (e) { return {}; } };
+  S.prog = ler("progresso"); S.ent = ler("entregas"); S.notas = ler("notas");
+  const store = col => col === "progresso" ? "prog" : col === "entregas" ? "ent" : "notas";
+  S.db = { collection: col => ({ doc: id => ({ set: obj => {
+    const k = store(col); S[k] = Object.assign({}, S[k], { [id]: obj }); lsSet(LS_PREFIX + col, JSON.stringify(S[k])); refresh(); return Promise.resolve();
+  } }) }) };
+  S.dbState = "ok";
+  const nb = $("#nav-boletim"); if (nb) nb.hidden = false;
+  fetch("/meu-progresso/notas.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || typeof j !== "object") return;
+    if (j.notas && typeof j.notas === "object") S.notas = Object.assign({}, S.notas, j.notas);
+    if (j.entregas && typeof j.entregas === "object") S.ent = Object.assign({}, S.ent, j.entregas);
+    refresh();
+  }).catch(() => {});
+  updateChatUi(); render(true);
+}
+function initCaps() {
+  const cl = window.claude;
+  if (!cl || typeof cl.use !== "function") { initLocal(); return; }
+  cl.use("sample").then(s => { S.sample = s || null; updateChatUi(); }).catch(() => {});
+  cl.use("user").then(async u => {
+    let o = false; if (u) { try { o = !!(await u.isOwner()); } catch (e) { o = false; } }
+    const mudou = S.owner !== o; S.owner = o;
+    $("#nav-boletim").hidden = !o;
+    if (o) iniciarDb(); else { S.dbState = "off"; }
+    if (mudou) render(true);
+  }).catch(() => { S.owner = false; refresh(); });
+}
+function iniciarDb() {
+  window.claude.use("db").then(db => {
+    if (!db) { S.dbState = "off"; refresh(); return; }
+    S.db = db;
+    const timer = setTimeout(() => { if (S.dbState === "carregando") { S.dbState = "lento"; refresh(); } }, 10000);
+    const sub = (col, key) => db.collection(col).onSnapshot(snap => {
+      const m = {}; snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); });
+      S[key] = m;
+      if (!snap.metadata.fromCache) { clearTimeout(timer); if (S.dbState !== "erro") S.dbState = "ok"; }
+      refresh();
+    }, () => { clearTimeout(timer); S.dbState = "erro"; refresh(); });
+    sub("progresso", "prog"); sub("entregas", "ent"); sub("notas", "notas");
+  }).catch(() => { S.dbState = "off"; refresh(); });
+}
+function bannerHtml() {
+  if (!dono()) return "";
+  if (S.dbState === "lento") return `<div class="banner"><b>Carregando seu progresso.</b> Está demorando mais que o normal.</div>`;
+  if (S.dbState === "erro") return `<div class="banner"><b>Não consegui carregar seu progresso.</b> Recarregue a página.</div>`;
+  return "";
+}
+
+/* ================= motor de desenho ================= */
+const NS = "http://www.w3.org/2000/svg";
+function mk(tag, at) { const e = document.createElementNS(NS, tag); if (at) for (const k in at) e.setAttribute(k, at[k]); return e; }
+const CORES = { tinta: "var(--board-ink)", azul: "var(--m-blue)", vermelho: "var(--m-red)", verde: "var(--m-green)", laranja: "var(--m-orange)", cinza: "var(--board-muted)" };
+const cor = c => CORES[c] || CORES.tinta;
+let SEED = 11;
+function sketch(svg) {
+  const R = window.rough && typeof window.rough.svg === "function" ? window.rough.svg(svg) : null;
+  const o = x => Object.assign({ stroke: "currentColor", strokeWidth: 2.7, roughness: 1.2, bowing: 0.8, seed: SEED++ }, x || {});
+  const plain = (d, x) => { const g = mk("g"); g.appendChild(mk("path", { d, fill: "none", stroke: "currentColor", "stroke-width": (x && x.strokeWidth) || 2.7, "stroke-linecap": "round", "stroke-linejoin": "round" })); return g; };
+  const ell = (cx, cy, w, h) => `M${cx - w / 2} ${cy}a${w / 2} ${h / 2} 0 1 0 ${w} 0a${w / 2} ${h / 2} 0 1 0 ${-w} 0`;
+  if (R) return {
+    line: (a, b, x) => R.line(a[0], a[1], b[0], b[1], o(x)), rect: (x0, y0, w, h, x) => R.rectangle(x0, y0, w, h, o(x)),
+    ellipse: (cx, cy, w, h, x) => R.ellipse(cx, cy, w, h, o(x)), path: (d, x) => R.path(d, o(x)),
+    poly: (pts, x) => R.polygon(pts, o(x)), curve: (pts, x) => R.curve(pts, o(x))
+  };
+  return {
+    line: (a, b, x) => plain(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, x), rect: (x0, y0, w, h, x) => plain(`M${x0} ${y0}h${w}v${h}h${-w}Z`, x),
+    ellipse: (cx, cy, w, h, x) => plain(ell(cx, cy, w, h), x), path: (d, x) => plain(d, x),
+    poly: (pts, x) => plain("M" + pts.map(p => p.join(" ")).join("L") + "Z", x),
+    curve: (pts, x) => plain(`M${pts[0][0]} ${pts[0][1]}Q${pts[1][0]} ${pts[1][1]} ${pts[2][0]} ${pts[2][1]}`, x)
+  };
+}
+const HACH = { fill: "currentColor", fillStyle: "hachure", hachureGap: 7, fillWeight: 1.3 };
+function N(n, k, c) { n.style.color = cor(c); return { n, k }; }
+function texto(x, y, txt, op) {
+  op = op || {}; const tam = op.tam || 34;
+  const t = mk("text", { x, y, "font-size": tam, "text-anchor": op.anc === "meio" ? "middle" : op.anc === "fim" ? "end" : "start", class: op.fonte === "tit" ? "tx tx-tit" : "tx" });
+  String(txt).split("\n").forEach((l, i) => { const s = mk("tspan", { x, dy: i ? tam * 1.08 : 0 }); s.textContent = l; t.appendChild(s); });
+  return N(t, "t", op.cor);
+}
+function icone(api, nome, cx, cy, s, c) {
+  s = s || 1;
+  const p = (x, y) => [cx + x * s, cy + y * s];
+  const L = (x1, y1, x2, y2, w) => api.line(p(x1, y1), p(x2, y2), w ? { strokeWidth: w } : undefined);
+  const E = (x, y, w, h, f) => { const q = p(x, y); return api.ellipse(q[0], q[1], w * s, h * s, f); };
+  const Rc = (x, y, w, h, f) => { const q = p(x, y); return api.rect(q[0], q[1], w * s, h * s, f); };
+  const D = (segs, f) => api.path(segs.map(sg => sg[0] + sg.slice(1).reduce((acc, v, i) => acc + (i % 2 === 0 ? " " + (cx + v * s).toFixed(1) : " " + (cy + v * s).toFixed(1)), "")).join(" "), f);
+  const Pl = (pts, f) => api.poly(pts.map(q => p(q[0], q[1])), f);
+  let g = [];
+  switch (nome) {
+    case "pessoa": g = [E(0, -32, 24, 24), L(0, -20, 0, 16), L(0, -8, -19, 6), L(0, -8, 19, 6), L(0, 16, -15, 44), L(0, 16, 15, 44)]; break;
+    case "notebook": g = [Rc(-44, -36, 88, 56), Rc(-36, -28, 72, 40, HACH), Pl([[-54, 22], [54, 22], [46, 34], [-46, 34]])]; break;
+    case "banco": g = [E(0, -32, 80, 24), L(-40, -32, -40, 32), L(40, -32, 40, 32), D([["M", -40, 0], ["Q", 0, 18, 40, 0]]), D([["M", -40, 32], ["Q", 0, 50, 40, 32]])]; break;
+    case "nuvem": g = [D([["M", -38, 22], ["Q", -60, 22, -54, 2], ["Q", -50, -14, -32, -10], ["Q", -26, -36, -2, -32], ["Q", 16, -46, 30, -24], ["Q", 54, -26, 52, -2], ["Q", 62, 22, 38, 22], ["Z"]])]; break;
+    case "cadeado": g = [Rc(-28, -6, 56, 44, HACH), D([["M", -17, -6], ["L", -17, -22], ["Q", -17, -42, 0, -42], ["Q", 17, -42, 17, -22], ["L", 17, -6]])]; break;
+    case "alerta": g = [Pl([[0, -44], [48, 38], [-48, 38]]), L(0, -16, 0, 14, 4), E(0, 26, 6, 6, { fill: "currentColor", fillStyle: "solid" })]; break;
+    case "documento": g = [D([["M", -32, -44], ["L", 18, -44], ["L", 34, -28], ["L", 34, 44], ["L", -32, 44], ["Z"]]), D([["M", 18, -44], ["L", 18, -28], ["L", 34, -28]]), L(-20, -12, 22, -12), L(-20, 4, 22, 4), L(-20, 20, 10, 20)]; break;
+    case "robo": g = [Rc(-36, -28, 72, 56), E(-15, -8, 14, 14, { fill: "currentColor", fillStyle: "solid" }), E(15, -8, 14, 14, { fill: "currentColor", fillStyle: "solid" }), D([["M", -14, 12], ["Q", 0, 22, 14, 12]]), L(0, -28, 0, -42), E(0, -46, 10, 10), Rc(-46, -8, 10, 18), Rc(36, -8, 10, 18)]; break;
+    case "chave": g = [E(-24, 0, 32, 32), L(-8, 0, 42, 0), L(30, 0, 30, 13), L(39, 0, 39, 10)]; break;
+    case "terminal": g = [Rc(-48, -34, 96, 68), L(-48, -20, 48, -20)]; break;
+    case "relogio": g = [E(0, 0, 84, 84), L(0, 0, 0, -28, 3.2), L(0, 0, 20, 10, 3.2)]; break;
+    case "lupa": g = [E(-8, -8, 54, 54), L(12, 12, 40, 40, 5)]; break;
+    case "predio": g = [Rc(-32, -48, 64, 96)]; for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) g.push(Rc(-24 + k * 18, -38 + r * 20, 10, 11)); break;
+    case "casa": g = [Pl([[-42, -6], [0, -44], [42, -6]]), Rc(-34, -6, 68, 48), Rc(-9, 16, 18, 26, HACH)]; break;
+    case "balao": g = [D([["M", -46, -32], ["L", 46, -32], ["L", 46, 18], ["L", -4, 18], ["L", -22, 38], ["L", -20, 18], ["L", -46, 18], ["Z"]])]; break;
+    case "grafico": g = [L(-46, 42, -46, -42), L(-46, 42, 48, 42), Rc(-36, 12, 18, 30, HACH), Rc(-10, -8, 18, 50, HACH), Rc(16, -30, 18, 72, HACH), D([["M", -30, 0], ["Q", -5, -24, 34, -44]]), L(34, -44, 22, -42), L(34, -44, 30, -32)]; break;
+    case "check": g = [D([["M", -32, 0], ["L", -8, 26], ["L", 36, -30]], { strokeWidth: 5 })]; break;
+    case "xis": g = [L(-28, -28, 28, 28, 5), L(28, -28, -28, 28, 5)]; break;
+    default: g = [E(0, 0, 60, 60)];
+  }
+  const out = g.map(x => N(x, "s", c));
+  if (nome === "terminal") out.push(texto(cx - 34 * s, cy + 14 * s, ">_", { tam: 34 * s, cor: c, fonte: "tit" }));
+  if (nome === "balao") out.push(texto(cx, cy + 6 * s, "?", { tam: 42 * s, cor: c, anc: "meio", fonte: "tit" }));
+  return out;
+}
+function seta(api, a, b, op) {
+  op = op || {}; let g, from = a;
+  if (op.curva) {
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    const mid = [mx - dy / L * op.curva, my + dx / L * op.curva]; g = api.curve([a, mid, b]); from = mid;
+  } else g = api.line(a, b);
+  const ang = Math.atan2(b[1] - from[1], b[0] - from[0]), h = 17;
+  const p1 = [b[0] - h * Math.cos(ang - 0.48), b[1] - h * Math.sin(ang - 0.48)], p2 = [b[0] - h * Math.cos(ang + 0.48), b[1] - h * Math.sin(ang + 0.48)];
+  const head = api.path(`M${p1[0].toFixed(1)} ${p1[1].toFixed(1)}L${b[0]} ${b[1]}L${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`);
+  const out = [N(g, "s", op.cor), N(head, "s", op.cor)];
+  if (op.rotulo) {
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) out.push(texto(mx, my - 16, op.rotulo, { tam: 28, anc: "meio", cor: "cinza" }));
+    else out.push(texto(mx + 16, my + 8, op.rotulo, { tam: 28, cor: "cinza" }));
+  }
+  return out;
+}
+function marca(x, y, w, h) {
+  const g = mk("g"); g.appendChild(mk("path", { d: `M${x} ${y + h / 2}L${x + w} ${y + h / 2}`, "stroke-width": h, "stroke-linecap": "round", fill: "none", stroke: "currentColor" }));
+  g.style.color = "var(--hl-a)"; return { n: g, k: "s" };
+}
+function construir(api, el) {
+  switch (el.t) {
+    case "texto": return [texto(el.x, el.y, el.txt, el)];
+    case "caixa": { const out = [N(api.rect(el.x, el.y, el.w, el.h, el.preench ? HACH : undefined), "s", el.cor)]; if (el.rot) out.push(texto(el.x + el.w / 2, el.y + el.h / 2 + 10, el.rot, { tam: el.tam || 32, anc: "meio", cor: el.cor })); return out; }
+    case "circulo": return [N(api.ellipse(el.x, el.y, el.d, el.d, el.preench ? HACH : undefined), "s", el.cor)];
+    case "elipse": return [N(api.ellipse(el.x, el.y, el.w, el.h), "s", el.cor)];
+    case "linha": return [N(api.line(el.de, el.para), "s", el.cor)];
+    case "seta": return seta(api, el.de, el.para, el);
+    case "icone": return icone(api, el.nome, el.x, el.y, el.s, el.cor);
+    case "marca": return [marca(el.x, el.y, el.w, el.h)];
+    case "lista": { const tam = el.tam || 34, gap = tam * 1.5, out = []; (el.itens || []).forEach((it, i) => { const y = el.y + i * gap; out.push(N(api.ellipse(el.x + 6, y - tam * 0.3, 10, 10, { fill: "currentColor", fillStyle: "solid" }), "s", el.cor || "azul")); out.push(texto(el.x + 24, y, it, { tam, cor: el.cor })); }); return out; }
+    case "barras": { const v = el.valores || [], max = Math.max.apply(null, v.concat([1])), n = v.length || 1, bw = el.w / (n * 1.6), out = [N(api.line([el.x, el.y + el.h], [el.x + el.w, el.y + el.h]), "s", "tinta")]; v.forEach((val, i) => { const h = el.h * val / max, x = el.x + bw * 0.4 + i * bw * 1.6; out.push(N(api.rect(x, el.y + el.h - h, bw, h, HACH), "s", el.cor || "azul")); if (el.rotulos && el.rotulos[i]) out.push(texto(x + bw / 2, el.y + el.h + 34, el.rotulos[i], { tam: 28, anc: "meio" })); }); return out; }
+    default: return [];
+  }
+}
+function construirLista(api, els) { let out = []; (els || []).forEach(el => { out = out.concat(construir(api, el)); }); return out; }
+
+/* ================= animação ================= */
+const B = { svg: null, layer: null, pen: null, clock: null, cur: null };
+function preparar(nd) {
+  if (nd.k === "t") { nd.n.style.clipPath = "inset(-40% 100% -40% -4%)"; nd.w = Math.max(4, (nd.n.textContent || "").length) * 52; return; }
+  nd.ps = []; nd.fs = []; nd.len = 0;
+  nd.n.querySelectorAll("path").forEach(p => {
+    if (p.getAttribute("stroke") === "none") { p.style.opacity = "0"; nd.fs.push(p); return; }
+    let L = 0; try { L = p.getTotalLength(); } catch (e) {} L = Math.max(1, L);
+    p.style.strokeDasharray = L + " " + L; p.style.strokeDashoffset = String(L); nd.ps.push({ p, L }); nd.len += L;
+  });
+  nd.w = Math.max(60, nd.len / 2.2);
+}
+function revelar(nd) {
+  if (nd.k === "t") { nd.n.style.clipPath = "none"; return; }
+  (nd.ps || []).forEach(o => { o.p.style.strokeDashoffset = "0"; o.p.style.strokeDasharray = "none"; });
+  (nd.fs || []).forEach(p => { p.style.opacity = ""; });
+}
+async function animar(nodes, total, vivo) {
+  if (!B.layer) return;
+  if (RM || total <= 0) { nodes.forEach(nd => B.layer.appendChild(nd.n)); return; }
+  nodes.forEach(nd => { B.layer.appendChild(nd.n); preparar(nd); });
+  const soma = nodes.reduce((s, nd) => s + (nd.w || 1), 0) || 1;
+  for (let i = 0; i < nodes.length; i++) {
+    const nd = nodes[i];
+    if (!vivo()) { for (let j = i; j < nodes.length; j++) revelar(nodes[j]); B.cur = null; return; }
+    const dur = Math.max(140, Math.min(2600, total * (nd.w || 1) / soma));
+    if (nd.k === "t") {
+      const a = nd.n.animate([{ clipPath: "inset(-40% 100% -40% -4%)" }, { clipPath: "inset(-40% -4% -40% -4%)" }], { duration: dur, easing: "linear", fill: "forwards" });
+      B.cur = { a, t: nd.n, bb: null }; await a.finished.catch(() => {}); revelar(nd); try { a.cancel(); } catch (e) {}
+    } else {
+      for (const o of nd.ps) {
+        if (!vivo()) break;
+        const a = o.p.animate([{ strokeDashoffset: o.L }, { strokeDashoffset: 0 }], { duration: Math.max(40, dur * o.L / (nd.len || 1)), easing: "ease-in-out", fill: "forwards" });
+        B.cur = { a, p: o.p, L: o.L }; await a.finished.catch(() => {}); o.p.style.strokeDashoffset = "0"; try { a.cancel(); } catch (e) {}
+      }
+      revelar(nd); nd.fs.forEach(p => { try { p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); } catch (e) {} });
+    }
+    B.cur = null;
+  }
+}
+function penLoop() {
+  requestAnimationFrame(penLoop);
+  if (!B.pen || !B.pen.isConnected) return;
+  const c = B.cur; let show = false;
+  if (c && c.a && c.a.playState === "running") {
+    let pr = 0; try { pr = c.a.effect.getComputedTiming().progress || 0; } catch (e) {}
+    pr = Math.min(1, Math.max(0, pr));
+    try {
+      let x, y;
+      if (c.p) { const pt = c.p.getPointAtLength(c.L * pr); x = pt.x; y = pt.y; }
+      else { const bb = c.bb || (c.bb = c.t.getBBox()); x = bb.x + bb.width * pr; y = bb.y + bb.height * 0.8; }
+      B.pen.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`); show = true;
+    } catch (e) {}
+  }
+  B.pen.style.opacity = show ? "1" : "0";
+}
+const anims = () => { try { return B.svg ? B.svg.getAnimations({ subtree: true }) : []; } catch (e) { return []; } };
+const cancelAll = () => anims().forEach(a => { try { a.cancel(); } catch (e) {} });
+const finishAll = () => anims().forEach(a => { try { a.finish(); } catch (e) {} });
+const pauseAnims = () => anims().forEach(a => { try { a.pause(); } catch (e) {} });
+const resumeAnims = () => anims().forEach(a => { try { if (a.playState === "paused") a.play(); } catch (e) {} });
+function esperar(ms) { if (!B.clock) return Promise.resolve(); const a = B.clock.animate([{ opacity: 0 }, { opacity: 0 }], { duration: ms }); return a.finished.catch(() => {}); }
+
+/* ================= vídeo-aula ================= */
+const V = { cenas: [], flat: [], modo: "parado", pausado: false, cenaNaTela: -1, cenaSel: 0, atual: -1, gen: 0, btok: 0, legenda: true, motor: null, motorEscolhido: false, fim: false };
+const est = f => Math.max(1700, String(f).length / 14.5 * 1000 / (P.rate || 1));
+/* Narração com as vozes em português do navegador. */
+const WS = { vozes: [] };
+const ehPt = v => /^pt([-_]|$)/i.test((v && v.lang) || "");
+function carregarVozes() { try { if (!("speechSynthesis" in window)) return; WS.vozes = (window.speechSynthesis.getVoices() || []).filter(ehPt); atualizarVideoUi(); } catch (e) {} }
+try { if ("speechSynthesis" in window) { window.speechSynthesis.addEventListener("voiceschanged", carregarVozes); carregarVozes(); } } catch (e) {}
+function vozPorNome(nome) { try { return (window.speechSynthesis.getVoices() || []).find(v => v.name === nome) || null; } catch (e) { return null; } }
+function vozReserva(exceto) { const loc = WS.vozes.filter(v => v.localService && v.name !== exceto); return loc.find(v => /maria/i.test(v.name)) || loc[0] || WS.vozes.find(v => v.name !== exceto) || null; }
+function motoresDisponiveis() {
+  /* Vozes neurais ("Natural", do Microsoft Edge) primeiro; depois Google; as vozes antigas do Windows por último. */
+  const ordem = v => (/natural/i.test(v.name) ? (/francisca/i.test(v.name) ? 0 : /antonio/i.test(v.name) ? 1 : 2) : /google/i.test(v.name) ? 3 : 4) + (/pt[-_]br/i.test(v.lang) ? 0 : 10);
+  const m = WS.vozes.slice().sort((a, b) => ordem(a) - ordem(b)).map(v => ["voz:" + v.name, v.name.replace(/\s*-\s*Portuguese \(Brazil\)/i, "").replace(/^Microsoft\s+/i, "") + (/natural/i.test(v.name) ? " · natural" : v.localService ? " · no computador" : " · online")]);
+  m.push(["mudo", "Sem voz, só legenda"]); return m;
+}
+function motorAtual() {
+  const disp = motoresDisponiveis().map(x => x[0]);
+  if (V.motor && V.motorEscolhido && disp.includes(V.motor)) return V.motor;
+  const salvo = lsGet("narracao");
+  if (salvo && disp.includes(salvo)) { V.motorEscolhido = true; return (V.motor = salvo); }
+  return (V.motor = disp[0]);
+}
+function tituloCena(api, t) { const w = Math.min(1100, String(t).length * 21.5); return [texto(64, 88, t, { tam: 50, fonte: "tit" }), N(api.line([60, 108], [64 + w, 106], { strokeWidth: 3 }), "s", "azul")]; }
+function nodesDoBeat(c, b) { SEED = 1000 + c * 97 + b * 13; const api = sketch(B.svg), cena = V.cenas[c]; return (b === 0 ? tituloCena(api, cena.titulo) : []).concat(construirLista(api, cena.beats[b].desenhar)); }
+const flatIndex = (c, b) => V.flat.findIndex(f => f.c === c && f.b === b);
+function desenharCenaEstatica(c) {
+  V.btok++; cancelAll(); if (!B.layer) return;
+  B.layer.innerHTML = ""; V.cenaNaTela = c;
+  V.cenas[c].beats.forEach((_, b) => nodesDoBeat(c, b).forEach(nd => B.layer.appendChild(nd.n)));
+  V.atual = flatIndex(c, V.cenas[c].beats.length - 1); legenda(V.cenas[c].beats[V.cenas[c].beats.length - 1].fala); atualizarVideoUi();
+}
+async function limparQuadro() { cancelAll(); if (!RM && B.layer.childNodes.length) { const a = B.layer.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 0, transform: "translateX(-24px)" }], { duration: 260, easing: "ease-in" }); await a.finished.catch(() => {}); } B.layer.innerHTML = ""; }
+async function runBeat(fi) {
+  const it = V.flat[fi]; if (!it || !B.layer) return;
+  const tok = ++V.btok; finishAll();
+  if (it.c !== V.cenaNaTela) { await limparQuadro(); if (tok !== V.btok) return; V.cenaNaTela = it.c; for (let b = 0; b < it.b; b++) nodesDoBeat(it.c, b).forEach(nd => B.layer.appendChild(nd.n)); }
+  V.atual = fi; legenda(it.fala); atualizarVideoUi();
+  await animar(nodesDoBeat(it.c, it.b), est(it.fala) * 0.78, () => tok === V.btok);
+}
+function legenda(t) { const c = $("#cap"); if (c) { c.textContent = t || ""; c.hidden = !V.legenda || !t; } if (B.svg) { const cn = V.cenas[V.cenaNaTela]; B.svg.setAttribute("aria-label", (cn ? cn.titulo + ". " : "") + (t || "")); } }
+function esconderCapa() { const cv = $("#cover"); if (cv) cv.hidden = true; }
+function mostrarFim() {
+  V.fim = true; const cv = $("#cover"); if (!cv) return; cv.hidden = false;
+  cv.innerHTML = `<div class="cover-in"><b>Vídeo-aula concluída</b><button class="play-big" type="button" id="pl-again" aria-label="Rever a vídeo-aula">${ICO.play}</button><span class="note">Agora leia o texto, faça o quiz e o lab.</span></div>`;
+  $("#pl-again").addEventListener("click", () => iniciar(0));
+}
+function tocarNavegador(fromC, nome) {
+  const g = ++V.gen; V.btok++; finishAll(); V.modo = "nav"; V.pausado = false; V.cenaNaTela = -1; V.fim = false; esconderCapa(); atualizarVideoUi();
+  const ss = window.speechSynthesis, voz = vozPorNome(nome); try { ss.cancel(); } catch (e) {}
+  const idx = []; V.flat.forEach((it, i) => { if (it.c >= fromC) idx.push(i); });
+  let falhou = false;
+  idx.forEach((i, k) => {
+    const u = new SpeechSynthesisUtterance(V.flat[i].fala);
+    u.lang = voz ? voz.lang : "pt-BR"; if (voz) u.voice = voz; u.rate = P.rate;
+    u.onstart = () => { if (g === V.gen) runBeat(i); };
+    u.onerror = ev => {
+      if (g !== V.gen || falhou || !ev || ev.error === "interrupted" || ev.error === "canceled") return;
+      falhou = true; const r = vozReserva(nome);
+      if (r) { V.motor = "voz:" + r.name; nota(`A voz ${nome} falhou numa frase; continuei com ${r.name}.`); tocarNavegador(V.flat[i].c, r.name); }
+      else { V.modo = "parado"; nota("A voz do navegador falhou. Tente de novo ou use o modo sem voz."); atualizarVideoUi(); }
+    };
+    if (k === idx.length - 1) u.onend = () => { if (g === V.gen) { V.modo = "parado"; V.btok++; finishAll(); marcarVideo(); mostrarFim(); atualizarVideoUi(); } };
+    ss.speak(u);
+  });
+}
+async function tocarMudo(fromC) {
+  const g = ++V.gen; V.btok++; finishAll(); V.modo = "mudo"; V.pausado = false; V.cenaNaTela = -1; V.fim = false; esconderCapa(); atualizarVideoUi();
+  for (let i = 0; i < V.flat.length; i++) { const it = V.flat[i]; if (it.c < fromC) continue; if (g !== V.gen) return; await Promise.all([runBeat(i), esperar(est(it.fala))]); }
+  if (g === V.gen) { V.modo = "parado"; marcarVideo(); mostrarFim(); atualizarVideoUi(); }
+}
+function iniciar(c) { const m = motorAtual(); if (m && m.indexOf("voz:") === 0) tocarNavegador(c, m.slice(4)); else tocarMudo(c); }
+function pausar() { if (V.modo === "nav") { try { window.speechSynthesis.pause(); } catch (e) {} } pauseAnims(); V.pausado = true; atualizarVideoUi(); }
+function retomar() { if (V.modo === "nav") { try { window.speechSynthesis.resume(); } catch (e) {} } resumeAnims(); V.pausado = false; atualizarVideoUi(); }
+function parar() { const m = V.modo; V.modo = "parado"; V.pausado = false; V.gen++; V.btok++; finishAll(); if (m === "nav") { try { window.speechSynthesis.cancel(); } catch (e) {} } atualizarVideoUi(); }
+function irCena(c) {
+  c = Math.max(0, Math.min(V.cenas.length - 1, c)); V.cenaSel = c;
+  if (V.modo === "nav") tocarNavegador(c, String(motorAtual()).slice(4)); else if (V.modo === "mudo") tocarMudo(c); else { esconderCapa(); desenharCenaEstatica(c); }
+  atualizarVideoUi();
+}
+const cenaAtual = () => { const it = V.flat[V.atual]; return it ? it.c : V.cenaSel; };
+function nota(t) { const el = $("#pl-note"); if (el) el.textContent = t; }
+function atualizarVideoUi() {
+  const pb = $("#pl-play"); if (!pb) return;
+  const ativo = V.modo !== "parado";
+  pb.innerHTML = ativo && !V.pausado ? ICO.pause + "<span>Pausar</span>" : ICO.play + `<span>${ativo ? "Continuar" : "Assistir"}</span>`;
+  $("#pl-stop").hidden = !ativo;
+  const sel = $("#pl-voz"), disp = motoresDisponiveis(), m = motorAtual(), assin = disp.map(x => x[0] + x[1]).join("|");
+  if (sel.dataset.assin !== assin) { sel.innerHTML = disp.map(x => `<option value="${esc(x[0])}">${esc(x[1])}</option>`).join(""); sel.dataset.assin = assin; }
+  sel.value = m;
+  const cc = cenaAtual();
+  $("#pl-prev").disabled = cc <= 0; $("#pl-next").disabled = cc >= V.cenas.length - 1;
+  $("#pl-pos").textContent = `Cena ${cc + 1} de ${V.cenas.length}`;
+  $("#pl-cc").setAttribute("aria-pressed", V.legenda ? "true" : "false");
+  $("#pbar").innerHTML = V.flat.map((_, i) => `<i class="${i < V.atual ? "done" : i === V.atual ? (ativo ? "cur" : "done") : ""}"></i>`).join("");
+  document.querySelectorAll("#chapters button").forEach(b => { const c = +b.dataset.c; b.classList.toggle("atual", c === cc); b.classList.toggle("vista", c < cc || V.fim); });
+  const p = S.prog[P.aulaId] || {}, st = $("#pl-done"); if (st) st.innerHTML = dono() && p.videoVisto ? `<span class="chip st-concluida">Vídeo-aula vista</span>` : "";
+  const ln = $("#pl-lang");
+  if (ln) {
+    const temNatural = WS.vozes.some(v => /natural/i.test(v.name));
+    ln.textContent = !WS.vozes.length ? "Este navegador não oferece voz em português. O quadro avança sozinho com a legenda. Para uma voz natural, abra o portal no Microsoft Edge."
+      : (!temNatural ? "Para uma narração com voz natural, abra o portal no Microsoft Edge (vozes Francisca, Antonio e Thalita)." : "");
+  }
+}
+function playerHtml() {
+  const total = Math.round(V.flat.reduce((s, it) => s + est(it.fala), 0) / 60000);
+  const caps = V.cenas.map((c, i) => `<li><button type="button" data-c="${i}"><b>${i + 1}</b>${esc(c.titulo)}</button></li>`).join("");
+  const rot = V.cenas.map((c, i) => `<li><h4>${i + 1}. ${esc(c.titulo)}</h4>${c.beats.map(b => esc(b.fala)).join(" ")}</li>`).join("");
+  return `<section class="player" aria-label="Vídeo-aula">
+    <div class="stage" id="stage">
+      <svg class="board" id="board" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Quadro da vídeo-aula">
+        <rect id="clock" x="0" y="0" width="1" height="1" fill="none"/><g id="layer"></g>
+        <g id="pen" style="opacity:0" aria-hidden="true"><g transform="rotate(32)"><path d="M0 0 L-7 -18 L7 -18 Z" fill="var(--board-ink)"/><rect x="-10" y="-84" width="20" height="68" rx="5" fill="var(--m-blue)"/><rect x="-10" y="-100" width="20" height="18" rx="4" fill="var(--board-ink)"/></g></g>
+      </svg>
+      <div class="cover" id="cover"><div class="cover-in"><button class="play-big" type="button" id="pl-start" aria-label="Assistir à vídeo-aula">${ICO.play}</button><b>Assistir à vídeo-aula</b><span class="note">${V.cenas.length} cenas · cerca de ${Math.max(1, total)} min · desenhada à mão</span></div></div>
+      <div class="cap" id="cap" hidden></div>
+    </div>
+    <div class="pbar" id="pbar" aria-hidden="true"></div>
+    <div class="ctl">
+      <button class="btn primary sm" type="button" id="pl-play"></button>
+      <button class="btn sm" type="button" id="pl-stop" hidden>${ICO.stop}<span>Parar</span></button>
+      <button class="btn sm ghost" type="button" id="pl-prev" aria-label="Cena anterior">${ICO.prev}</button>
+      <span class="note num" id="pl-pos"></span>
+      <button class="btn sm ghost" type="button" id="pl-next" aria-label="Próxima cena">${ICO.next}</button>
+      <span class="sep"></span>
+      <label for="pl-rate">Velocidade</label><select id="pl-rate"><option value="0.85">0,85×</option><option value="1">1×</option><option value="1.15">1,15×</option><option value="1.3">1,3×</option></select>
+      <button class="btn sm ghost" type="button" id="pl-cc" aria-pressed="true" aria-label="Legenda">${ICO.cc}</button>
+      <button class="btn sm ghost" type="button" id="pl-full" aria-label="Tela cheia">${ICO.full}</button>
+    </div>
+    <ol class="chapters" id="chapters">${caps}</ol>
+    <div class="ctl"><label for="pl-voz">Narração</label><select id="pl-voz"></select><span id="pl-done"></span></div>
+    <p class="note" id="pl-lang"></p><p class="note" id="pl-note" role="status"></p>
+    <details class="roteiro"><summary>Roteiro completo da vídeo-aula</summary><ol>${rot}</ol></details>
+  </section>`;
+}
+function bindPlayer() {
+  B.svg = $("#board"); B.layer = $("#layer"); B.pen = $("#pen"); B.clock = $("#clock");
+  const sr = lsGet("rate"); if (sr) P.rate = parseFloat(sr) || 1; $("#pl-rate").value = String(P.rate);
+  V.legenda = lsGet("legenda") !== "0";
+  $("#pl-start").addEventListener("click", () => iniciar(V.cenaSel));
+  $("#pl-play").addEventListener("click", () => { if (V.modo === "parado") iniciar(V.cenaSel); else if (V.pausado) retomar(); else pausar(); });
+  $("#pl-stop").addEventListener("click", parar);
+  $("#pl-prev").addEventListener("click", () => irCena(cenaAtual() - 1));
+  $("#pl-next").addEventListener("click", () => irCena(cenaAtual() + 1));
+  $("#pl-voz").addEventListener("change", ev => { V.motor = ev.target.value; V.motorEscolhido = true; lsSet("narracao", V.motor); if (V.modo !== "parado") parar(); nota("Clique em Assistir para ouvir com a nova voz."); atualizarVideoUi(); });
+  $("#pl-rate").addEventListener("change", ev => { P.rate = parseFloat(ev.target.value) || 1; lsSet("rate", ev.target.value); });
+  $("#pl-cc").addEventListener("click", () => { V.legenda = !V.legenda; lsSet("legenda", V.legenda ? "1" : "0"); const c = $("#cap"); if (c) c.hidden = !V.legenda || !c.textContent; atualizarVideoUi(); });
+  $("#pl-full").addEventListener("click", () => { const st = $("#stage"); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (st.requestFullscreen) st.requestFullscreen().catch(() => nota("A tela cheia não está disponível aqui.")); } catch (e) {} });
+  document.querySelectorAll("#chapters button").forEach(b => b.addEventListener("click", () => irCena(+b.dataset.c)));
+  desenharCenaEstatica(0); const cv = $("#cover"); if (cv) cv.hidden = false;
+  atualizarVideoUi();
+}
+function marcarVideo() { const p = S.prog[P.aulaId] || {}; if (p.videoVisto || !canWrite()) return; writeMerge("progresso", P.aulaId, { aulaId: P.aulaId, videoVisto: true, videoEm: new Date().toISOString() }).catch(() => {}); }
+function pararTudo() { if (V.modo !== "parado") parar(); }
+
+/* ================= roteamento ================= */
+function parseRoute() {
+  const h = (location.hash || "").replace(/^#/, "");
+  if (h.indexOf("aula-") === 0) return { v: "aula", id: h.slice(5) };
+  if (h.indexOf("modulo-") === 0) return { v: "modulo", id: h.slice(7) };
+  if (h === "boletim") return { v: "boletim" };
+  if (h === "trilha" || h === "sobre" || h === "motivacao") return { v: "inicio", ancora: h };
+  return { v: "inicio" };
+}
+function route() {
+  const r = parseRoute();
+  if (S.route && S.route.v === "aula" && !(r.v === "aula" && r.id === S.route.id)) pararTudo();
+  S.route = r;
+  ["inicio", "trilha", "sobre", "boletim"].forEach(k => { const a = $("#nav-" + k); if (!a) return; const on = (k === "boletim" && r.v === "boletim") || (k === "inicio" && r.v === "inicio" && !r.ancora) || (r.ancora === k); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  render(true);
+  if (r.ancora) { const el = document.getElementById("sec-" + r.ancora); if (el) el.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "start" }); } else window.scrollTo(0, 0);
+  updateChatCtx();
+}
+const refresh = () => render(false);
+function render(full) {
+  if (!S.curso) return;
+  const r = S.route || parseRoute(), view = $("#view");
+  view.classList.toggle("dense", r.v !== "inicio");
+  if (r.v === "aula") { if (full || P.aulaId !== r.id) return renderAula(r.id); return updateAulaDynamic(); }
+  P.aulaId = null;
+  if (r.v === "modulo") view.innerHTML = viewModulo(r.id);
+  else if (r.v === "boletim") view.innerHTML = dono() ? viewBoletim() : viewInicio();
+  else { view.innerHTML = viewInicio(); desenharHero(); }
+}
+
+/* ================= início (portfólio) ================= */
+function desenharHero() {
+  const svg = $("#hero-svg"); if (!svg) return; svg.innerHTML = ""; SEED = 501;
+  const api = sketch(svg);
+  construirLista(api, [
+    { t: "icone", nome: "pessoa", x: 70, y: 196, s: 0.95 }, { t: "texto", x: 70, y: 292, txt: "você", tam: 30, anc: "meio" },
+    { t: "seta", de: [112, 196], para: [168, 196] },
+    { t: "icone", nome: "notebook", x: 236, y: 196, s: 0.82, cor: "azul" }, { t: "texto", x: 236, y: 278, txt: "Claude Code", tam: 28, anc: "meio" },
+    { t: "seta", de: [286, 160], para: [350, 116], rotulo: "constrói" },
+    { t: "icone", nome: "robo", x: 412, y: 104, s: 0.8, cor: "azul" }, { t: "texto", x: 412, y: 178, txt: "agente", tam: 30, anc: "meio", cor: "azul" },
+    { t: "seta", de: [412, 192], para: [412, 244], rotulo: "consulta" },
+    { t: "icone", nome: "banco", x: 412, y: 290, s: 0.66 }, { t: "texto", x: 412, y: 356, txt: "dados", tam: 28, anc: "meio" },
+    { t: "seta", de: [462, 104], para: [508, 104] },
+    { t: "icone", nome: "grafico", x: 546, y: 104, s: 0.56, cor: "verde" }, { t: "texto", x: 546, y: 168, txt: "valor", tam: 30, anc: "meio", cor: "verde" }
+  ]).forEach(nd => svg.appendChild(nd.n));
+}
+function viewInicio() {
+  const c = S.curso, ap = c.apresentacao || {}, so = ap.sobre || {}, rc = resumoCurso(), nx = dono() ? proximaAula() : allAulas().find(a => a.liberada);
+  const stops = c.modulos.map(m => {
+    const rm = resumoModulo(m), w = rm.total ? Math.round(rm.concl / rm.total * 100) : 0;
+    return `<li class="stop st-${rm.st}"><a href="#modulo-${esc(m.id)}"><span class="stop-num">${String(m.id).padStart(2, "0")}</span>
+      <div class="stop-body"><h3>${esc(m.titulo)}</h3><p>${esc(m.descricao)}</p>
+        <div class="stop-meta"><span>${m.horas} h</span><span>${rm.total} ${rm.total > 1 ? "aulas" : "aula"}</span>${dono() ? `<span>${rm.concl}/${rm.total} concluídas</span><span>média ${fmt(rm.media)}</span>` : `<span>${rm.lib ? rm.lib + " liberada" + (rm.lib > 1 ? "s" : "") : "em produção"}</span>`}</div>
+        ${dono() ? `<div class="meter" aria-hidden="true"><span style="width:${w}%"></span></div>` : ""}</div>
+      <span class="stop-st">${chip(rm.st)}</span></a></li>`;
+  }).join("");
+  const owner = dono() ? `<section class="owner-box" aria-label="Seu progresso">
+      ${bannerHtml()}
+      <div class="stats"><div class="stat"><b>${rc.total ? Math.round(rc.concl / rc.total * 100) : 0}%</b><span>do curso concluído</span></div><div class="stat"><b>${rc.concl}/${rc.total}</b><span>aulas concluídas</span></div><div class="stat"><b>${fmt(rc.media)}</b><span>média das aulas</span></div><div class="stat"><b>${rc.horasFeitas}/${rc.horas} h</b><span>de estudo</span></div></div>
+      ${nx ? `<div class="next"><div><span class="kicker">Sua próxima parada</span><h3>Aula ${esc(idTxt(nx.id))} · ${esc(nx.titulo)}</h3><span class="muted">Módulo ${esc(nx.mod.id)} · ${esc(nx.mod.titulo)}</span></div>${chip(statusAula(nx))}<a class="btn primary" href="#aula-${esc(nx.id)}">Abrir aula</a></div>` : ""}
+    </section>` : "";
+  const trajetoria = (so.trajetoria || []).map(t => `<li><span class="per">${esc(t.periodo)}</span><div class="it"><b>${esc(t.titulo)}</b><span>${esc(t.texto)}</span></div></li>`).join("");
+  return `
+  <section class="hero">
+    <div class="hero-txt">
+      <span class="kicker"><b>sandropenha</b> / agentic data lab</span>
+      <h1>Agentic Data Lab<span class="dot">.</span></h1>
+      <p class="lead">${esc(c.subtitulo)}</p>
+      <div class="hero-cta">${nx ? `<a class="btn primary lg" href="#aula-${esc(nx.id)}">${ICO.play}${dono() ? "Continuar" : "Começar"}: Aula ${esc(idTxt(nx.id))}</a>` : ""}<a class="btn lg" href="#trilha">Ver a trilha</a></div>
+      <div class="tags"><span class="tag">${c.modulos.length} módulos</span><span class="tag">${rc.total} aulas</span><span class="tag">~${rc.horas} h</span><span class="tag">Claude Code</span><span class="tag">Agent SDK</span><span class="tag">DuckDB</span><span class="tag">Databricks</span></div>
+    </div>
+    <figure class="boardcard"><svg id="hero-svg" viewBox="0 0 600 380" role="img" aria-label="Você usa o Claude Code para construir um agente, que consulta os dados e entrega valor."></svg><figcaption>você constrói · o agente consulta · o negócio recebe valor</figcaption></figure>
+  </section>
+  ${owner}
+  <section class="sec" aria-labelledby="h-oque">
+    <div class="sec-head"><span class="kicker">O curso</span><h2 id="h-oque">O que é e para que serve</h2></div>
+    <div class="grid3">
+      <div class="card"><span class="n">01 · o que é</span><p>${esc(ap.oque)}</p></div>
+      <div class="card"><span class="n">02 · para quem</span><p>${esc(ap.praquem)}</p></div>
+      <div class="card"><span class="n">03 · como funciona</span><p>${esc(ap.como)}</p></div>
+    </div>
+  </section>
+  <section class="sec" id="sec-motivacao" aria-labelledby="h-mot">
+    <div class="manifesto">
+      <div class="sec-head"><span class="kicker">Motivação</span><h2 id="h-mot">Por que eu criei este laboratório</h2></div>
+      <div class="quote">${(ap.motivacao || []).map(p => `<p>${esc(p)}</p>`).join("")}<span class="sig">Sandro Penha</span></div>
+    </div>
+  </section>
+  <section class="sec" id="sec-trilha" aria-labelledby="h-trilha">
+    <div class="sec-head"><span class="kicker">Trilha</span><h2 id="h-trilha">${c.modulos.length} módulos, na ordem de estudo</h2><p class="muted">Cada aula tem vídeo-aula desenhada à mão, texto denso, quiz com feedback por tópico e um lab testado no Claude Code. As aulas são publicadas à medida que ficam prontas.</p></div>
+    <ol class="trail">${stops}</ol>
+  </section>
+  <section class="sec" id="sec-sobre" aria-labelledby="h-sobre">
+    <div class="about">
+      <div class="idcard"><div class="avatar">s<i>p</i></div><div><span class="kicker">Sobre mim</span><h3 id="h-sobre">${esc(so.nome)}</h3></div><p>${esc(so.cargo)}</p><p class="muted">${esc(so.local)}</p></div>
+      <div style="display:grid;gap:22px"><p class="lead" style="color:var(--ink)">${esc(so.resumo)}</p><ol class="timeline">${trajetoria}</ol></div>
+    </div>
+  </section>`;
+}
+
+/* ================= módulo ================= */
+function viewModulo(id) {
+  const m = S.curso.modulos.find(x => x.id === id);
+  if (!m) return `<section class="page-head"><h1>Módulo não encontrado</h1><p><a href="#inicio">Voltar ao início</a></p></section>`;
+  const rm = resumoModulo(m);
+  const items = m.aulas.map(a => {
+    const st = statusAula(a), nota = dono() ? notaAula(a.id) : null;
+    const inner = `<span class="tick">${st === "concluida" ? ICO.check : esc(idTxt(a.id))}</span><span class="lt"><b>${esc(a.titulo)}</b><span>${esc(a.resumo || "")}</span></span><span class="lr">${nota !== null ? `<span class="num">${fmt(nota)}</span>` : ""}${chip(st)}</span>`;
+    return a.liberada ? `<li><a class="lesson st-${st}" href="#aula-${esc(a.id)}">${inner}</a></li>` : `<li><div class="lesson locked st-${st}">${inner}</div></li>`;
+  }).join("");
+  return `${bannerHtml()}<nav class="crumbs" aria-label="Caminho"><a href="#inicio">Início</a><span>/</span><a href="#trilha">Trilha</a><span>/</span><span>Módulo ${esc(m.id)}</span></nav>
+  <section class="page-head"><span class="kicker">Módulo ${String(m.id).padStart(2, "0")} · ${m.horas} h · ${rm.total} aulas</span><h1 style="font-size:clamp(2rem,4.4vw,3rem)">${esc(m.titulo)}</h1><p class="lead">${esc(m.descricao)}</p></section>
+  <ul class="lessons">${items}</ul>`;
+}
+
+/* ================= boletim ================= */
+function viewBoletim() {
+  const rc = resumoCurso(), c = crit(), tops = topicosRevisar();
+  const mods = S.curso.modulos.map(m => {
+    const rm = resumoModulo(m);
+    const rows = m.aulas.map(a => { const p = S.prog[a.id] || {}, n = S.notas[a.id] || {}; return `<tr><td class="num">${esc(idTxt(a.id))}</td><td>${a.liberada ? `<a href="#aula-${esc(a.id)}">${esc(a.titulo)}</a>` : esc(a.titulo)}</td><td class="num">${fmt(typeof p.quizMelhor === "number" ? p.quizMelhor : null)}</td><td class="num">${fmt(typeof n.lab === "number" ? n.lab : null)}</td><td class="num"><b>${fmt(notaAula(a.id))}</b></td><td>${chip(statusAula(a))}</td></tr>`; }).join("");
+    return `<section class="bol-mod"><header><span class="kicker">Módulo ${esc(m.id)}</span><h3>${esc(m.titulo)}</h3>${chip(rm.st)}<span class="m">média ${fmt(rm.media)}</span></header><div class="tbl"><table><thead><tr><th>Aula</th><th>Título</th><th>Quiz</th><th>Lab</th><th>Nota</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }).join("");
+  const topHtml = tops.length ? `<section class="card"><span class="kicker">Tópicos para reforçar</span><ul class="revisar">${tops.map(t => `<li><b>${esc(t.topico)}</b><span class="muted">Aula ${esc(idTxt(t.aula.id))} · ${t.origem === "quiz" ? "erro no quiz" : "apontado na correção do lab"}</span><a href="#aula-${esc(t.aula.id)}">abrir aula</a></li>`).join("")}</ul></section>` : `<section class="card"><span class="kicker">Tópicos para reforçar</span><p>Nenhum por enquanto. Os erros do quiz e os pontos da correção do lab aparecem aqui.</p></section>`;
+  return `${bannerHtml()}<section class="page-head"><span class="kicker">Boletim</span><h1 style="font-size:clamp(2rem,4.4vw,3rem)">Suas notas</h1><p class="lead">Nota da aula = quiz × ${Math.round(c.pesoQuiz * 100)}% + lab × ${Math.round(c.pesoLab * 100)}%. O quiz conta a melhor tentativa; o lab, a última correção. Módulo aprovado com média ${fmt(c.minimo)}.</p></section>
+  <section class="stats"><div class="stat"><b>${rc.concl}/${rc.total}</b><span>aulas concluídas</span></div><div class="stat"><b>${fmt(rc.media)}</b><span>média geral</span></div><div class="stat"><b>${S.curso.modulos.filter(m => resumoModulo(m).st === "aprovado").length}/${S.curso.modulos.length}</b><span>módulos aprovados</span></div><div class="stat"><b>${tops.length}</b><span>tópicos para reforçar</span></div></section>
+  ${topHtml}<div class="bol">${mods}</div>`;
+}
+
+/* ================= aula ================= */
+async function loadAula(id) {
+  if (S.aulas[id]) return S.aulas[id];
+  if (EMB && EMB.aulas && EMB.aulas[id]) { S.aulas[id] = EMB.aulas[id]; return S.aulas[id]; }
+  const res = await fetch("conteudo/aula-" + id + ".json"); if (!res.ok) throw new Error("http " + res.status);
+  S.aulas[id] = await res.json(); return S.aulas[id];
+}
+async function renderAula(id) {
+  const meta = findAula(id), view = $("#view"); P.aulaId = id;
+  if (!meta) { view.innerHTML = `<section class="page-head"><h1>Aula não encontrada</h1><p><a href="#inicio">Voltar ao início</a></p></section>`; return; }
+  const crumbs = `<nav class="crumbs" aria-label="Caminho"><a href="#inicio">Início</a><span>/</span><a href="#modulo-${esc(meta.mod.id)}">Módulo ${esc(meta.mod.id)} · ${esc(meta.mod.titulo)}</a></nav>`;
+  if (!meta.liberada) { view.innerHTML = `${crumbs}<section class="page-head"><span class="kicker">Aula ${esc(idTxt(id))} · em produção</span><h1 style="font-size:clamp(2rem,4.4vw,3rem)">${esc(meta.titulo)}</h1><p class="lead">${esc(meta.resumo || "")}</p><p class="muted">Esta aula ainda não foi liberada.</p></section>`; return; }
+  view.innerHTML = `${crumbs}<section class="page-head"><span class="kicker">Aula ${esc(idTxt(id))}</span><h1>${esc(meta.titulo)}</h1><p class="lead">Abrindo a aula.</p></section>`;
+  let a; try { a = await loadAula(id); } catch (e) { view.innerHTML = `${crumbs}<section class="page-head"><h1>${esc(meta.titulo)}</h1><p class="lead">Não consegui abrir o conteúdo desta aula. Recarregue a página.</p></section>`; return; }
+  if (P.aulaId !== id) return;
+  V.cenas = (a.video && a.video.cenas) || []; V.flat = []; V.cenas.forEach((c, ci) => c.beats.forEach((b, bi) => V.flat.push({ c: ci, b: bi, fala: b.fala })));
+  V.modo = "parado"; V.pausado = false; V.cenaNaTela = -1; V.cenaSel = 0; V.atual = -1; V.fim = false;
+  const saved = lsGet("tab-" + id); P.tab = ["texto", "quiz", "lab"].includes(saved) ? saved : "texto";
+  view.innerHTML = `<div id="aula-banner">${bannerHtml()}</div>${crumbs}
+  <section class="page-head"><span class="kicker">Módulo ${String(meta.mod.id).padStart(2, "0")} · Aula ${esc(idTxt(id))} · ${a.horas || 3} h</span><h1 style="font-size:clamp(2rem,4.4vw,3.1rem)">${esc(a.titulo)}</h1>${(a.objetivos || []).length ? `<ul class="objs" aria-label="Ao final você terá">${a.objetivos.map(o => `<li>${esc(o)}</li>`).join("")}</ul>` : ""}</section>
+  <div class="aula-grid">
+    <div style="min-width:0;display:grid;gap:28px">
+      ${V.cenas.length ? playerHtml() : ""}
+      <div>
+        <div class="tabs" role="tablist"><button class="tab" role="tab" id="t-texto" data-tab="texto" type="button">Texto da aula</button><button class="tab" role="tab" id="t-quiz" data-tab="quiz" type="button">Quiz</button><button class="tab" role="tab" id="t-lab" data-tab="lab" type="button">Lab</button></div>
+        <div class="tabpanel prose" id="p-texto" role="tabpanel">${a.texto || ""}${leiturasHtml(a)}</div>
+        <div class="tabpanel" id="p-quiz" role="tabpanel" hidden>${quizHtml(a)}</div>
+        <div class="tabpanel" id="p-lab" role="tabpanel" hidden>${labHtml(a)}</div>
+      </div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>`;
+  view.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  setTab(P.tab); if (V.cenas.length) bindPlayer(); bindQuiz(a); bindLab(a); updateAulaDynamic();
+}
+function leiturasHtml(a) {
+  const ls = a.leituras || []; if (!ls.length) return "";
+  return `<h2 id="s-leituras">Leituras complementares</h2><ul class="leituras">${ls.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.titulo)}</a>${l.idioma && l.idioma !== "pt" ? `<span class="lang">${esc(l.idioma)}</span>` : ""}${l.nota ? ` <span class="muted">· ${esc(l.nota)}</span>` : ""}</li>`).join("")}</ul>`;
+}
+function setTab(t) { P.tab = t; lsSet("tab-" + P.aulaId, t); ["texto", "quiz", "lab"].forEach(k => { const b = $("#t-" + k), p = $("#p-" + k); if (b) b.setAttribute("aria-selected", k === t ? "true" : "false"); if (p) p.hidden = k !== t; }); }
+function irSecao(id) { setTab("texto"); const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "start" }); }
+function updateAulaDynamic() {
+  const id = P.aulaId, a = S.aulas[id], meta = findAula(id); if (!a || !meta || !$("#side")) return;
+  const ab = $("#aula-banner"); if (ab) ab.innerHTML = bannerHtml();
+  const c = crit();
+  if (!dono()) {
+    $("#side").innerHTML = `<div class="card"><span class="kicker">Sobre esta aula</span><div class="kv"><span>Módulo</span><span>${esc(meta.mod.titulo)}</span></div><div class="kv"><span>Carga</span><span class="num">${a.horas || 3} h</span></div><div class="kv"><span>Nota</span><span>quiz ${Math.round(c.pesoQuiz * 100)}% + lab ${Math.round(c.pesoLab * 100)}%</span></div></div>
+      <div class="card"><span class="kicker">travou?</span><span class="note">Abra o professor no canto da tela. Ele conhece o conteúdo desta aula.</span></div>`;
+  } else {
+    const p = S.prog[id] || {}, n = S.notas[id] || {}, nota = notaAula(id);
+    $("#side").innerHTML = `<div class="card"><span class="kicker">Nota da aula</span><div class="big-nota">${fmt(nota)}</div><div>${chip(statusAula(meta))}</div>
+      <div class="kv"><span>Quiz · melhor (${Math.round(c.pesoQuiz * 100)}%)</span><span class="num">${fmt(typeof p.quizMelhor === "number" ? p.quizMelhor : null)}</span></div>
+      <div class="kv"><span>Lab (${Math.round(c.pesoLab * 100)}%)</span><span class="num">${fmt(typeof n.lab === "number" ? n.lab : null)}</span></div>
+      <div class="kv"><span>Mínimo para aprovar</span><span class="num">${fmt(c.minimo)}</span></div></div>
+      <div class="card"><span class="kicker">Etapas</span><ul class="steps">
+        <li class="${p.videoVisto ? "ok" : ""}"><i></i>Vídeo-aula${p.videoVisto ? "" : " <span class='muted'>· pendente</span>"}</li>
+        <li class="${p.quizTentativas ? "ok" : ""}"><i></i>Quiz${p.quizTentativas ? ` <span class='muted'>· ${p.quizTentativas} ${p.quizTentativas > 1 ? "tentativas" : "tentativa"}</span>` : " <span class='muted'>· pendente</span>"}</li>
+        <li class="${n.lab != null ? "ok" : ""}"><i></i>Lab${n.lab != null ? ` <span class='muted'>· corrigido${n.testes ? " · " + esc(n.testes) + " testes" : ""}</span>` : " <span class='muted'>· pendente</span>"}</li></ul></div>
+      <div class="card"><span class="kicker">travou?</span><span class="note">Abra o professor no canto da tela. Ele conhece o conteúdo desta aula.</span></div>`;
+    const qh = $("#quiz-hist");
+    if (qh) qh.textContent = p.quizTentativas ? `Melhor nota: ${fmt(p.quizMelhor)} · última: ${fmt(p.quizUltima)} · ${p.quizTentativas} ${p.quizTentativas > 1 ? "tentativas" : "tentativa"}` : "Você ainda não fez este quiz. Vale a melhor tentativa.";
+    const lr = $("#lab-res");
+    if (lr) {
+      if (n.lab != null) {
+        lr.hidden = false;
+        lr.innerHTML = `<div class="kv"><span class="kicker">Correção do lab${n.corrigidoEm ? " · " + esc(dt(n.corrigidoEm)) : ""}</span><span class="big-nota" style="font-size:2rem">${fmt(n.lab)}</span></div>${n.testes ? `<div class="kv"><span>Testes automáticos</span><span class="num">${esc(n.testes)}</span></div>` : ""}<p></p>${(n.revisar || []).length ? `<span class="kicker">Para revisar</span><ul class="revisar">${n.revisar.map(t => `<li><b>${esc(t)}</b></li>`).join("")}</ul>` : ""}`;
+        lr.querySelector("p").textContent = n.comentario || "";
+      } else lr.hidden = true;
+    }
+  }
+  atualizarVideoUi();
+}
+function dt(iso) { if (!iso) return "—"; try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch (e) { return iso; } }
+
+/* ================= quiz com feedback por tópico ================= */
+function quizHtml(a) {
+  const qs = a.quiz || []; if (!qs.length) return `<p class="muted">Esta aula não tem quiz.</p>`;
+  return `<p class="note" id="quiz-hist">${dono() ? "" : "Responda para testar o que aprendeu. Para visitantes, a nota não é salva."}</p>
+  <form id="quiz" novalidate style="display:grid;gap:12px">
+    ${qs.map((q, i) => `<div class="q"><fieldset><legend>${i + 1}. ${esc(q.pergunta)}</legend>${q.topico ? `<span class="topico">tópico: ${esc(q.topico)}</span>` : ""}
+      ${q.opcoes.map((o, j) => `<label class="opt" id="qo-${i}-${j}"><input type="radio" name="q${i}" id="q${i}o${j}" value="${j}"><span>${esc(o)}</span></label>`).join("")}</fieldset><div class="expl" id="qe-${i}" hidden></div></div>`).join("")}
+    <div class="ctl"><button class="btn primary" type="submit" id="quiz-go">Corrigir quiz</button><button class="btn" type="button" id="quiz-reset" hidden>Refazer</button><span class="note" id="quiz-msg" role="status"></span></div>
+  </form>
+  <div class="result" id="quiz-res" hidden></div>`;
+}
+function bindQuiz(a) {
+  const f = $("#quiz"); if (!f) return;
+  f.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const qs = a.quiz, resp = qs.map((_, i) => { const r = f.querySelector(`input[name="q${i}"]:checked`); return r ? parseInt(r.value, 10) : null; });
+    if (resp.some(x => x === null)) { $("#quiz-msg").textContent = "Responda todas as perguntas antes de corrigir."; return; }
+    let ac = 0; const erros = [];
+    qs.forEach((q, i) => {
+      const ok = resp[i] === q.correta; if (ok) ac++; else erros.push({ q, i, r: resp[i] });
+      q.opcoes.forEach((_, j) => { const lab = $(`#qo-${i}-${j}`); lab.classList.toggle("right", j === q.correta); lab.classList.toggle("wrong", j === resp[i] && !ok); });
+      const ex = $("#qe-" + i); ex.hidden = false; ex.textContent = (ok ? "Correto. " : "Incorreto. ") + (q.explicacao || "");
+    });
+    f.querySelectorAll("input").forEach(x => x.disabled = true);
+    const nota = r1(ac / qs.length * 10);
+    $("#quiz-go").hidden = true; $("#quiz-reset").hidden = false; $("#quiz-msg").textContent = "";
+    const topicos = [...new Set(erros.map(e => e.q.topico).filter(Boolean))];
+    const secoes = {}; erros.forEach(e => { if (e.q.topico && !secoes[e.q.topico]) secoes[e.q.topico] = e.q.secao; });
+    const res = $("#quiz-res"); res.hidden = false;
+    res.innerHTML = `<div class="top"><span class="big-nota">${fmt(nota)}</span><span>${ac} de ${qs.length} corretas</span><span class="note" id="quiz-save">${canWrite() ? "Salvando..." : ""}</span></div>
+      ${topicos.length ? `<span class="kicker">Para revisar</span><ul class="revisar">${topicos.map(t => `<li><b>${esc(t)}</b>${secoes[t] ? `<button class="linkbtn" type="button" data-secao="${esc(secoes[t])}">reler no texto</button>` : ""}</li>`).join("")}</ul>
+        <div class="ctl"><button class="btn sm" type="button" id="quiz-plano">Montar plano de estudo com o professor</button></div><div class="plano" id="quiz-plano-out" hidden></div>` : `<p>Você acertou tudo. Se quiser ir além, peça ao professor um desafio extra sobre a aula.</p>`}`;
+    res.querySelectorAll("[data-secao]").forEach(b => b.addEventListener("click", () => irSecao(b.dataset.secao)));
+    const bp = $("#quiz-plano"); if (bp) bp.addEventListener("click", () => planoEstudo(a, erros));
+    if (canWrite()) {
+      const p = S.prog[P.aulaId] || {};
+      writeMerge("progresso", P.aulaId, { aulaId: P.aulaId, quizUltima: nota, quizMelhor: Math.max(nota, typeof p.quizMelhor === "number" ? p.quizMelhor : 0), quizTentativas: (p.quizTentativas || 0) + 1, quizRespostas: resp, quizRevisar: topicos, quizEm: new Date().toISOString() })
+        .then(() => { const s = $("#quiz-save"); if (s) s.textContent = "Nota salva. Vale a melhor tentativa."; })
+        .catch(e => { const s = $("#quiz-save"); if (s) s.textContent = saveErr(e); });
+    }
+  });
+  $("#quiz-reset").addEventListener("click", () => {
+    f.reset(); f.querySelectorAll("input").forEach(x => x.disabled = false); f.querySelectorAll(".opt").forEach(o => o.classList.remove("right", "wrong")); f.querySelectorAll(".expl").forEach(x => x.hidden = true);
+    $("#quiz-go").hidden = false; $("#quiz-reset").hidden = true; $("#quiz-res").hidden = true;
+  });
+}
+async function planoEstudo(a, erros) {
+  const out = $("#quiz-plano-out"), bt = $("#quiz-plano"); if (!out) return;
+  out.hidden = false;
+  const detalhes = erros.map(e => `- Tópico: ${e.q.topico || "geral"}\n  Pergunta: ${e.q.pergunta}\n  Respondeu: ${e.q.opcoes[e.r]}\n  Correta: ${e.q.opcoes[e.q.correta]}\n  Explicação: ${e.q.explicacao || ""}`).join("\n");
+  if (!S.sample) {
+    if (!S.local) { out.textContent = semProfessor(); return; }
+    const pedido = `professor, monte um plano de estudo para a aula ${idTxt(P.aulaId || a.id)} ("${a.titulo}"). Errei estas questões do quiz:\n${detalhes}`;
+    let copiou = false; try { await navigator.clipboard.writeText(pedido); copiou = true; } catch (e) {}
+    out.innerHTML = `<p>${copiou ? "Copiei o pedido para a área de transferência." : "Copie o pedido abaixo."} Cole no Claude Code, com a pasta do curso aberta, e o professor monta o plano usando o texto da aula.</p><pre></pre>`;
+    out.querySelector("pre").textContent = pedido; return;
+  }
+  bt.disabled = true; out.textContent = "O professor está montando o seu plano...";
+  const prompt = `${REGRAS}\n\nO aluno acabou de fazer o quiz da aula "${a.titulo}" e errou estas questões:\n${detalhes}\n\nTEXTO DA AULA (resumido):\n${stripHtml(a.texto).slice(0, 14000)}\n\nMonte um plano de estudo curto e específico, em português, com uma seção por tópico errado. Em cada seção: (1) o conceito central em 2 ou 3 frases, explicando por que a resposta escolhida não serve; (2) o que reler no texto da aula; (3) um exercício prático de até 15 minutos no Claude Code ou no terminal; (4) uma pergunta de autoavaliação, sem a resposta. Não repita a pergunta original. Seja direto.`;
+  try { const r = await S.sample(prompt, { onText: ({ text }) => { out.innerHTML = md(text); } }); out.innerHTML = md(r.text); }
+  catch (e) { out.textContent = e && e.code === "not_granted" ? "O professor não está liberado para esta página." : "Não consegui montar o plano agora. Tente de novo."; }
+  finally { bt.disabled = false; }
+}
+
+/* ================= lab testado no Claude Code ================= */
+function labHtml(a) {
+  const lab = a.lab; if (!lab) return `<p class="muted">Esta aula não tem lab.</p>`;
+  return `<div class="card"><span class="kicker">Como funciona</span><p style="color:var(--ink)">Você faz as missões no seu computador, com o Claude Code. Na entrega, o próprio Claude roda os testes automáticos (pytest), analisa o seu código, calcula a nota e lança aqui com feedback.</p></div>
+  <ol class="missao">${(lab.missao || []).map(m => `<li><h4>${esc(m.titulo)}</h4><div class="corpo">${m.html || ""}</div></li>`).join("")}</ol>
+  <div class="card"><span class="kicker">Entregar</span><p>No Claude Code, aberto na pasta do curso, escreva:</p><div class="cmd"><code id="lab-cmd">${esc(lab.comando || "corrige a aula " + idTxt(a.id))}</code><button class="btn sm" type="button" id="lab-copy">${ICO.copy}Copiar</button></div><p class="note">Pode entregar quantas vezes quiser; vale a última correção.</p></div>
+  ${(lab.criterios || []).length ? `<div class="card"><span class="kicker">Como a nota do lab é calculada</span><div class="tbl"><table><thead><tr><th>Parte</th><th>Peso</th><th>O que conta</th></tr></thead><tbody>${lab.criterios.map(c => `<tr><td>${esc(c[0])}</td><td class="num">${esc(c[1])}</td><td>${esc(c[2] || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+  <div class="labres" id="lab-res" hidden></div>`;
+}
+function bindLab() {
+  const b = $("#lab-copy"); if (!b) return;
+  b.addEventListener("click", () => { const t = $("#lab-cmd").textContent; const ok = () => { b.lastChild.textContent = "Copiado"; setTimeout(() => { b.lastChild.textContent = "Copiar"; }, 1500); }; const fb = () => { const r = document.createRange(); r.selectNodeContents($("#lab-cmd")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }; try { navigator.clipboard.writeText(t).then(ok, fb); } catch (e) { fb(); } });
+}
+
+/* ================= professor ================= */
+function ctxAula() { const r = S.route; if (!r || r.v !== "aula") return null; const meta = findAula(r.id); return meta && meta.liberada ? { meta, a: S.aulas[r.id] } : null; }
+function updateChatCtx() { const c = ctxAula(); $("#dr-ctx").textContent = c ? `Aula aberta: ${idTxt(c.meta.id)} · ${c.meta.titulo}` : "Visão geral do curso"; }
+function stripHtml(h) { const d = document.createElement("div"); d.innerHTML = h || ""; return (d.textContent || "").replace(/\s+\n/g, "\n").trim(); }
+function contexto() {
+  const c = ctxAula();
+  if (c && c.a) {
+    const a = c.a, roteiro = ((a.video && a.video.cenas) || []).map((cn, i) => `Cena ${i + 1}, ${cn.titulo}: ${cn.beats.map(b => b.fala).join(" ")}`).join("\n");
+    const lab = a.lab ? `Missões do lab: ${(a.lab.missao || []).map(m => m.titulo + ": " + stripHtml(m.html)).join(" | ")}` : "";
+    return `AULA ABERTA: Módulo ${c.meta.mod.id} (${c.meta.mod.titulo}), aula ${idTxt(c.meta.id)}: ${a.titulo}\n\nROTEIRO DA VÍDEO-AULA:\n${roteiro}\n\nTEXTO DA AULA:\n${stripHtml(a.texto).slice(0, 45000)}\n\n${lab}`;
+  }
+  return "VISÃO GERAL DO CURSO:\n" + S.curso.modulos.map(m => `Módulo ${m.id}, ${m.titulo} (${m.horas} h): ${m.descricao} Aulas: ${m.aulas.map(x => idTxt(x.id) + " " + x.titulo + " — " + (x.resumo || "")).join("; ")}`).join("\n");
+}
+const REGRAS = `Você é o professor do Agentic Data Lab, um curso aberto criado por Sandro Penha para aprender a construir agentes de IA que trabalham com dados. O curso roda no computador do aluno (Windows): Claude Code e Claude Agent SDK pela assinatura do Claude (sem chave de API, sem custo extra), Python com uv, dados em DuckDB, embeddings locais com sentence-transformers, tracing próprio e depois MLflow local, app web em Docker. O Databricks aparece só no módulo "Claude Code + Databricks", com a Free Edition. Os labs são testados com pytest e corrigidos pelo Claude Code. Nota da aula: quiz 30% + lab 70%, mínimo 7,0.
+
+Como responder:
+- Em português do Brasil, direto e prático, explicando o porquê. Frases curtas.
+- Use o conteúdo da aula como base. Se a pergunta sair da aula, responda de forma breve e diga em que módulo o tema aparece.
+- Não dê a resposta pronta das perguntas do quiz nem do lab. Guie com dicas, perguntas e onde procurar no texto.
+- Não invente comandos, parâmetros, APIs nem recursos. Se algo não foi confirmado, diga isso e explique como verificar.
+- Não sugira chaves de API: elas cobram por uso.
+- Se faltar informação para responder bem, faça uma pergunta de volta.`;
+function md(t) {
+  return String(t).split(/```/).map((seg, i) => {
+    if (i % 2 === 1) return `<pre><code>${esc(seg.replace(/^[a-zA-Z0-9_-]*\n/, ""))}</code></pre>`;
+    return seg.split(/\n{2,}/).map(b => b.trim()).filter(Boolean).map(b => {
+      const lines = b.split("\n"), inl = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      if (lines.every(l => /^\s*([-*]|\d+[.)])\s+/.test(l))) return `<ul>${lines.map(l => `<li>${inl(l.replace(/^\s*([-*]|\d+[.)])\s+/, ""))}</li>`).join("")}</ul>`;
+      if (/^#{1,4}\s/.test(lines[0])) return `<p><strong>${inl(lines[0].replace(/^#+\s*/, ""))}</strong>${lines.length > 1 ? "<br>" + lines.slice(1).map(inl).join("<br>") : ""}</p>`;
+      return `<p>${lines.map(inl).join("<br>")}</p>`;
+    }).join("");
+  }).join("");
+}
+function renderChat() {
+  const body = $("#dr-body");
+  if (!CHAT.turns.length) { body.innerHTML = `<div class="msg-a"><p>Oi! Pergunte sobre a aula aberta ou sobre o curso. Eu explico o porquê e ajudo você a destravar, sem entregar a resposta pronta do quiz ou do lab.</p></div>`; return; }
+  body.innerHTML = CHAT.turns.map(t => t.role === "user" ? `<div class="msg-u"></div>` : `<div class="msg-a">${md(t.content)}</div>`).join("");
+  const us = body.querySelectorAll(".msg-u"); let k = 0; CHAT.turns.forEach(t => { if (t.role === "user") us[k++].textContent = t.content; });
+  body.scrollTop = body.scrollHeight;
+}
+function updateChatUi() {
+  const off = !S.sample || CHAT.disabled;
+  $("#dr-send").disabled = !!off || CHAT.busy; $("#dr-in").disabled = !!off; $("#dr-stop").hidden = !CHAT.busy;
+  $("#dr-state").textContent = CHAT.disabled || (!S.sample ? semProfessor() : (CHAT.busy ? "Pensando..." : ""));
+}
+async function sendChat() {
+  const box = $("#dr-in"), txt = box.value.trim(); if (!txt || !S.sample || CHAT.busy) return;
+  CHAT.turns.push({ role: "user", content: txt }); box.value = ""; CHAT.busy = true; updateChatUi(); renderChat();
+  const body = $("#dr-body"), bubble = document.createElement("div"); bubble.className = "msg-a"; bubble.textContent = "Pensando..."; body.appendChild(bubble); body.scrollTop = body.scrollHeight;
+  CHAT.ctl = new AbortController();
+  const hist = CHAT.turns.slice(-12); if (hist[0].role !== "user") hist.shift();
+  try {
+    const res = await S.sample([{ role: "user", content: REGRAS + "\n\n" + contexto() }].concat(hist), { cache: false, signal: CHAT.ctl.signal, onText: ({ text }) => { bubble.innerHTML = md(text); body.scrollTop = body.scrollHeight; } });
+    CHAT.turns.push({ role: "assistant", content: res.text + (res.truncated ? "\n\n(Resposta cortada no limite. Peça a continuação.)" : "") });
+  } catch (e) {
+    const code = e && e.code;
+    if (e && e.text) CHAT.turns.push({ role: "assistant", content: e.text + (code === "cancelled" ? "\n\n(Interrompido.)" : "\n\n(A resposta foi interrompida.)") });
+    if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].includes(code)) CHAT.disabled = "O professor não está liberado para esta página.";
+    else if (code === "rate_limited") toast("Muitas perguntas em pouco tempo. Tente mais tarde.");
+    else if (code === "session_expired") toast("Sua sessão no claude.ai expirou. Entre de novo.");
+    else if (code === "refused") toast("O professor não respondeu a essa pergunta. Tente reformular.");
+    else if (code !== "cancelled" && !(e && e.text)) toast("Não consegui responder agora. Tente de novo.");
+  } finally { CHAT.busy = false; CHAT.ctl = null; renderChat(); updateChatUi(); }
+}
+function openChat() { $("#drawer").hidden = false; updateChatCtx(); renderChat(); updateChatUi(); setTimeout(() => { const i = $("#dr-in"); if (i && !i.disabled) i.focus(); }, 30); }
+function closeChat() { $("#drawer").hidden = true; $("#btn-prof").focus(); }
+
+/* ================= início ================= */
+async function boot() {
+  $("#btn-prof").addEventListener("click", () => ($("#drawer").hidden ? openChat() : closeChat()));
+  $("#dr-close").addEventListener("click", closeChat);
+  $("#dr-new").addEventListener("click", () => { if (CHAT.ctl) CHAT.ctl.abort(); CHAT.turns = []; renderChat(); });
+  $("#dr-send").addEventListener("click", sendChat);
+  $("#dr-stop").addEventListener("click", () => { if (CHAT.ctl) CHAT.ctl.abort(); });
+  $("#dr-in").addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); sendChat(); } });
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("#drawer").hidden) { ev.preventDefault(); closeChat(); } });
+  if (Array.isArray(RESTORE.turns)) CHAT.turns = RESTORE.turns;
+  try { if (EMB && EMB.curso) S.curso = EMB.curso; else { const res = await fetch("conteudo/curso.json"); if (!res.ok) throw new Error("http " + res.status); S.curso = await res.json(); } }
+  catch (e) { $("#view").innerHTML = `<section class="page-head"><h1>Agentic Data Lab</h1><p class="lead">Não consegui abrir os módulos do curso. Recarregue a página.</p></section>`; return; }
+  window.addEventListener("hashchange", route);
+  route(); initCaps(); requestAnimationFrame(penLoop);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (S.route && S.route.v === "inicio") desenharHero(); }).catch(() => {});
+}
+const hot = window.claude && window.claude.hot;
+if (hot && typeof hot.snapshot === "function") { try { hot.snapshot(() => ({ turns: CHAT.turns })); } catch (e) {} }
+const start = data => { RESTORE = data || {}; boot(); };
+if (hot && typeof hot.ready === "function") hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>

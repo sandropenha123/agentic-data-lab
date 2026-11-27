@@ -1,0 +1,504 @@
+{
+  "versao": 7,
+  "marca": "sandropenha",
+  "nome": "Agentic Data Lab",
+  "subtitulo": "Um laboratório aberto para aprender a construir agentes de IA que trabalham com dados, do zero ao deploy, com Claude Code.",
+  "criterio": {
+    "pesoQuiz": 0.3,
+    "pesoLab": 0.7,
+    "minimo": 7.0
+  },
+  "apresentacao": {
+    "oque": "Um curso prático em 12 módulos e 71 aulas, cerca de 213 horas. Cada aula tem vídeo-aula desenhada à mão, leitura longa com exemplos resolvidos e código, quiz e um lab em que você constrói algo que o próprio Claude Code testa e corrige.",
+    "praquem": "Para quem trabalha com dados e quer construir, operar e liderar agentes de IA: de analistas e engenheiros de dados a tech leads.",
+    "como": "Tudo roda no seu computador, com Claude Code, Python e DuckDB. O Databricks entra num módulo próprio, com a conta gratuita. As fontes são documentação oficial e material aberto, em português sempre que existe.",
+    "motivacao": [
+      "Eu lidero um squad que já usa agentes de IA no dia a dia da engenharia de dados. Para decidir arquitetura, revisar o que um agente produz e responder pelo que vai para produção, preciso entender esses agentes por dentro, e não só usar.",
+      "Quando procurei formação, o que cobria esses temas custava caro. Fui atrás do mesmo conteúdo em documentação oficial, cursos abertos e livros, e organizei tudo numa trilha com projetos práticos.",
+      "O Agentic Data Lab é essa trilha. Deixo aberta para quem está começando seguir o mesmo caminho."
+    ],
+    "sobre": {
+      "nome": "Sandro Penha",
+      "cargo": "Tech Lead de Dados na Hapvida NotreDame Intermédica",
+      "local": "Fortaleza, CE",
+      "resumo": "Comecei na contabilidade e na inteligência de mercado. Em 2019 fui para dados, passei por analytics, ciência e engenharia de dados, e hoje lidero um squad de dados.",
+      "trajetoria": [
+        {
+          "periodo": "2010–2018",
+          "titulo": "Contabilidade e inteligência de mercado",
+          "texto": "Estudos de mercado, projeções e relatórios de vendas."
+        },
+        {
+          "periodo": "2019–2022",
+          "titulo": "Dados e analytics",
+          "texto": "Engenharia de dados, liderança de um time de analytics e ciência de dados."
+        },
+        {
+          "periodo": "2023–2026",
+          "titulo": "Engenharia de dados",
+          "texto": "Pipelines, modelos preditivos e arquitetura de dados."
+        },
+        {
+          "periodo": "2026",
+          "titulo": "Tech Lead de Dados",
+          "texto": "Na Hapvida NotreDame Intermédica, liderando um squad de dados."
+        }
+      ]
+    }
+  },
+  "modulos": [
+    {
+      "id": "0",
+      "titulo": "Ambiente",
+      "horas": 3,
+      "descricao": "Python, uv, git, Claude Code, Agent SDK e DuckDB funcionando com a sua assinatura.",
+      "aulas": [
+        {
+          "id": "0",
+          "titulo": "Ambiente: Claude Code, Agent SDK e DuckDB",
+          "liberada": true,
+          "resumo": "Python, uv, git, Claude Code e DuckDB prontos; um checklist automático prova que tudo funciona."
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "titulo": "Fundamentos de LLMs",
+      "horas": 27,
+      "descricao": "Como um modelo de linguagem funciona por dentro, do token à resposta, e como usá-lo bem: tokenização, embeddings, atenção, amostragem, treino, a família Claude, prompt, contexto e RAG. Cada aula combina intuição, a conta com números pequenos e um lab em que você constrói a peça.",
+      "aulas": [
+        {
+          "id": "1-1",
+          "liberada": true,
+          "titulo": "Tokens e tokenização",
+          "resumo": "Do texto aos números: caracteres, bytes e UTF-8, BPE passo a passo, fertilidade por idioma, limitações que nascem dos tokens e orçamento em tokens. Lab: um tokenizador BPE do zero."
+        },
+        {
+          "id": "1-2",
+          "titulo": "Embeddings: significado como coordenadas",
+          "resumo": "Vetores, tabela de embeddings, similaridade de cosseno com números, analogias, embeddings de frase e busca semântica. Lab: busca vetorial com NumPy e DuckDB."
+        },
+        {
+          "id": "1-3",
+          "titulo": "Dentro do transformer: atenção",
+          "resumo": "Posição, consultas, chaves e valores com números pequenos, softmax, máscara causal, múltiplas cabeças, camadas e conexões residuais. Lab: atenção em NumPy."
+        },
+        {
+          "id": "1-4",
+          "titulo": "Gerando texto: decodificação e amostragem",
+          "resumo": "Logits, softmax, temperatura, top-k e top-p, geração token a token, KV cache, latência e saída estruturada. Lab: um amostrador do zero."
+        },
+        {
+          "id": "1-5",
+          "titulo": "Como um LLM é treinado e por que ele alucina",
+          "resumo": "Pré-treino, dados e escala, ajuste por instruções, preferências humanas e IA constitucional, raciocínio, corte de conhecimento e as origens da alucinação. Lab: medir e reduzir alucinação."
+        },
+        {
+          "id": "1-6",
+          "titulo": "Modelos na prática: família Claude, contexto, custo e latência",
+          "resumo": "Janela de contexto e context rot, preços, cache de prompt, esforço e pensamento adaptativo, e como escolher entre Haiku, Sonnet, Opus e Fable. Lab: benchmark de modelos."
+        },
+        {
+          "id": "1-7",
+          "titulo": "Engenharia de prompt",
+          "resumo": "Clareza, papel, exemplos, tags XML, ordem do conteúdo, raciocínio, encadeamento e como testar um prompt com dados. Lab: classificador com conjunto de avaliação."
+        },
+        {
+          "id": "1-8",
+          "titulo": "Engenharia de contexto e saída estruturada",
+          "resumo": "O que entra no contexto de um agente, orçamento, compactação e memória; saída em JSON validada por esquema e ferramentas como contrato. Lab: extração validada."
+        },
+        {
+          "id": "1-9",
+          "titulo": "Busca e RAG: fundamentos",
+          "resumo": "Busca lexical, semântica e híbrida, chunking, recuperação, geração com citação e quando usar RAG, contexto longo ou SQL. Lab: mini-RAG com a sua própria busca."
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "titulo": "Fundamentos de agentes",
+      "horas": 9,
+      "descricao": "Do LLM ao agente: o loop com ferramentas, os padrões de workflow e de agentes, e o ecossistema do Claude Code.",
+      "aulas": [
+        {
+          "id": "2-1",
+          "titulo": "O que é um agente: o loop e as ferramentas",
+          "resumo": "Uso de ferramentas, o ciclo pensar-agir-observar, condições de parada e tratamento de erros, passo a passo com o Agent SDK. Lab: um agente mínimo com duas ferramentas."
+        },
+        {
+          "id": "2-2",
+          "titulo": "Workflows e padrões de agentes",
+          "resumo": "Encadeamento, roteamento, paralelização, orquestrador-trabalhadores e avaliador-otimizador; workflow × agente e quando não usar agente."
+        },
+        {
+          "id": "2-3",
+          "titulo": "O ecossistema Claude Code: MCP, skills, subagentes, hooks e plugins",
+          "resumo": "MCP (clientes, servidores, tools e resources), skills, subagentes, hooks, plugins e o Agent SDK, e quando usar cada um."
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "titulo": "Método e infraestrutura local",
+      "horas": 6,
+      "descricao": "Spec-Driven Development com Claude Code e a infraestrutura local dos agentes.",
+      "aulas": [
+        {
+          "id": "3-1",
+          "titulo": "Método de trabalho: SDD com Claude Code",
+          "resumo": "Spec, plano, tarefas, implementação e revisão com o Claude Code."
+        },
+        {
+          "id": "3-2",
+          "titulo": "Infraestrutura local: uv, git, segredos e Docker",
+          "resumo": "Projetos com uv, git e branches, segredos fora do código e Docker básico para agentes."
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "titulo": "Construção e deploy de agentes",
+      "horas": 36,
+      "descricao": "Do primeiro agente ao multiagente em produção: Claude Code como plataforma, memória, roteamento, MCP, guardrails, deep research e app web em Docker.",
+      "aulas": [
+        {
+          "id": "4-1",
+          "titulo": "Seu primeiro agente com o Agent SDK",
+          "resumo": "Ferramentas próprias com @tool consultando o DuckDB; o loop do agente visto passo a passo. Estudo de caso: inteligência de mercado."
+        },
+        {
+          "id": "4-2",
+          "titulo": "Prompts de sistema e ferramentas para agentes",
+          "resumo": "Prompt de sistema, descrição de ferramentas, exemplos e raciocínio dentro de um agente. Projeto: análise de contratos."
+        },
+        {
+          "id": "4-3",
+          "titulo": "Claude Code como plataforma: skills",
+          "resumo": "SKILL.md, scripts e carregamento progressivo; skills do seu domínio e como testá-las."
+        },
+        {
+          "id": "4-4",
+          "titulo": "Subagentes, hooks e plugin para o time",
+          "resumo": "Subagentes, hooks como trava de segurança, comandos e um plugin para o time."
+        },
+        {
+          "id": "4-5",
+          "titulo": "Sistemas multiagente",
+          "resumo": "Orquestrador-trabalhadores, paralelização e avaliador-otimizador. Projeto: time de inteligência de mercado."
+        },
+        {
+          "id": "4-6",
+          "titulo": "Estado, workflow e humano no circuito",
+          "resumo": "Estado, checkpoints, interrupção e retomada; aprovação humana com hooks."
+        },
+        {
+          "id": "4-7",
+          "titulo": "Roteamento de tarefas e de modelos",
+          "resumo": "Roteamento entre agentes e escolha de modelo por complexidade e custo. Projeto: roteador de atendimento."
+        },
+        {
+          "id": "4-8",
+          "titulo": "Memória, contexto e acesso seguro a banco",
+          "resumo": "Memória curta e longa, sessões, compactação e acesso só leitura ao banco. Projeto: multiagente para CRM."
+        },
+        {
+          "id": "4-9",
+          "titulo": "MCP: servidores e clientes",
+          "resumo": "Transportes, tools, resources e prompts; seu servidor MCP de banco no Claude Code e no Agent SDK."
+        },
+        {
+          "id": "4-10",
+          "titulo": "Guardrails",
+          "resumo": "Guardrails de entrada, saída e ferramentas; validação, bloqueio e escalonamento para um humano."
+        },
+        {
+          "id": "4-11",
+          "titulo": "Deep research com agentes",
+          "resumo": "Pesquisa multiagente na web, com síntese e fontes."
+        },
+        {
+          "id": "4-12",
+          "titulo": "Deploy: app web do agente em Docker",
+          "resumo": "App web local com o agente, em Docker; logs, versões e rollback."
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "titulo": "Avaliação, segurança e operação",
+      "horas": 18,
+      "descricao": "O que separa um protótipo de um sistema confiável: avaliar aplicações e agentes, defender contra ataques, observar, otimizar custo e latência e decidir entre prompt, RAG e fine-tuning.",
+      "aulas": [
+        {
+          "id": "5-1",
+          "titulo": "Avaliação de aplicações com LLM",
+          "resumo": "Por que avaliar, métricas exatas e por critério, conjuntos de avaliação, LLM como juiz e seus vieses, avaliação contínua. Lab: uma suíte de avaliação."
+        },
+        {
+          "id": "5-2",
+          "titulo": "Avaliação de agentes",
+          "resumo": "Resultado × trajetória, uso de ferramentas, custo por tarefa concluída e testes de regressão de agentes."
+        },
+        {
+          "id": "5-3",
+          "titulo": "Segurança de agentes",
+          "resumo": "Injeção de instruções direta e indireta, exfiltração de dados, permissões mínimas, sandbox e revisão humana. Lab: atacar e defender um agente."
+        },
+        {
+          "id": "5-4",
+          "titulo": "Observabilidade e tracing",
+          "resumo": "Logs, traces e métricas de agentes; tracing próprio e depois MLflow local; investigar uma resposta errada."
+        },
+        {
+          "id": "5-5",
+          "titulo": "Custo, latência e otimização",
+          "resumo": "Para onde vão o tempo e o dinheiro: cache de prompt, lote, roteamento de modelos, esforço e contexto enxuto, medidos antes e depois."
+        },
+        {
+          "id": "5-6",
+          "titulo": "Adaptação de modelos: prompt, RAG, fine-tuning e destilação",
+          "resumo": "O que cada técnica muda, LoRA em conceito, dados para ajuste e o critério para escolher, sem treinar um modelo grande."
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "titulo": "Engenharia de dados para agentes",
+      "horas": 18,
+      "descricao": "O que o agente exige dos dados: ingestão, modelagem com IA, não estruturados, contratos de dados e agente de causa raiz, em DuckDB.",
+      "aulas": [
+        {
+          "id": "6-1",
+          "titulo": "O que o agente exige dos dados",
+          "resumo": "Espectro de autonomia, inventário de fontes e contratos de dados. Estudo de caso: bloqueio preventivo de pipeline."
+        },
+        {
+          "id": "6-2",
+          "titulo": "Ingestão e integração de CRM, ERP e vendas",
+          "resumo": "Carga incremental, CDC, deduplicação e idempotência no DuckDB; agente que propõe mapeamentos."
+        },
+        {
+          "id": "6-3",
+          "titulo": "Data mart de rentabilidade com IA",
+          "resumo": "Data mart com testes em SQL gerados pelo Claude."
+        },
+        {
+          "id": "6-4",
+          "titulo": "Dados não estruturados e extração",
+          "resumo": "Extração de documentos para esquemas validados, revisão humana e instruções maliciosas. Projeto: contratos."
+        },
+        {
+          "id": "6-5",
+          "titulo": "Qualidade, contratos e produtos de dados",
+          "resumo": "Checagens, quarentena, drift e agente de causa raiz; publicação do produto de dados."
+        },
+        {
+          "id": "6-6",
+          "titulo": "LLMs para análise de texto: classificação, agrupamento e tópicos",
+          "resumo": "Classificar, agrupar e descobrir tópicos em textos com embeddings e LLM, avaliando contra rótulos. Lab: tópicos em avaliações de clientes."
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "titulo": "Claude Code + Databricks",
+      "horas": 12,
+      "descricao": "O Claude Code dirigindo o Databricks: CLI, skills oficiais, MCP, Unity Catalog como contexto, pipelines e jobs por bundles. Labs na Free Edition.",
+      "aulas": [
+        {
+          "id": "7-1",
+          "titulo": "Claude Code + Databricks: CLI, conta gratuita e skills oficiais",
+          "resumo": "CLI com perfil próprio na Free Edition, skills oficiais do Databricks e o que o agente pode fazer na plataforma."
+        },
+        {
+          "id": "7-2",
+          "titulo": "MCP do Databricks e Unity Catalog como contexto",
+          "resumo": "Servidores MCP do Databricks e o Unity Catalog como contexto para o agente."
+        },
+        {
+          "id": "7-3",
+          "titulo": "Pipelines e jobs com Claude Code e bundles",
+          "resumo": "Pipelines Lakeflow e jobs criados pelo Claude Code com bundles; agente que diagnostica falhas."
+        },
+        {
+          "id": "7-4",
+          "titulo": "Agentes dentro do Databricks: quando e como",
+          "resumo": "Claude no Databricks (ai_query e Foundation Model APIs), Model Serving e Apps: quando vale levar o agente para a plataforma."
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "titulo": "RAG, GraphRAG e Agentic RAG",
+      "horas": 18,
+      "descricao": "RAG com embeddings locais, base de conhecimento para agentes, avaliação de RAG, SQL + RAG, GraphRAG e agentic RAG.",
+      "aulas": [
+        {
+          "id": "8-1",
+          "titulo": "Chunking, embeddings locais e índices vetoriais",
+          "resumo": "Estratégias de chunking, embeddings locais, índices vetoriais e CAG × RAG × contexto longo. Lab: editais de licitação."
+        },
+        {
+          "id": "8-2",
+          "titulo": "Base de conhecimento para agentes",
+          "resumo": "Busca lexical, vetorial e híbrida, re-ranking com o Claude e filtros de acesso."
+        },
+        {
+          "id": "8-3",
+          "titulo": "Avaliação e operação de RAG",
+          "resumo": "Métricas de recuperação e de resposta, conjunto de avaliação e custo."
+        },
+        {
+          "id": "8-4",
+          "titulo": "SQL + RAG",
+          "resumo": "Dados do DuckDB e documentos na mesma resposta. Projeto: recomendação."
+        },
+        {
+          "id": "8-5",
+          "titulo": "GraphRAG",
+          "resumo": "Entidades e relações extraídas pelo Claude, grafo em tabelas, consulta pelo grafo."
+        },
+        {
+          "id": "8-6",
+          "titulo": "Agentic RAG",
+          "resumo": "Self-RAG, corrective e adaptive RAG; roteamento entre documentos, SQL e web."
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "titulo": "Arquitetura, contexto e camada semântica",
+      "horas": 30,
+      "descricao": "Arquitetura de Agentic BI em seis camadas, camada semântica, métricas como código, engenharia de contexto, servidor MCP de métricas e orquestração supervisionada.",
+      "aulas": [
+        {
+          "id": "9-1",
+          "titulo": "Fundamentos de Agentic BI",
+          "resumo": "Agentic BI × BI tradicional, componentes, métricas e regras de negócio."
+        },
+        {
+          "id": "9-2",
+          "titulo": "Estudo de caso: contexto dinâmico para agente analítico",
+          "resumo": "Montar o contexto certo, na hora certa, para um agente analítico de vendas."
+        },
+        {
+          "id": "9-3",
+          "titulo": "Arquitetura de soluções de Agentic BI",
+          "resumo": "Do pedido vago ao critério de aceitação; seis camadas, contratos e limites de confiança."
+        },
+        {
+          "id": "9-4",
+          "titulo": "Projeto: plataforma de Agentic BI",
+          "resumo": "Specs e ADRs de uma plataforma de Agentic BI."
+        },
+        {
+          "id": "9-5",
+          "titulo": "Camada semântica e modelagem de indicadores",
+          "resumo": "Granularidade, medidas aditivas e semiaditivas, calendários e vocabulário; métricas em YAML."
+        },
+        {
+          "id": "9-6",
+          "titulo": "Projeto: camada semântica compartilhada",
+          "resumo": "Uma camada semântica usada por agentes e dashboards ao mesmo tempo."
+        },
+        {
+          "id": "9-7",
+          "titulo": "Métricas como código e governança",
+          "resumo": "Métricas versionadas e testadas; agente de análise de impacto."
+        },
+        {
+          "id": "9-8",
+          "titulo": "Engenharia de contexto avançada",
+          "resumo": "Seleção, conflitos, orçamento e observabilidade do contexto em agentes analíticos. Estudo de caso: respostas erradas por contexto."
+        },
+        {
+          "id": "9-9",
+          "titulo": "Ferramentas governadas e servidor MCP de métricas",
+          "resumo": "Contratos tipados e um servidor MCP de métricas, contexto e evidências."
+        },
+        {
+          "id": "9-10",
+          "titulo": "Orquestração e decisão supervisionada",
+          "resumo": "Especialização, paralelismo e limites de autonomia. Projeto: análise integrada de desempenho."
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "titulo": "Automação de relatórios, dashboards e workflows",
+      "horas": 30,
+      "descricao": "Workflows com espinha determinística, monitoramento e anomalias, relatórios com narrativa, agente de dashboards HTML, decision intelligence e a plataforma integrada.",
+      "aulas": [
+        {
+          "id": "10-1",
+          "titulo": "Fundamentos de automação analítica",
+          "resumo": "Automação determinística × agêntica; gatilhos, etapas e como medir impacto."
+        },
+        {
+          "id": "10-2",
+          "titulo": "Estudo de caso: relatórios com agente SQL",
+          "resumo": "Relatórios gerados por um agente que escreve e confere SQL."
+        },
+        {
+          "id": "10-3",
+          "titulo": "Orquestração de workflows analíticos",
+          "resumo": "Espinha determinística com etapas agênticas; agenda, arquivo novo, webhook e pedido do usuário."
+        },
+        {
+          "id": "10-4",
+          "titulo": "Projeto: rotina agêntica de vendas",
+          "resumo": "Rotina agêntica de classificação e acompanhamento de vendas."
+        },
+        {
+          "id": "10-5",
+          "titulo": "Monitoramento proativo e anomalias",
+          "resumo": "Sazonalidade, anomalias, volume × preço × mix e investigação do desvio."
+        },
+        {
+          "id": "10-6",
+          "titulo": "Projeto: monitoramento de margem e logística",
+          "resumo": "Monitoramento de margem e desempenho logístico."
+        },
+        {
+          "id": "10-7",
+          "titulo": "Relatórios executivos e narrativas",
+          "resumo": "Narrativas que separam fato, hipótese e recomendação, com números conferidos."
+        },
+        {
+          "id": "10-8",
+          "titulo": "Agente desenvolvedor de dashboards",
+          "resumo": "Dashboards HTML gerados a partir de especificação, com conferência de cada número."
+        },
+        {
+          "id": "10-9",
+          "titulo": "Decision intelligence: simulação e otimização",
+          "resumo": "Simulação e otimização com restrições. Projeto: reposição de estoque."
+        },
+        {
+          "id": "10-10",
+          "titulo": "Projeto final: central integrada de BI com agentes",
+          "resumo": "Dados, métricas, agentes, relatórios, dashboards e ações numa central só."
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "titulo": "Consultoria em dados com agentes",
+      "horas": 6,
+      "descricao": "Do primeiro cliente à proposta, precificação, entrega e encerramento.",
+      "aulas": [
+        {
+          "id": "11-1",
+          "titulo": "O trabalho de consultoria",
+          "resumo": "Primeiro cliente, discovery, proposta e precificação."
+        },
+        {
+          "id": "11-2",
+          "titulo": "Da entrega ao encerramento",
+          "resumo": "Entrega, iteração, suporte e encerramento; proposta completa para um cliente fictício."
+        }
+      ]
+    }
+  ]
+}

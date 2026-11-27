@@ -1,0 +1,316 @@
+Nesta leitura · cerca de 60 minutos
+Por que começar pelos tokens
+Do texto aos números
+Três jeitos de cortar um texto
+Caracteres, bytes e UTF-8
+BPE passo a passo
+O algoritmo, em pseudocódigo
+BPE, WordPiece e Unigram
+Tokenizadores de verdade
+O tokenizador do Claude
+Fertilidade: por que o idioma muda a conta
+Limitações que nascem dos tokens
+Orçamento em tokens: um exemplo resolvido
+Tokens e a janela de contexto
+Do token ao vetor
+Exercícios resolvidos
+Para levar
+1. Por que começar pelos tokens
+Quase toda decisão de engenharia com LLM termina numa conta de tokens. Quanto cabe no contexto do agente? Tokens. Quanto custa processar um milhão de mensagens? Tokens de entrada vezes o preço, mais tokens de saída vezes outro preço. Por que a resposta demorou? Em boa parte, porque o modelo gerou muitos tokens, um de cada vez. Por que o modelo errou ao contar as letras de uma palavra? Porque ele não vê letras: vê tokens.
+O token é a unidade de trabalho do modelo. O texto que você escreve é cortado em pedaços, cada pedaço vira um número, e é só com esses números que o modelo opera. Na saída, o caminho é o inverso: o modelo escolhe um número por vez, e cada número é traduzido de volta para um pedaço de texto.
+Esta aula abre a caixa desse corte. Você vai ver por que os modelos não usam letras nem palavras inteiras, como o algoritmo BPE aprende um vocabulário a partir de um texto, o que muda entre idiomas e tipos de conteúdo, que limitações curiosas nascem daí e como transformar tudo isso numa estimativa de custo e de contexto. No lab, você escreve um tokenizador BPE do zero e mede os tokens do Claude em textos diferentes.
+Ao final, você deve conseguir olhar para um prompt, um documento ou o resultado de uma consulta SQL e estimar, com uma margem razoável, quantos tokens ele ocupa, quanto custa e se vale a pena colocá-lo inteiro no contexto de um agente.
+2. Do texto aos números
+Um modelo de linguagem é uma função matemática enorme: recebe uma sequência de números e devolve números. Ele não sabe o que é uma letra, um acento ou uma palavra. Por isso, antes de qualquer coisa, o texto precisa virar uma sequência de inteiros. Quem faz isso é o tokenizador , um programa separado do modelo, com duas peças:
+um vocabulário : uma lista fixa de pedaços de texto, cada um com um número (o id);
+uma regra de corte : como quebrar qualquer texto em pedaços que existam no vocabulário.
+Pense num dicionário numerado. Se o vocabulário tivesse só estas entradas:
+id pedaço id pedaço
+0 Os 4 che
+1 dados 5 garam
+2 atras 6 ados
+3 7 .
+a frase "Os dados chegaram atrasados." poderia virar Os | dados | | che | garam | atras | ados | . , ou seja, a sequência [0, 1, 3, 4, 5, 2, 6, 7] . É essa lista de inteiros que entra no modelo. O símbolo marca um espaço: em muitos tokenizadores reais, o espaço vem grudado no começo da palavra seguinte, e por isso dados e dados são tokens diferentes.
+Três propriedades importam desde já:
+O vocabulário é fixo. Ele é definido antes do treino do modelo e não muda depois. O modelo inteiro foi treinado para entender exatamente aqueles ids;
+O corte precisa ser reversível. Juntando os pedaços, você recupera o texto original, sem perder nada. Isso se chama decodificar ;
+Qualquer texto precisa ter corte possível. Mesmo uma palavra nunca vista, um emoji ou um caractere chinês. Um tokenizador que trava diante de algo novo não serve para uso geral.
+A terceira propriedade é a mais difícil, e é ela que leva à solução usada hoje.
+3. Três jeitos de cortar um texto
+Existem três granularidades naturais para o corte. Vale comparar as três com a mesma frase, "Os dados chegaram atrasados" (27 caracteres, contando os espaços, e 4 palavras).
+Corte Resultado Tamanho da sequência Tamanho do vocabulário Palavra nunca vista
+Caractere O|s| |d|a|d|o|s| |c|h|e|… 27 pequeno (centenas) sempre funciona
+Palavra Os|dados|chegaram|atrasados 4 gigante (milhões) vira "desconhecido"
+Subpalavra Os| dados| cheg|aram| atras|ados 6 (ilustrativo) médio (dezenas a centenas de milhares) vira pedaços conhecidos
+Por caractere
+O vocabulário é pequeno e nada fica de fora. O problema é o tamanho da sequência: a frase de 4 palavras virou 27 posições. Como você vai ver na Aula 1.3, o custo da atenção cresce com o quadrado do tamanho da sequência (cada posição olha para todas as outras). Sequências várias vezes mais longas significam contexto que acaba muito antes, geração mais lenta e muito mais computação. Além disso, um caractere isolado carrega pouco significado: o modelo gastaria capacidade só para descobrir que "d", "a", "d", "o", "s" formam uma palavra.
+Por palavra
+A sequência fica curta e cada unidade já tem significado. Mas o vocabulário explode: o português tem conjugações (chegar, chegou, chegaram, chegaríamos), plurais, diminutivos, nomes próprios, siglas, erros de digitação, hashtags, nomes de colunas como dt ultima compra . Nenhum vocabulário finito cobre tudo. O que fica de fora vira um token especial de "desconhecido", e a informação se perde. Num agente de dados, perder o nome de uma coluna ou um código de produto é inaceitável.
+Por subpalavra
+O meio-termo: palavras frequentes viram um token só, e palavras raras viram uma sequência de pedaços frequentes. "atrasados" pode virar atras + ados ; uma palavra inventada como "dashboardização" vira pedaços que o modelo já conhece (algo como dash + board + iza + ção ). Nada fica de fora, porque no pior caso a palavra se desmancha até os caracteres (ou até os bytes, como você verá a seguir). E a sequência continua curta para o texto comum.
+Todos os LLMs atuais usam alguma forma de tokenização por subpalavra. A pergunta passa a ser: quais pedaços entram no vocabulário? Escolher à mão seria impossível. O vocabulário é aprendido a partir de um corpus de texto, e o algoritmo mais usado para isso é o BPE.
+4. Caracteres, bytes e UTF-8
+Antes do BPE, um desvio necessário: o que é um "caractere" para o computador. Cada caractere do Unicode tem um número (o code point ): "a" é 97, "ç" é 231, "€" é 8364. Existem mais de 150 mil caracteres definidos. Para gravar esses números em arquivos, a codificação dominante é a UTF-8 , que usa de 1 a 4 bytes por caractere:
+Texto Caracteres Bytes em UTF-8 Bytes (hexadecimal)
+dados 5 5 64 61 64 6F 73
+ação 4 6 61 C3 A7 C3 A3 6F
+é 1 2 C3 A9
+€ 1 3 E2 82 AC
+📊 1 4 F0 9F 93 8A
+Repare: as letras sem acento ocupam 1 byte; as acentuadas do português, 2; o símbolo do euro, 3; um emoji, 4. Isso é a primeira pista de por que textos em português tendem a sair um pouco mais "caros" que textos em inglês em vários tokenizadores.
+A sacada que resolveu o problema da palavra nunca vista foi esta: começar o vocabulário pelos 256 valores possíveis de um byte . Qualquer texto, em qualquer idioma, com qualquer emoji, é uma sequência de bytes. Se os 256 bytes estão no vocabulário, qualquer texto tem corte possível, no pior caso byte a byte. Esse é o byte-level BPE , popularizado pelo GPT-2 em 2019 e usado, com variações, pela maioria dos modelos desde então. Alguns tokenizadores partem de caracteres e só recorrem aos bytes quando aparece um caractere desconhecido (é o chamado byte fallback ). O efeito prático é o mesmo: não existe mais "token desconhecido".
+5. BPE passo a passo
+O BPE ( Byte Pair Encoding ) nasceu em 1994 como um algoritmo de compressão de dados e foi adaptado para tokenização em 2016, num artigo sobre tradução automática de palavras raras (Sennrich, Haddow e Birch). A ideia cabe numa frase:
+Comece com os símbolos básicos e, repetidamente, junte o par de símbolos vizinhos que aparece mais vezes no corpus, transformando-o num símbolo novo.
+É o mesmo processo pelo qual abreviações viram palavras numa equipe: de tanto escrever "Business Intelligence", alguém escreve "BI", e "BI" passa a ser uma palavra do vocabulário do time. O BPE faz isso de forma sistemática, contando.
+Exemplo resolvido · o corpus
+Vamos treinar um BPE num corpus minúsculo, com 5 palavras distintas e suas frequências (20 ocorrências no total):
+Palavra Frequência Como começa (letras + fim de palavra)
+caixa 6 c a i x a
+baixo 5 b a i x o
+baixa 4 b a i x a
+faixa 3 f a i x a
+caixote 2 c a i x o t e
+O símbolo marca o fim da palavra. Ele importa porque um pedaço no fim da palavra se comporta de outro jeito que o mesmo pedaço no meio (o "a" final de "caixa" indica feminino; o "a" de "baixo" não).
+O vocabulário inicial tem os 10 símbolos que aparecem: a b c e f i o t x . Com ele, o corpus inteiro ocupa 124 tokens (cada palavra tem suas letras mais o , vezes a frequência: 6×6 + 5×6 + 4×6 + 3×6 + 2×8 = 124).
+Exemplo resolvido · passo 1: contar os pares
+Para cada palavra, olhamos cada par de símbolos vizinhos e somamos a frequência da palavra. Por exemplo, o par a i aparece uma vez em cada uma das 5 palavras, então vale 6 + 5 + 4 + 3 + 2 = 20. Os pares mais frequentes:
+Par Onde aparece Contagem
+a i todas as palavras 20
+i x todas as palavras 20
+a caixa, baixa, faixa 13
+x a caixa, baixa, faixa 13
+b a baixo, baixa 9
+c a caixa, caixote 8
+Há um empate entre a i e i x . Precisamos de uma regra de desempate determinística; aqui usaremos a ordem alfabética do par, e a i vence. (Implementações reais têm regras próprias; o importante é que a regra seja fixa, para o treino ser reproduzível.)
+Junção 1: a + i → ai . Toda ocorrência vizinha de a i no corpus vira o símbolo único ai : "caixa" passa a ser c ai x a . O corpus cai para 104 tokens, porque 20 pares viraram 20 símbolos únicos.
+Exemplo resolvido · passos 2 a 6
+Repetimos: contar pares no corpus já modificado, juntar o mais frequente.
+Passo Par mais frequente Contagem Símbolo novo Tokens no corpus
+1 a i 20 ai 104
+2 ai x 20 aix 84
+3 a 13 a 71
+4 aix a 13 aixa 58
+5 aix o 7 aixo 51
+6 c aixa 6 caixa 45
+Depois das 6 junções, o corpus fica assim:
+caixa × 6 (1 token)
+b aixo × 5 (3 tokens)
+b aixa × 4 (2 tokens)
+f aixa × 3 (2 tokens)
+c aixo t e × 2 (5 tokens)
+O vocabulário cresceu de 10 para 16 símbolos (os 10 iniciais mais 6 junções) e o corpus caiu de 124 para 45 tokens: uma compressão de 64%. "caixa", a palavra mais frequente, virou um token só. "caixote", a mais rara, continua quebrada em 5 pedaços.
+O resultado do treino não é só o vocabulário: é a lista ordenada de junções . Para tokenizar um texto novo, você parte das letras e aplica as junções na ordem em que foram aprendidas :
+Exemplo resolvido · codificando palavras novas
+Palavra Junções que se aplicam Tokens Qtde
+caixa 1, 2, 3, 4, 6 caixa 1
+baixa 1, 2, 3, 4 b | aixa 2
+faixote (nunca vista) 1, 2, 5 f | aixo | t | e | 5
+taxa (nunca vista) 3 t | a | x | a 4
+eixo (nunca vista) nenhuma e | i | x | o | 5
+caixão (letra nova) 1, 2 c | aix | ã | o | 5
+Três lições aparecem aqui. Primeira: palavras nunca vistas são codificadas sem problema, só que em mais pedaços. Segunda: "eixo" termina em "ixo", parecido com "baixo", mas nenhuma junção se aplica, porque todas as junções aprendidas começam pelo par a i ; o vocabulário reflete o corpus de treino , e não a gramática. Terceira: "ã" nunca apareceu no corpus, então não está no vocabulário. Num tokenizador por caracteres, isso viraria "desconhecido"; num byte-level BPE, "ã" seria representado pelos seus 2 bytes ( C3 A3 ), que sempre estão no vocabulário.
+Nos tokenizadores de verdade, o corpus de treino tem bilhões de palavras e o processo roda até o vocabulário atingir o tamanho desejado, de dezenas a centenas de milhares de símbolos. Os primeiros símbolos aprendidos são pares muito frequentes ("de", "que", " a", "ção"); depois vêm palavras inteiras comuns e, por fim, pedaços longos e específicos.
+6. O algoritmo, em pseudocódigo
+O treino e a codificação cabem em poucas linhas. No lab, você transforma este pseudocódigo em Python, com testes que conferem inclusive as 6 junções do exemplo acima.
+TREINAR(texto, n juncoes):
+palavras ← contar a frequência de cada palavra do texto (separando por espaço)
+para cada palavra: representação ← lista de caracteres + [" "]
+juncoes ← lista vazia
+repetir n juncoes vezes:
+pares ← para cada par vizinho em cada palavra, somar a frequência da palavra
+se pares estiver vazio: parar
+melhor ← par com maior contagem (empate: menor par em ordem alfabética)
+em todas as palavras, substituir cada ocorrência vizinha de melhor pelo símbolo juntado
+juncoes.adicionar(melhor)
+devolver juncoes
+CODIFICAR(texto, juncoes):
+tokens ← lista vazia
+para cada palavra do texto:
+simbolos ← caracteres da palavra + [" "]
+para cada (a, b) em juncoes, NA ORDEM:
+substituir, da esquerda para a direita, cada "a" seguido de "b" por "ab"
+tokens.estender(simbolos)
+devolver tokens
+DECODIFICAR(tokens):
+juntar todos os tokens e trocar " " por espaço; remover o espaço final
+Alguns detalhes que fazem diferença na implementação:
+Trabalhe com palavras distintas e frequências , e não com o texto inteiro. Um corpus de 1 milhão de palavras pode ter só 50 mil palavras distintas: o treino fica 20 vezes mais rápido;
+Substitua da esquerda para a direita, sem sobreposição. Em "aaa" com a junção a a , o resultado é aa | a , e não a | aa nem dois aa sobrepostos;
+Custo: a versão direta recalcula todos os pares a cada passo, o que custa proporcional a (número de junções) × (tamanho do corpus). Bibliotecas de produção, como a tokenizers da Hugging Face e a tiktoken , atualizam só as contagens afetadas por cada junção e são escritas em Rust. Para o corpus do lab, a versão direta roda em segundos;
+Codificar aplicando as junções em ordem é simples, mas lento para textos grandes (percorre a lista inteira de junções). Implementações reais usam a prioridade de cada junção (a posição dela na lista) e, a cada passo, aplicam o par de maior prioridade presente na palavra. O resultado é o mesmo.
+7. BPE, WordPiece e Unigram
+O BPE é o mais comum, mas não o único. Vale conhecer as três famílias, porque você vai encontrar os nomes ao ler sobre modelos abertos e modelos de embedding:
+Algoritmo Como escolhe os pedaços Onde aparece
+BPE (e byte-level BPE) Junta o par vizinho mais frequente, repetidamente; parte de caracteres ou de bytes GPT-2 em diante, Llama 3 e a maioria dos LLMs atuais
+WordPiece Também junta pares, mas escolhe o par que mais aumenta a probabilidade do corpus (frequência do par dividida pelas frequências das partes) BERT e modelos derivados, muito usados em embeddings e classificação
+Unigram Faz o caminho inverso: começa com um vocabulário grande e remove os pedaços que menos fazem falta, segundo um modelo probabilístico T5 e outros modelos que usam a biblioteca SentencePiece
+SentencePiece não é um quarto algoritmo: é uma biblioteca do Google que implementa BPE e Unigram tratando o texto como uma sequência bruta, com o espaço representado por um símbolo ( ▁ ). Isso a torna independente de idioma: funciona igual para japonês, que não separa palavras por espaço. O Llama 2, por exemplo, usava SentencePiece com BPE e 32 mil tokens; o Llama 3 passou para um byte-level BPE com cerca de 128 mil tokens.
+Para quem constrói agentes, o algoritmo exato importa menos do que três consequências comuns a todos: o vocabulário é aprendido de um corpus (e reflete os idiomas e assuntos desse corpus), palavras comuns custam menos tokens que palavras raras, e cada modelo tem o seu tokenizador. A mesma frase pode ter contagens bem diferentes em modelos diferentes, e até em versões diferentes do mesmo fornecedor.
+8. Tokenizadores de verdade
+O BPE do exemplo é o coração, mas um tokenizador de produção tem mais três peças em volta.
+Pré-tokenização
+Antes do BPE, o texto é dividido em blocos por uma expressão regular, e as junções nunca atravessam a fronteira entre blocos. A regra típica separa letras, dígitos, pontuação e espaços, e mantém o espaço grudado na palavra que vem depois. Sem isso, o BPE poderia aprender tokens como "dados." (palavra mais ponto) ou "s de" (fim de uma palavra mais começo de outra), desperdiçando o vocabulário com combinações acidentais.
+Os números recebem tratamento especial em muitos tokenizadores. O tokenizador cl100k , usado em modelos da OpenAI e disponível na biblioteca aberta tiktoken , corta números em grupos de até 3 dígitos, da esquerda para a direita: 2026 vira 202 | 6 e 1234567 vira 123 | 456 | 7 . Outros tokenizadores cortam dígito a dígito. Guarde essa informação para a seção sobre aritmética.
+Tokens especiais
+Alguns ids são reservados para marcar estrutura e nunca aparecem a partir de texto comum: início e fim de documento, início e fim de cada mensagem, o papel de quem fala (sistema, usuário, assistente), chamadas de ferramentas. O GPT-2 tinha um só, <|endoftext|> . Os modelos de conversa têm vários. Quando você envia uma lista de mensagens pela API, ela é serializada numa sequência única de tokens, com esses marcadores entre as partes.
+A consequência prática: estrutura também custa tokens . O prompt de sistema, a definição de cada ferramenta (nome, descrição, esquema de parâmetros) e os marcadores entre mensagens entram na conta de toda chamada, mesmo que você não os veja. No Claude Code e no Agent SDK, essa sobrecarga é grande, porque cada chamada leva as instruções e as ferramentas do próprio Claude Code. No lab, você vai medir essa sobrecarga e descontá-la.
+O tamanho do vocabulário
+Quantas junções fazer? É um equilíbrio:
+Vocabulário maior deixa as sequências mais curtas (mais palavras viram um token só), o que economiza contexto e tempo;
+mas cada token do vocabulário precisa de uma linha na tabela de embeddings (seção 14) e de uma saída na última camada do modelo, que calcula uma probabilidade para cada token possível a cada passo da geração.
+A conta · o peso do vocabulário no GPT-2
+vocabulário V = 50.257 tokens
+dimensão do embedding d = 768
+tabela de embeddings V × d = 50.257 × 768 = 38.597.376 parâmetros
+modelo inteiro ≈ 124 milhões de parâmetros
+fração só da tabela 38,6 / 124 ≈ 31%
+Num modelo pequeno, quase um terço dos parâmetros está na tabela do vocabulário. Em modelos grandes, essa fração cai, e por isso os vocabulários cresceram: BERT usava cerca de 30 mil tokens, Llama 2 usava 32 mil, GPT-2 usava 50 mil e o Llama 3 passou para cerca de 128 mil. Vocabulários maiores costumam beneficiar idiomas além do inglês, porque sobra espaço para pedaços frequentes em português, espanhol, hindi e outros.
+Maiúsculas e espaços mudam tudo
+Para o tokenizador, dados , dados , Dados e DADOS são sequências diferentes, com ids diferentes e, muitas vezes, com cortes diferentes (palavras em caixa alta são raras no corpus e costumam se quebrar em mais pedaços). O modelo aprende que elas significam quase a mesma coisa, mas não de graça: um texto todo em maiúsculas pode custar bem mais tokens que o mesmo texto em minúsculas.
+9. O tokenizador do Claude
+A Anthropic não publica o vocabulário do Claude, então você não consegue tokenizar localmente com uma biblioteca, como faz com o tiktoken . O que é público, na documentação oficial:
+a página de modelos usa como referência o tokenizador introduzido com o Claude Opus 4.7. Nele, 1 milhão de tokens equivale a cerca de 555 mil palavras ou 2,5 milhões de caracteres Unicode . Nos modelos anteriores a ele, 1 milhão de tokens comportava cerca de 750 mil palavras;
+o guia de migração avisa que, vindo de modelos antigos (como o Sonnet 4.6 ou o Haiku 4.5), o mesmo texto pode gerar de 1 a cerca de 1,35 vez mais tokens, e recomenda recontar em vez de reaproveitar estimativas antigas.
+A conta · médias da documentação
+tokens por palavra 1.000.000 / 555.000 ≈ 1,8
+caracteres por token 2.500.000 / 1.000.000 = 2,5
+tokenizador anterior 1.000.000 / 750.000 ≈ 1,33 token por palavra
+diferença 1,8 / 1,33 ≈ 1,35
+Essas são médias sem idioma declarado. Use-as como ordem de grandeza, nunca como verdade para o seu texto. Para medir de verdade, há dois caminhos:
+O campo de uso de cada resposta. Toda resposta da API informa input tokens , output tokens e os tokens de cache ( cache creation input tokens e cache read input tokens ). No Agent SDK, os mesmos números chegam no usage da ResultMessage , no fim de cada consulta. É o caminho do lab: como você usa a assinatura, sem chave de API, mede pelo uso real;
+O endpoint de contagem. A API tem POST /v1/messages/count tokens , que devolve a contagem de uma requisição sem executá-la. Ele exige credencial de API, por isso fica fora dos labs deste curso.
+Não use o tiktoken nem outra biblioteca de outro fornecedor para estimar tokens do Claude. São vocabulários diferentes, e a diferença pode passar de dezenas de por cento justamente nos casos que mais importam: português, código, números e tabelas.
+10. Fertilidade: por que o idioma muda a conta
+Uma métrica útil para comparar textos e tokenizadores é a fertilidade : o número médio de tokens por palavra.
+A conta · fertilidade
+fertilidade = tokens do texto / palavras do texto
+exemplo: 180 tokens / 100 palavras = 1,8
+Uma fertilidade perto de 1 significa que quase toda palavra virou um token só; valores altos significam palavras quebradas em muitos pedaços. Três fatores empurram a fertilidade para cima:
+O idioma do corpus de treino do tokenizador. O vocabulário é aprendido onde há mais texto, e a internet é majoritariamente em inglês. Pedaços frequentes em inglês ganham tokens próprios cedo; pedaços frequentes só em português chegam depois, ou nunca. É o efeito do "eixo" no exemplo do BPE, em escala;
+A morfologia. O português conjuga mais que o inglês (eu chego, nós chegamos, eles chegaram, se eles chegassem). Cada forma é uma palavra diferente para o tokenizador, e as menos comuns se quebram;
+Os bytes. Letras acentuadas ocupam 2 bytes em UTF-8. Num byte-level BPE, se a combinação acentuada não virou token próprio, ela custa mais pedaços.
+O efeito vai além do português contra o inglês. O tipo de conteúdo pesa tanto quanto o idioma:
+Conteúdo Por que costuma ter mais tokens por caractere
+Números e tabelas Dígitos cortados em grupos pequenos, separadores e casas decimais viram tokens próprios
+JSON Chaves, aspas, dois-pontos e vírgulas; nomes de campos repetidos em cada registro
+Código Indentação, símbolos, nomes de variáveis compostos ( dt ultima compra )
+Identificadores UUIDs, hashes e códigos de produto não se parecem com nada do corpus e se desmancham
+A recomendação prática não é traduzir prompts para o inglês para economizar: clareza e manutenção valem mais que alguns por cento de tokens, e o modelo trabalha bem em português. A recomendação é medir com o seu conteúdo real (os seus prompts, as suas tabelas, o seu JSON) antes de fazer orçamento, e lembrar que um formato mais enxuto (CSV em vez de JSON verboso, nomes de campos curtos) pode economizar mais do que qualquer troca de idioma. No lab, você mede a fertilidade do Claude em seis tipos de conteúdo e compara com a do seu próprio BPE.
+11. Limitações que nascem dos tokens
+Várias falhas que parecem "burrice" do modelo têm explicação direta na tokenização. Conhecê-las ajuda a projetar agentes que não dependem delas.
+Soletrar e contar letras
+Pergunte quantas letras "r" existem em "carro". O modelo não vê c a r r o : vê um ou dois tokens, como car + ro ou só carro . Para responder, ele precisa ter aprendido, indiretamente, como cada token se soletra. Modelos atuais acertam com frequência, porque aprenderam muita grafia e conseguem raciocinar letra por letra quando pensam antes de responder. Mas o mecanismo explica por que tarefas de nível de caractere (contar letras, inverter palavras, achar anagramas, verificar rimas) são frágeis.
+Aritmética e números longos
+Se 1234567 vira 123 | 456 | 7 e 2345678 vira 234 | 567 | 8 , os dígitos de mesma casa decimal ficam em posições diferentes dentro dos tokens. Somar dois números assim exige um alinhamento que a escola nunca exigiu de você. Modelos grandes fazem contas razoáveis, mas erram onde uma calculadora nunca erra.
+Copiar identificadores
+Um CPF, um UUID ou um código de pedido vira uma sequência longa de pedaços arbitrários. Para "copiar" esse valor numa resposta, o modelo precisa regenerar cada pedaço, e um dígito trocado passa despercebido. Num agente de dados, esse é um erro grave e silencioso.
+Espaços, maiúsculas e formatação
+Um espaço sobrando no fim do prompt, uma palavra em caixa alta ou uma quebra de linha diferente mudam a sequência de tokens. O efeito no comportamento costuma ser pequeno, mas é real, e explica por que dois prompts "iguais" podem render respostas um pouco diferentes.
+Uma curiosidade histórica: tokens-fantasma
+Em 2023, pesquisadores encontraram nos tokenizadores dos modelos GPT-2 e GPT-3 tokens que existiam no vocabulário, mas quase não apareciam nos dados de treino do modelo (um deles era o nome de usuário de um fórum, SolidGoldMagikarp ). Como o modelo nunca aprendeu direito o que fazer com eles, pedir para repeti-los produzia respostas bizarras. A lição: tokenizador e modelo são treinados em etapas diferentes, às vezes com dados diferentes, e as falhas aparecem na costura.
+Regra de projeto: tudo que precisa ser exato vai para uma ferramenta. Contar, somar, comparar textos, validar formatos e copiar identificadores são trabalhos para Python ou SQL, chamados pelo agente. O modelo decide o que calcular; a ferramenta calcula. Identificadores passam por campos estruturados e são validados, nunca redigitados pelo modelo.
+12. Orçamento em tokens: um exemplo resolvido
+Hora de transformar tokens em dinheiro. A situação: classificar 100 mil mensagens de clientes em categorias, uma chamada por mensagem.
+Exemplo resolvido · premissas
+cada mensagem tem em média 60 palavras; com a fertilidade média da documentação (1,8), são cerca de 108 tokens ;
+as instruções fixas (papel, categorias, critérios, formato da resposta) somam 400 tokens ;
+a resposta é um JSON curto com a categoria: 15 tokens de saída;
+preços por milhão de tokens (entrada / saída), da página oficial: Haiku 5.5 a partir de US$ 0,10 / 0,50; Sonnet 5.5, US$ 2 / 10; Opus 5.5, US$ 4 / 20.
+A conta · volume
+entrada por chamada 400 + 108 = 508 tokens
+entrada total 508 × 100.000 = 50,8 milhões de tokens
+saída total 15 × 100.000 = 1,5 milhão de tokens
+Modelo Entrada Saída Total
+Haiku 5.5 50,8 × 0,10 = US$ 5,08 1,5 × 0,50 = US$ 0,75 US$ 5,83
+Sonnet 5.5 50,8 × 2 = US$ 101,60 1,5 × 10 = US$ 15,00 US$ 116,60
+Opus 5.5 50,8 × 4 = US$ 203,20 1,5 × 20 = US$ 30,00 US$ 233,20
+Quatro observações que valem para qualquer orçamento:
+A escolha do modelo domina a conta. De Haiku para Opus, o custo multiplica por 40. Por isso a Aula 1.6 trata a escolha do modelo como decisão de engenharia, medida com dados;
+O que se repete em toda chamada pesa mais que o idioma. Se a fertilidade do português fosse 2,3 em vez de 1,8, a mensagem passaria de 108 para 138 tokens, e a entrada por chamada, de 508 para 538: só 6% a mais. As 400 instruções fixas são 79% da entrada;
+O cache de prompt ataca exatamente a parte fixa , mas tem um mínimo. Na documentação, o prefixo precisa ter pelo menos 512 tokens nos modelos atuais para entrar no cache; com 400, nada é cacheado. Se as instruções tivessem 2.000 tokens (com exemplos, o que costuma melhorar a qualidade), o custo no Haiku seria de cerca de US$ 21,83 sem cache e de US$ 3,83 com cache, porque a leitura do cache custa 10% do preço de entrada nesse modelo (5% no Sonnet 5.5 e no Opus 5.5);
+Processamento em lote custa metade. Se o resultado não precisa sair na hora, a API de lotes dá 50% de desconto: os US$ 5,83 do Haiku viram cerca de US$ 2,92.
+Duas ressalvas. O preço do Haiku 5.5 é "a partir de" porque vale para prompts de até 100 mil tokens; acima disso, sobe para US$ 0,50 / 2,50. E, na sua assinatura (Pro ou Max), você não paga por token, mas os limites de uso também são consumidos em proporção ao trabalho, então a mesma lógica de economia vale.
+13. Tokens e a janela de contexto
+A janela de contexto dos modelos atuais é de 1 milhão de tokens: pela média da documentação, cerca de 555 mil palavras, o equivalente a vários livros. Parece infinito até você fazer a conta com dados.
+Exemplo resolvido · um SELECT * no contexto
+Um agente executa SELECT * FROM vendas e recebe 10 mil linhas, cada uma com uns 80 caracteres em CSV:
+caracteres 10.000 × 80 = 800.000
+tokens 800.000 / 2,5 ≈ 320.000 (pela média da documentação)
+fração 320.000 / 1.000.000 ≈ 32% da janela, num único resultado
+E é provável que seja mais: números, datas e separadores tokenizam pior que prosa. Já um SELECT mes, SUM(valor) ... GROUP BY mes devolve 12 linhas, cerca de mil caracteres, perto de 400 tokens.
+Além do custo, há a qualidade: a documentação avisa que, à medida que o número de tokens cresce, a precisão e a recuperação de informação se degradam (o fenômeno chamado context rot ). Um agente que despeja tabelas inteiras no contexto fica mais caro, mais lento e pior. Daí três regras que você vai aplicar em todo o curso:
+Agregue na fonte. O banco soma, filtra e agrupa; o agente recebe o resumo;
+Limite o tamanho do que as ferramentas devolvem (número máximo de linhas, paginação, truncamento com aviso);
+Peça saídas enxutas. Os tokens de saída são gerados um a um, em sequência: uma resposta de 2.000 tokens demora muito mais que uma de 200, além de custar mais (a saída é 5 vezes mais cara que a entrada em todos os modelos da tabela acima).
+14. Do token ao vetor
+O tokenizador entrega uma lista de ids. O primeiro passo dentro do modelo transforma cada id num vetor: uma lista de números reais com tamanho fixo d . Isso é feito por uma tabela de embeddings , uma matriz com uma linha por token do vocabulário e d colunas. Converter um id em vetor é só pegar a linha correspondente.
+Exemplo · a tabela do nosso BPE de brinquedo, com d = 4
+id token vetor (valores ilustrativos)
+0 [ 0,02 −0,31 0,77 0,10 ]
+1 a [ 0,45 0,12 −0,08 0,60 ]
+… … …
+15 caixa [ 0,12 −0,40 0,88 0,05 ]
+A frase tokenizada [15, 3, 0] vira três vetores de 4 números: uma matriz 3 × 4. É com isso que todas as camadas seguintes trabalham.
+No começo do treino, esses números são aleatórios. Ao longo do treino, eles são ajustados junto com o resto do modelo, e tokens usados em contextos parecidos acabam com vetores parecidos. É assim que o significado passa a ter coordenadas: o assunto da Aula 1.2, em que você vai calcular a similaridade entre vetores e construir uma busca semântica.
+15. Exercícios resolvidos
+Tente cada um antes de abrir a resposta. Eles usam exatamente as contas que aparecem no lab e na vida real.
+Exercício 1 · a sétima junção
+Continue o treino do BPE da seção 5. Depois das 6 junções, qual é a junção 7?
+Resposta
+Depois da junção 6, o corpus é caixa ×6, b aixo ×5, b aixa ×4, f aixa ×3 e c aixo t e ×2. Contando os pares: aixo = 5 (só em baixo), b aixo = 5, b aixa = 4, f aixa = 3, c aixo = 2, aixo t = 2, t e = 2, e = 2. Empate em 5 entre aixo e b aixo . Pela ordem alfabética, "aixo" vem antes de "b", então a junção 7 é aixo + → aixo .
+Exercício 2 · codificar à mão
+Com as 6 junções da aula, codifique "caixas" e "baixote".
+Resposta
+caixas : c a i x a s → junção 1 → c ai x a s → junção 2 → c aix a s . A junção 3 ( a ) não se aplica, porque o "a" é seguido de "s"; sem a , as junções 4 e 6 também não. Resultado: c | aix | a | s | , 5 tokens. O plural custa 4 tokens a mais que "caixa", que é 1 token: o corpus de treino não tinha plurais.
+baixote : b a i x o t e → junções 1, 2 e 5 → b | aixo | t | e | , 5 tokens.
+Exercício 3 · estimar tokens de um documento
+Um relatório de 3 páginas tem 1.500 palavras. Quantos tokens ele ocupa com fertilidade 1,8? E com 2,3?
+Resposta
+1.500 × 1,8 = 2.700 tokens 1.500 × 2,3 = 3.450 tokens
+A diferença é de 750 tokens, 28% a mais. Para um documento isolado, irrelevante; para um agente que lê 10 mil relatórios por dia, é a diferença entre caber ou não no orçamento. É por isso que você mede a fertilidade do seu conteúdo, em vez de usar a média.
+Exercício 4 · cache muda a conta
+Um agente faz 20 mil chamadas ao Sonnet 5.5. Cada chamada tem 2.500 tokens fixos (instruções, exemplos e definições de ferramentas), 300 tokens variáveis e 200 tokens de saída. Preços: US$ 2 por milhão na entrada e US$ 10 na saída; leitura de cache a 5% da entrada (US$ 0,10 por milhão); gravação a 1,25 vez a entrada. Quanto custa sem cache e com cache, supondo o cache sempre quente?
+Resposta
+Sem cache
+entrada 20.000 × 2.800 = 56 milhões × US$ 2 = US$ 112,00
+saída 20.000 × 200 = 4 milhões × US$ 10 = US$ 40,00
+total = US$ 152,00
+Com cache
+leitura 20.000 × 2.500 = 50 milhões × US$ 0,10 = US$ 5,00
+variável 20.000 × 300 = 6 milhões × US$ 2 = US$ 12,00
+gravação 2.500 tokens × US$ 2,50 por milhão ≈ US$ 0,01
+saída = US$ 40,00
+total ≈ US$ 57,01
+O custo cai 62%. E repare no que passa a dominar: a saída, 70% da nova conta. O próximo passo de otimização seria pedir respostas mais curtas, e não mexer mais na entrada. (Na prática, o cache expira depois de 5 minutos sem uso e precisa ser regravado de vez em quando; com chamadas contínuas, isso pesa pouco.)
+Exercício 5 · quanto cabe
+Você quer deixar no máximo 100 mil tokens do contexto para dados tabulares. Com a média de 2,5 caracteres por token, quantas linhas de um CSV com 120 caracteres por linha cabem?
+Resposta
+100.000 tokens × 2,5 = 250.000 caracteres 250.000 / 120 ≈ 2.083 linhas
+E provavelmente menos, porque números e separadores tokenizam pior que prosa. Duas mil linhas parecem muito, mas é pouco para uma tabela de vendas. A conclusão é a da seção 13: o agente deve pedir agregados, e não linhas.
+Exercício 6 · diagnóstico
+Um agente de atendimento respondeu a um cliente citando o pedido PD-2026-0048713 , mas o pedido certo era PD-2026-0048173 . O número veio de uma consulta correta ao banco. O que aconteceu e como evitar?
+Resposta
+O modelo leu o código certo no resultado da ferramenta, mas, ao redigitá-lo na resposta, trocou a ordem de dois dígitos. O código é uma sequência de pedaços arbitrários para o tokenizador, e uma troca dessas é plausível para o modelo. Correções de desenho: a resposta ao cliente é montada por um modelo de texto preenchido pelo código (o modelo escolhe o modelo de resposta e os campos, e o sistema insere o valor exato); ou o agente devolve uma saída estruturada com o id pedido e uma validação confere se esse id existe e pertence ao cliente antes do envio.
+16. Para levar
+O modelo opera sobre tokens , pedaços de texto com um id; o tokenizador é um programa separado, com vocabulário fixo;
+Caracteres deixam as sequências longas demais; palavras inteiras não cobrem palavras novas; subpalavras equilibram os dois;
+O BPE aprende o vocabulário juntando o par vizinho mais frequente, repetidamente; codificar é aplicar as junções na ordem aprendida;
+Começar pelos 256 bytes garante que qualquer texto tenha corte possível;
+O vocabulário reflete o corpus: idioma, tipo de conteúdo, maiúsculas e espaços mudam a contagem. A fertilidade (tokens por palavra) é a métrica para comparar;
+Pela documentação, no tokenizador atual do Claude, 1 milhão de tokens ≈ 555 mil palavras ≈ 2,5 milhões de caracteres. Para o seu caso, meça ;
+Contar, somar, comparar e copiar identificadores são tarefas para ferramentas , nunca para a memória do modelo;
+Num orçamento, a escolha do modelo e a parte fixa repetida em toda chamada pesam mais que o idioma; cache e lote atacam essa parte;
+Resultados de ferramentas enchem o contexto rápido: agregue na fonte e limite o tamanho das respostas.
+Glossário
+Termo Significado
+Token Pedaço de texto com um id no vocabulário; a unidade de entrada e saída do modelo
+Tokenizador Programa que converte texto em ids (codificar) e ids em texto (decodificar)
+Vocabulário Lista fixa de tokens conhecidos pelo modelo
+BPE Algoritmo que aprende o vocabulário juntando os pares vizinhos mais frequentes
+Junção ( merge ) Cada regra aprendida pelo BPE: "a seguido de b vira ab"
+Byte-level BPE BPE que parte dos 256 bytes, sem token desconhecido
+Pré-tokenização Divisão inicial do texto por regras (regex) antes do BPE
+Tokens especiais Ids reservados para estrutura: fim de texto, papéis da conversa, ferramentas
+Fertilidade Tokens por palavra de um texto num tokenizador
+Tabela de embeddings Matriz V × d que transforma cada id num vetor

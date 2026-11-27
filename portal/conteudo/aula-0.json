@@ -1,0 +1,290 @@
+{
+  "id": "0",
+  "modulo": "0",
+  "titulo": "Ambiente: Claude Code, Agent SDK e DuckDB",
+  "horas": 3,
+  "objetivos": [
+    "Entender o que cada ferramenta faz e por que ela está aqui",
+    "Ter Python, uv, git e o Claude Code prontos no terminal",
+    "Confirmar que o Claude Code e o Agent SDK usam a sua assinatura, sem custo extra",
+    "Construir com o Claude Code o primeiro script do curso, idempotente e testado"
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "Bem-vindo ao Agentic Data Lab",
+        "beats": [
+          { "fala": "Bem-vindo ao Agentic Data Lab, um laboratório para aprender a construir agentes de IA que trabalham com dados.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 215, "txt": "Agentic Data Lab", "tam": 80, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "marca", "x": 380, "y": 192, "w": 520, "h": 30 }
+            ] },
+          { "fala": "Aqui você vai construir agentes que consultam tabelas, investigam números e entregam relatórios.",
+            "desenhar": [
+              { "t": "icone", "nome": "banco", "x": 260, "y": 400, "s": 1.0 },
+              { "t": "icone", "nome": "robo", "x": 640, "y": 390, "s": 1.15, "cor": "azul" },
+              { "t": "icone", "nome": "grafico", "x": 1020, "y": 400, "s": 1.0, "cor": "verde" },
+              { "t": "seta", "de": [560, 395], "para": [330, 400], "rotulo": "consulta" },
+              { "t": "seta", "de": [720, 395], "para": [950, 400], "rotulo": "entrega" }
+            ] },
+          { "fala": "Pense no agente como um estagiário muito rápido: ele lê, consulta e escreve, mas precisa de regras claras e de alguém revisando.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 220, "y": 555, "s": 0.55, "cor": "laranja" },
+              { "t": "texto", "x": 270, "y": 572, "txt": "agente ≈ estagiário muito rápido + regras claras", "tam": 38, "cor": "laranja" }
+            ] },
+          { "fala": "São dez módulos e cinquenta e seis aulas, cerca de cento e sessenta e oito horas, no ritmo de três horas por semana.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 665, "txt": "10 módulos  ·  56 aulas  ·  ~168 h  ·  3 h por semana", "tam": 38, "anc": "meio" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O mesmo motor, dois jeitos de dirigir",
+        "beats": [
+          { "fala": "O Claude Code e o Agent SDK usam o mesmo motor. A diferença é quem está no volante.",
+            "desenhar": [
+              { "t": "caixa", "x": 500, "y": 160, "w": 280, "h": 120, "cor": "azul", "preench": true },
+              { "t": "texto", "x": 640, "y": 232, "txt": "motor do Claude", "tam": 40, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "No Claude Code, você dirige: conversa, aprova e revisa cada passo no terminal.",
+            "desenhar": [
+              { "t": "seta", "de": [540, 285], "para": [330, 400] },
+              { "t": "icone", "nome": "pessoa", "x": 200, "y": 470, "s": 0.9 },
+              { "t": "icone", "nome": "notebook", "x": 340, "y": 478, "s": 0.8, "cor": "azul" },
+              { "t": "texto", "x": 270, "y": 590, "txt": "Claude Code\nvocê no volante", "tam": 34, "anc": "meio" }
+            ] },
+          { "fala": "No Agent SDK, o mesmo motor roda dentro de um programa seu, sozinho, como um piloto automático.",
+            "desenhar": [
+              { "t": "seta", "de": [740, 285], "para": [950, 400] },
+              { "t": "icone", "nome": "robo", "x": 980, "y": 475, "s": 1.0, "cor": "azul" },
+              { "t": "texto", "x": 980, "y": 590, "txt": "Agent SDK\npiloto automático", "tam": 34, "anc": "meio" }
+            ] },
+          { "fala": "Por isso, quem aprende bem o Claude Code já aprende metade do Agent SDK.",
+            "desenhar": [
+              { "t": "marca", "x": 380, "y": 655, "w": 520, "h": 28 },
+              { "t": "texto", "x": 640, "y": 680, "txt": "aprendeu um, aprendeu metade do outro", "tam": 34, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Quem paga a conta",
+        "beats": [
+          { "fala": "Pense na assinatura Pro como um plano mensal de celular: você usa dentro do limite e não paga nada a mais.",
+            "desenhar": [
+              { "t": "texto", "x": 330, "y": 220, "txt": "assinatura Pro", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "verde" },
+              { "t": "texto", "x": 330, "y": 285, "txt": "plano mensal: usa dentro do limite", "tam": 30, "anc": "meio" },
+              { "t": "icone", "nome": "check", "x": 330, "y": 365, "s": 0.55, "cor": "verde" }
+            ] },
+          { "fala": "Já a chave de API é como um cartão de crédito: cada uso é cobrado.",
+            "desenhar": [
+              { "t": "texto", "x": 950, "y": 220, "txt": "chave de API", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "vermelho" },
+              { "t": "texto", "x": 950, "y": 285, "txt": "cartão de crédito: cada uso cobra", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 950, "y": 375, "txt": "R$  R$  R$", "tam": 46, "anc": "meio", "cor": "vermelho", "fonte": "tit" }
+            ] },
+          { "fala": "O detalhe perigoso: se as duas existirem no computador, ele usa o cartão primeiro, sem avisar.",
+            "desenhar": [
+              { "t": "seta", "de": [860, 420], "para": [700, 500], "curva": 30, "cor": "vermelho" },
+              { "t": "icone", "nome": "alerta", "x": 640, "y": 520, "s": 0.7, "cor": "vermelho" },
+              { "t": "texto", "x": 640, "y": 615, "txt": "chave definida passa na frente da assinatura", "tam": 34, "anc": "meio", "cor": "vermelho" }
+            ] },
+          { "fala": "Por isso o checklist da aula confere se existe alguma chave de API no ambiente.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 680, "txt": "o checklist confere isso por você", "tam": 32, "anc": "meio", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "As ferramentas",
+        "beats": [
+          { "fala": "O uv é o organizador da sua cozinha: cada projeto tem a própria despensa, com os ingredientes certos.",
+            "desenhar": [
+              { "t": "caixa", "x": 50, "y": 165, "w": 260, "h": 330 },
+              { "t": "texto", "x": 180, "y": 222, "txt": "uv", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "icone", "nome": "terminal", "x": 180, "y": 320, "s": 0.85, "cor": "azul" },
+              { "t": "texto", "x": 180, "y": 450, "txt": "despensa por projeto", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "O git é a máquina do tempo: guarda cada versão e deixa voltar atrás se algo quebrar.",
+            "desenhar": [
+              { "t": "caixa", "x": 360, "y": 165, "w": 260, "h": 330 },
+              { "t": "texto", "x": 490, "y": 222, "txt": "git", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "icone", "nome": "relogio", "x": 490, "y": 325, "s": 0.85 },
+              { "t": "texto", "x": 490, "y": 450, "txt": "máquina do tempo", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "O Claude Code e o Agent SDK são o motor dos seus agentes, como vimos.",
+            "desenhar": [
+              { "t": "caixa", "x": 670, "y": 165, "w": 260, "h": 330 },
+              { "t": "texto", "x": 800, "y": 222, "txt": "Claude Code + SDK", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "icone", "nome": "robo", "x": 800, "y": 325, "s": 0.85, "cor": "azul" },
+              { "t": "texto", "x": 800, "y": 450, "txt": "o motor", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "E o DuckDB é uma planilha com superpoderes: um banco analítico inteiro dentro de um único arquivo, sem servidor.",
+            "desenhar": [
+              { "t": "caixa", "x": 980, "y": 165, "w": 260, "h": 330 },
+              { "t": "texto", "x": 1110, "y": 222, "txt": "DuckDB", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "icone", "nome": "banco", "x": 1110, "y": 325, "s": 0.85, "cor": "verde" },
+              { "t": "texto", "x": 1110, "y": 450, "txt": "banco num arquivo", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Mais adiante entram o Docker, os embeddings locais e o Databricks, cada um no módulo em que for usado.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 600, "txt": "depois: Docker  ·  embeddings  ·  Databricks", "tam": 34, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Idempotência",
+        "beats": [
+          { "fala": "No desafio do lab aparece uma palavra que vai acompanhar você o curso inteiro: idempotência.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "idempotência", "tam": 66, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "marca", "x": 455, "y": 180, "w": 370, "h": 30 }
+            ] },
+          { "fala": "Pense num interruptor: apertar ligar duas vezes deixa a luz ligada do mesmo jeito. Isso é idempotente.",
+            "desenhar": [
+              { "t": "caixa", "x": 150, "y": 260, "w": 320, "h": 230 },
+              { "t": "texto", "x": 310, "y": 320, "txt": "interruptor", "tam": 40, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 310, "y": 380, "txt": "ligar + ligar = ligado", "tam": 30, "anc": "meio" },
+              { "t": "icone", "nome": "check", "x": 310, "y": 445, "s": 0.45, "cor": "verde" }
+            ] },
+          { "fala": "Uma campainha não é: apertar duas vezes toca duas vezes. Um script que duplica linhas é uma campainha.",
+            "desenhar": [
+              { "t": "caixa", "x": 810, "y": 260, "w": 320, "h": 230 },
+              { "t": "texto", "x": 970, "y": 320, "txt": "campainha", "tam": 40, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 970, "y": 380, "txt": "tocar + tocar = 2 toques", "tam": 30, "anc": "meio" },
+              { "t": "icone", "nome": "xis", "x": 970, "y": 445, "s": 0.4, "cor": "vermelho" }
+            ] },
+          { "fala": "O seu script precisa ser interruptor: rodou duas vezes, a tabela continua igual.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 610, "txt": "script bom = interruptor", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O checklist",
+        "beats": [
+          { "fala": "Em vez de supor que está tudo certo, nós testamos. Um script verifica cada peça do ambiente.",
+            "desenhar": [
+              { "t": "icone", "nome": "terminal", "x": 210, "y": 320, "s": 1.2, "cor": "azul" },
+              { "t": "texto", "x": 210, "y": 450, "txt": "checklist.py", "tam": 32, "anc": "meio" },
+              { "t": "seta", "de": [300, 320], "para": [400, 320], "rotulo": "testa" }
+            ] },
+          { "fala": "Ele confere as ferramentas, a sua conta e a ausência de chaves de API, cria o banco do curso e faz uma pergunta curta ao Agent SDK.",
+            "desenhar": [
+              { "t": "lista", "x": 440, "y": 190, "tam": 34, "itens": ["Python, uv e git", "Claude Code + sua conta", "nenhuma chave de API", "banco do curso no DuckDB", "Agent SDK responde OK"] }
+            ] },
+          { "fala": "No final, ele salva o resultado num arquivo que o desafio do lab vai usar.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 380, "y": 590, "s": 0.55, "cor": "azul" },
+              { "t": "texto", "x": 430, "y": 605, "txt": "dados/checklist_aula0.json", "tam": 38, "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O lab que se corrige",
+        "beats": [
+          { "fala": "No desafio, você pede ao Claude Code um script que leia esse arquivo e grave uma tabela no DuckDB.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 170, "y": 290, "s": 0.8 }, { "t": "texto", "x": 170, "y": 390, "txt": "checklist.json", "tam": 28, "anc": "meio" },
+              { "t": "seta", "de": [230, 290], "para": [430, 290] },
+              { "t": "icone", "nome": "robo", "x": 510, "y": 285, "s": 0.85, "cor": "azul" }, { "t": "texto", "x": 510, "y": 390, "txt": "Claude Code", "tam": 28, "anc": "meio" },
+              { "t": "seta", "de": [590, 290], "para": [790, 290] },
+              { "t": "icone", "nome": "banco", "x": 860, "y": 290, "s": 0.8, "cor": "verde" }, { "t": "texto", "x": 860, "y": 390, "txt": "lab.ambiente", "tam": 28, "anc": "meio" }
+            ] },
+          { "fala": "Antes de aceitar, leia o código. Você é o revisor, como faria com alguém do seu time.",
+            "desenhar": [
+              { "t": "icone", "nome": "lupa", "x": 1110, "y": 290, "s": 0.7, "cor": "laranja" },
+              { "t": "texto", "x": 1110, "y": 390, "txt": "você revisa", "tam": 28, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "Na entrega, você escreve corrige a aula zero. O Claude roda os testes automáticos, que valem setenta por cento da nota do lab.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 505, "txt": "“corrige a aula 0”", "tam": 44, "anc": "meio", "cor": "azul", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 570, "txt": "testes (pytest) = 70%", "tam": 34, "anc": "meio" }
+            ] },
+          { "fala": "Depois ele analisa o seu código, que vale os outros trinta por cento, e lança a nota com feedback aqui no portal.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "análise do Claude = 30%  ·  nota + feedback no portal", "tam": 32, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Como funciona o portal",
+        "beats": [
+          { "fala": "Cada aula tem quatro partes: esta vídeo-aula, o texto, um quiz e um lab.",
+            "desenhar": [
+              { "t": "icone", "nome": "notebook", "x": 200, "y": 260, "s": 0.9, "cor": "azul" }, { "t": "texto", "x": 200, "y": 365, "txt": "vídeo-aula", "tam": 32, "anc": "meio" },
+              { "t": "icone", "nome": "documento", "x": 480, "y": 265, "s": 0.8 }, { "t": "texto", "x": 480, "y": 365, "txt": "texto", "tam": 32, "anc": "meio" },
+              { "t": "icone", "nome": "balao", "x": 760, "y": 265, "s": 0.85, "cor": "laranja" }, { "t": "texto", "x": 760, "y": 365, "txt": "quiz", "tam": 32, "anc": "meio" },
+              { "t": "icone", "nome": "terminal", "x": 1040, "y": 265, "s": 0.85, "cor": "verde" }, { "t": "texto", "x": 1040, "y": 365, "txt": "lab", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "A nota da aula soma trinta por cento do quiz e setenta por cento do lab, e o módulo é aprovado com média sete.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 470, "txt": "nota = 30% quiz + 70% lab", "tam": 48, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 545, "txt": "mínimo 7,0", "tam": 38, "anc": "meio", "cor": "vermelho" },
+              { "t": "elipse", "x": 640, "y": 533, "w": 230, "h": 66, "cor": "vermelho" }
+            ] },
+          { "fala": "Cada erro no quiz aponta o tópico para revisar, e o professor monta um plano de estudo com você. Bom trabalho!",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "erro no quiz → tópico → plano de estudo", "tam": 38, "anc": "meio", "cor": "azul" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "texto": "<h2 id=\"s-visao\">1. O que você vai montar</h2><p>Esta aula prepara a bancada onde todo o curso acontece. Ao final, o seu computador terá um projeto Python gerenciado pelo uv, um banco analítico no DuckDB e o Claude Code funcionando de duas formas: conversando com você no terminal e como biblioteca dentro de um programa (o Agent SDK). Você também vai construir, com o Claude Code, o primeiro script do curso e ver o próprio Claude testá-lo e corrigi-lo.</p><div class=\"tbl\"><table><thead><tr><th>Peça</th><th>Papel no curso</th><th>Analogia</th></tr></thead><tbody><tr><td>uv</td><td>Cria o ambiente de cada projeto e instala as bibliotecas</td><td>Despensa organizada por receita</td></tr><tr><td>git</td><td>Guarda versões do que você constrói</td><td>Máquina do tempo</td></tr><tr><td>Claude Code</td><td>Sua bancada: constrói os labs a partir das specs e vira plataforma de agentes</td><td>Carro com você ao volante</td></tr><tr><td>Claude Agent SDK</td><td>O motor do Claude Code dentro de um programa seu</td><td>O mesmo carro em piloto automático</td></tr><tr><td>DuckDB</td><td>Banco analítico dos labs</td><td>Planilha com superpoderes</td></tr><tr><td>pytest</td><td>Testa automaticamente o que você entrega</td><td>Inspeção de qualidade na saída da linha</td></tr></tbody></table></div><p>Ficam para depois, cada um no seu módulo: Docker (Módulos 2 e 3), embeddings locais com sentence-transformers (Módulo 6), MLflow local (Módulo 3) e o Databricks, com a conta gratuita (Módulo 5).</p><h2 id=\"s-motor\">2. Claude Code e Agent SDK: o mesmo motor</h2><p>O Claude Code é um agente: ele recebe um pedido, decide quais ferramentas usar (ler arquivos, rodar comandos, editar código), observa o resultado e repete até terminar. Esse ciclo de <strong>pensar, agir e observar</strong> é o <em>loop do agente</em>, e ele é o coração de tudo o que o curso constrói.</p><p>O Agent SDK empacota esse mesmo loop como biblioteca Python. A documentação diz que o SDK traz \"as mesmas ferramentas, o loop do agente e o gerenciamento de contexto que alimentam o Claude Code\". A diferença é o volante:</p><ul><li><strong>Claude Code:</strong> você conversa, aprova ações e revisa cada passo. Ótimo para construir e explorar.</li><li><strong>Agent SDK:</strong> o loop roda dentro de um programa seu, sem alguém olhando: um job agendado, um app web, uma automação. Você define as ferramentas, as permissões e os limites no código.</li></ul><div class=\"box\">Por isso o curso começa pelo Claude Code e passa ao Agent SDK no Módulo 3: quem entende bem o primeiro já entende metade do segundo.</div><h2 id=\"s-custo\">3. Quem paga a conta: assinatura e chaves de API</h2><p>O Claude Code e o Agent SDK podem se autenticar de vários jeitos, e a ordem importa. A documentação de autenticação lista a precedência; no seu caso, as três que interessam são:</p><ol><li><code>ANTHROPIC_AUTH_TOKEN</code>, se estiver definida;</li><li><code>ANTHROPIC_API_KEY</code>, se estiver definida;</li><li>o login da sua assinatura (feito com <code>/login</code> ou <code>claude auth login</code>), que é o que o curso usa.</li></ol><p>A assinatura funciona como um plano mensal de celular: você usa dentro do limite e não paga nada a mais. A chave de API funciona como um cartão de crédito: cada chamada é cobrada. O ponto perigoso é que <strong>a chave passa na frente da assinatura</strong>. No modo sem interface (<code>claude -p</code> e Agent SDK), a chave é usada sempre que estiver presente, sem pedir confirmação.</p><div class=\"box alerta\">O checklist verifica se <code>ANTHROPIC_API_KEY</code> ou <code>ANTHROPIC_AUTH_TOKEN</code> existem no seu ambiente. Se existirem, remova antes de rodar qualquer agente do curso.</div><p>Os labs usam os mesmos limites do Claude Code que você já usa no dia a dia. Um agente em loop pode gastar esses limites rápido, então todo agente do curso terá limite de turnos e de tempo.</p><h2 id=\"s-conta\">4. Conta, pasta e regras do agente</h2><p>O login do Claude Code fica em <code>%USERPROFILE%\\.claude</code> e vale para a extensão do VS Code, para o terminal e para o Agent SDK no mesmo computador. Para conferir qual conta está ativa:</p><pre>claude auth status --text</pre><p>O curso tem uma pasta própria, <code>E:\\Curso-IA</code>, com um <code>CLAUDE.md</code> na raiz. O Claude Code lê esse arquivo ao abrir a pasta e o trata como instrução: onde ficam os labs, onde ficam os dados, o que não fazer. Mas atenção à diferença entre <strong>instrução</strong> e <strong>permissão</strong>:</p><div class=\"tbl\"><table><thead><tr><th></th><th>CLAUDE.md</th><th>Permissões (settings.json)</th></tr></thead><tbody><tr><td>O que é</td><td>Contexto em linguagem natural</td><td>Regras <code>allow</code>, <code>ask</code> e <code>deny</code> aplicadas pela ferramenta</td></tr><tr><td>Bloqueia?</td><td>Não. Orienta o modelo</td><td>Sim. O Claude Code se recusa a executar</td></tr><tr><td>Use para</td><td>Convenções, estrutura, preferências</td><td>Proteções que não podem falhar</td></tr></tbody></table></div><p>Você vai usar as duas coisas no Módulo 3, quando hooks e permissões virarem travas de segurança dos seus agentes.</p><h2 id=\"s-uv\">5. uv em cinco minutos</h2><p>Um projeto Python precisa de três coisas: uma versão do Python, um ambiente isolado e uma lista de bibliotecas. O uv cuida das três:</p><ul><li><code>pyproject.toml</code> declara as dependências do projeto (aqui: <code>claude-agent-sdk</code> e <code>duckdb</code>, mais o <code>pytest</code> no grupo de desenvolvimento);</li><li><code>uv.lock</code> trava as versões exatas que foram instaladas, para o projeto se comportar igual amanhã;</li><li><code>.venv</code> é o ambiente isolado, criado na pasta do projeto.</li></ul><pre>uv run aula-0/checklist.py   # garante o ambiente e roda o script\nuv add pandas                # adiciona uma biblioteca ao projeto\nuv run pytest aula-0         # roda os testes do lab</pre><p>O <code>uv run</code> confere se o ambiente está de acordo com o <code>pyproject.toml</code> e o <code>uv.lock</code> antes de executar. Na primeira vez ele instala tudo; nas seguintes, só roda.</p><h2 id=\"s-duckdb\">6. DuckDB em cinco minutos</h2><p>O DuckDB é um banco analítico que roda dentro do seu programa, sem servidor. Cada arquivo <code>.duckdb</code> é um banco inteiro. Ele lê CSV e Parquet direto, sem importar antes:</p><pre>import duckdb\ncon = duckdb.connect(\"dados/curso.duckdb\")\ncon.execute(\"CREATE SCHEMA IF NOT EXISTS lab\")\ncon.execute(\"SELECT * FROM 'vendas.csv' LIMIT 5\").fetchall()</pre><p>Os nomes têm três níveis: <strong>catálogo.schema.tabela</strong>. E aqui mora uma pegadinha que quebrou a primeira versão deste curso: <strong>o nome do arquivo vira o nome do catálogo</strong>. No arquivo <code>curso.duckdb</code>, o catálogo se chama <code>curso</code>. Se você criar também um schema <code>curso</code>, a referência <code>curso.tabela</code> fica ambígua e o DuckDB recusa a consulta. Por isso o curso usa o schema <code>lab</code>.</p><div class=\"box\">Outra regra prática: um arquivo DuckDB aceita só um processo escrevendo por vez. Para só ler enquanto outro programa escreve, abra com <code>duckdb.connect(caminho, read_only=True)</code>.</div><h2 id=\"s-idempotencia\">7. Idempotência</h2><p>Uma operação é <strong>idempotente</strong> quando rodar uma ou dez vezes dá o mesmo resultado. Um interruptor é idempotente: apertar \"ligar\" duas vezes deixa a luz ligada. Uma campainha não é: cada toque conta. Em dados, isso separa um pipeline confiável de um que duplica linhas a cada reexecução.</p><div class=\"tbl\"><table><thead><tr><th>Estratégia</th><th>Como</th><th>Quando usar</th></tr></thead><tbody><tr><td>Recriar</td><td><code>CREATE OR REPLACE TABLE</code> e inserir tudo</td><td>Tabelas pequenas, carga completa</td></tr><tr><td>Apagar e inserir</td><td><code>DELETE</code> do recorte (ex.: a data) e inserir o recorte de novo</td><td>Cargas por período</td></tr><tr><td>Upsert</td><td>Chave primária + <code>INSERT OR REPLACE</code> (ou <code>MERGE</code>)</td><td>Atualizações incrementais</td></tr></tbody></table></div><p>O que <strong>não</strong> é idempotente: <code>CREATE TABLE IF NOT EXISTS</code> seguido de <code>INSERT</code>. Na segunda execução, a tabela já existe, o <code>INSERT</code> roda de novo e as linhas dobram. É exatamente o que um dos testes do lab procura.</p><h2 id=\"s-passos\">8. Passo a passo</h2><h3>8.1 Conferir as versões</h3><pre>python --version\nuv --version\ngit --version\nclaude --version</pre><p>Se faltar o uv: <code>powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"</code> e abra um terminal novo.</p><h3>8.2 Instalar o Claude Code de linha de comando</h3><p>A extensão do VS Code não coloca o comando <code>claude</code> no terminal. Se <code>claude --version</code> falhar, instale com o comando oficial e abra um terminal novo:</p><pre>irm https://claude.ai/install.ps1 | iex</pre><h3>8.3 Conferir conta e chaves</h3><pre>claude auth status --text\nif ($env:ANTHROPIC_API_KEY) { \"ANTHROPIC_API_KEY DEFINIDA\" } else { \"nenhuma chave de API\" }</pre><h3>8.4 Rodar o checklist</h3><pre>cd E:\\Curso-IA\\labs\nuv run aula-0/checklist.py</pre><p>Ele testa o ambiente, cria o banco <code>dados/curso.duckdb</code>, faz uma pergunta curta ao Agent SDK (dentro da sua assinatura) e salva tudo em <code>dados/checklist_aula0.json</code>. Uma linha FALHA não é erro seu: é informação. Se o item \"Agent SDK responde\" falhar, confira o login.</p><h3>8.5 Pedir bem ao Claude Code</h3><p>No desafio, o resultado depende de como você pede. Um bom pedido tem três partes, e essa é a semente do método SDD do Módulo 2:</p><ul><li><strong>Objetivo:</strong> o que o script faz;</li><li><strong>Restrições:</strong> caminhos relativos, sem duplicar linhas, sem caminho fixo de usuário;</li><li><strong>Critério de aceite:</strong> como você vai saber que funcionou (por exemplo, os testes do lab passarem).</li></ul><h2 id=\"s-lab\">9. Como o lab é testado e corrigido</h2><p>Os testes ficam em <code>labs/aula-0/test_aula_0.py</code>. Rode quantas vezes quiser:</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-0</pre><p>Quando escrever <strong>corrige a aula 0</strong> no Claude Code, uma skill do curso roda esses testes (70% da nota do lab), lê o seu <code>desafio.py</code> e o avalia por caminhos, idempotência e clareza (30%), e lança a nota com o feedback no portal. Erros no quiz e pontos fracos do lab aparecem no boletim como tópicos para reforçar.</p>",
+  "leituras": [
+    { "titulo": "Visão geral do Claude Code", "url": "https://code.claude.com/docs/pt/overview", "idioma": "pt" },
+    { "titulo": "Instalação e configuração do Claude Code", "url": "https://code.claude.com/docs/pt/setup", "idioma": "pt" },
+    { "titulo": "Autenticação do Claude Code (ordem das credenciais)", "url": "https://code.claude.com/docs/pt/authentication", "idioma": "pt" },
+    { "titulo": "Visão geral do Agent SDK", "url": "https://code.claude.com/docs/pt/agent-sdk/overview", "idioma": "pt" },
+    { "titulo": "uv: trabalhando com projetos", "url": "https://docs.astral.sh/uv/guides/projects/", "idioma": "en", "nota": "o essencial está no item 5 desta aula" },
+    { "titulo": "DuckDB: conexões e arquivos", "url": "https://duckdb.org/docs/stable/connect/overview", "idioma": "en", "nota": "o essencial está no item 6 desta aula" },
+    { "titulo": "pytest: primeiros passos", "url": "https://docs.pytest.org/en/stable/getting-started.html", "idioma": "en" }
+  ],
+  "quiz": [
+    { "topico": "Assinatura e chaves de API", "secao": "s-custo",
+      "pergunta": "Você tem assinatura Pro, e a variável ANTHROPIC_API_KEY também está definida no computador. O que acontece quando um agente do Agent SDK roda?",
+      "opcoes": ["Ele usa a assinatura, porque ela tem prioridade", "Ele usa a chave de API, e o uso é cobrado na API", "Ele pergunta qual credencial usar a cada chamada", "Ele divide o uso entre as duas"],
+      "correta": 1, "explicacao": "A chave de API vem antes da assinatura na ordem de precedência. No modo sem interface (Agent SDK e claude -p), ela é usada sempre que estiver presente." },
+    { "topico": "Claude Code × Agent SDK", "secao": "s-motor",
+      "pergunta": "Qual a relação entre o Claude Code e o Agent SDK?",
+      "opcoes": ["São produtos sem relação, com modelos diferentes", "O Agent SDK usa o mesmo loop e as mesmas ferramentas do Claude Code, mas dentro de um programa seu, sem alguém conversando", "O Agent SDK é só uma biblioteca para chamar a API de texto", "O Claude Code é uma interface gráfica para o Agent SDK"],
+      "correta": 1, "explicacao": "É o mesmo motor. No Claude Code você está no volante; no Agent SDK o loop roda sozinho dentro do seu código, com as ferramentas e limites que você definir." },
+    { "topico": "CLAUDE.md e permissões", "secao": "s-conta",
+      "pergunta": "O que o CLAUDE.md faz e o que ele não faz?",
+      "opcoes": ["Bloqueia tecnicamente qualquer comando não listado", "Orienta o agente com contexto, mas não bloqueia; proteções reais ficam nas permissões", "Só vale para o Agent SDK", "Substitui o login da conta"],
+      "correta": 1, "explicacao": "O CLAUDE.md é instrução em linguagem natural. O que precisa ser garantido vai para as regras allow, ask e deny das permissões, que a ferramenta aplica." },
+    { "topico": "uv e ambientes Python", "secao": "s-uv",
+      "pergunta": "O que o uv run faz antes de executar um script do projeto?",
+      "opcoes": ["Publica o projeto num repositório", "Garante que o ambiente do projeto existe e tem as dependências do pyproject.toml e do uv.lock", "Converte o script para outra versão do Python", "Roda o script na nuvem"],
+      "correta": 1, "explicacao": "O uv run sincroniza o ambiente com o pyproject.toml e o uv.lock e só então executa. Por isso a primeira execução demora mais." },
+    { "topico": "Conta e credenciais", "secao": "s-conta",
+      "pergunta": "Você fez login no Claude Code pela extensão do VS Code. O que acontece com o Agent SDK no mesmo computador?",
+      "opcoes": ["Ele precisa de uma conta separada", "Ele usa as mesmas credenciais, salvas em %USERPROFILE%\\.claude", "Ele só funciona com chave de API", "Ele usa a conta do Windows"],
+      "correta": 1, "explicacao": "O login fica na pasta .claude do seu usuário e vale para a extensão, o terminal e o Agent SDK. Confira qual conta está ativa com claude auth status --text." },
+    { "topico": "DuckDB: catálogo e schema", "secao": "s-duckdb",
+      "pergunta": "Você criou o arquivo dados/vendas.duckdb e, dentro dele, o schema vendas. A consulta SELECT * FROM vendas.pedidos dá erro de referência ambígua. Por quê?",
+      "opcoes": ["O DuckDB não aceita schemas", "O nome do arquivo vira o nome do catálogo, então 'vendas' pode ser o catálogo ou o schema", "Falta instalar uma extensão", "O arquivo precisa estar aberto só para leitura"],
+      "correta": 1, "explicacao": "Os nomes têm três níveis: catálogo.schema.tabela, e o catálogo herda o nome do arquivo. Evite um schema com o mesmo nome do arquivo, ou use o nome completo." },
+    { "topico": "Idempotência", "secao": "s-idempotencia",
+      "pergunta": "Qual destas estratégias deixa o script do desafio idempotente?",
+      "opcoes": ["CREATE TABLE IF NOT EXISTS e depois INSERT", "CREATE OR REPLACE TABLE e depois INSERT", "INSERT direto, sem checagem", "Combinar de rodar o script só uma vez"],
+      "correta": 1, "explicacao": "Recriar a tabela a cada execução garante o mesmo resultado. Com IF NOT EXISTS, a tabela antiga continua lá e o INSERT duplica as linhas." },
+    { "topico": "O checklist", "secao": "s-passos",
+      "pergunta": "Por que o checklist faz uma pergunta curta ao Agent SDK?",
+      "opcoes": ["Para medir a velocidade da internet", "Para provar, de ponta a ponta, que o SDK está instalado e autenticado com a sua assinatura", "Porque o SDK só funciona depois de uma primeira mensagem", "Para criar o banco DuckDB"],
+      "correta": 1, "explicacao": "Uma chamada curta confirma que o SDK está instalado, encontra o login e responde. É melhor descobrir uma falha agora do que no meio de um lab." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-0",
+    "comando": "corrige a aula 0",
+    "missao": [
+      { "titulo": "Prepare as ferramentas", "html": "<p>Siga os itens 8.1 a 8.3 do texto: uv, git, Claude Code de linha de comando, conta conferida e nenhuma chave de API no ambiente.</p>" },
+      { "titulo": "Rode o checklist", "html": "<pre>cd E:\\Curso-IA\\labs\nuv run aula-0/checklist.py</pre><p>Ele cria o banco <code>dados/curso.duckdb</code> e salva o resultado em <code>dados/checklist_aula0.json</code>.</p>" },
+      { "titulo": "Desafio com o Claude Code", "html": "<p>Abra o Claude Code em <code>E:\\Curso-IA</code> e peça, com as suas palavras (objetivo, restrições e critério de aceite), um script <code>labs/aula-0/desafio.py</code> que:</p><ul><li>leia <code>dados/checklist_aula0.json</code>;</li><li>grave a tabela <code>lab.ambiente</code> no <code>dados/curso.duckdb</code>, com as colunas <code>item</code>, <code>ok</code> e <code>detalhe</code>, uma linha por item;</li><li>seja idempotente: rodar duas vezes não pode duplicar linhas;</li><li>imprima a tabela no terminal.</li></ul><p>Leia o código antes de aceitar e rode <code>uv run aula-0/desafio.py</code>.</p>" },
+      { "titulo": "Teste antes de entregar", "html": "<pre>uv run pytest aula-0</pre><p>Cada teste que falha diz o que fazer. Corrija com o Claude Code e rode de novo.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "proporção de testes que passam"],
+      ["Análise do Claude", "30%", "caminhos relativos, idempotência explicada no código, clareza e mensagens de erro"]
+    ]
+  }
+}

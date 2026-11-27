@@ -1,0 +1,38 @@
+"""Monta o portal publicável: embute curso.json e todas as aulas liberadas em dist/index.html.
+
+Uso: python build.py
+"""
+import json
+from pathlib import Path
+
+BASE = Path(__file__).parent
+conteudo = BASE / "conteudo"
+curso = json.loads((conteudo / "curso.json").read_text(encoding="utf-8"))
+
+aulas = {}
+for mod in curso["modulos"]:
+    for aula in mod["aulas"]:
+        arq = conteudo / f"aula-{aula['id']}.json"
+        if aula.get("liberada"):
+            if not arq.exists():
+                raise SystemExit(f"Aula {aula['id']} está liberada, mas {arq.name} não existe")
+            dados_aula = json.loads(arq.read_text(encoding="utf-8"))
+            # Texto longo pode ficar num HTML à parte (mais fácil de escrever e revisar)
+            texto = conteudo / f"aula-{aula['id']}.texto.html"
+            if texto.exists():
+                dados_aula["texto"] = texto.read_text(encoding="utf-8")
+            aulas[aula["id"]] = dados_aula
+
+dados = json.dumps({"curso": curso, "aulas": aulas}, ensure_ascii=False)
+dados = dados.replace("</", "<\\/")  # não fechar o <script> por acidente
+
+modelo = (BASE / "index.html").read_text(encoding="utf-8")
+if modelo.count("__DADOS__") != 1:
+    raise SystemExit("index.html precisa ter exatamente um marcador __DADOS__")
+
+pagina = modelo.replace("__DADOS__", dados)
+# dist/ é a cópia publicada no claude.ai; docs/ é a do GitHub Pages e do uso local (portal/abrir.py)
+for saida in (BASE / "dist" / "index.html", BASE.parent / "docs" / "index.html"):
+    saida.parent.mkdir(exist_ok=True)
+    saida.write_text(pagina, encoding="utf-8")
+    print(f"ok: {saida} ({saida.stat().st_size // 1024} KB, aulas embutidas: {', '.join(aulas) or 'nenhuma'})")
