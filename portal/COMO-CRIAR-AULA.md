@@ -149,8 +149,12 @@ O lab é onde o aluno **constrói** algo de verdade. Rodar um script pronto e es
 ## 8. Liberação (professor)
 
 1. Marcar `"liberada": true` na aula em `curso.json`.
-2. Rodar `python build.py`.
-3. Publicar `dist/index.html` com `url` = https://claude.ai/artifact/VwwJ4rPmGg3wqEnxZz65wN.
+2. Rodar `python build.py` (gera `dist/index.html` e `docs/index.html`).
+3. Publicar `dist/index.html` no claude.ai com `url` = https://claude.ai/artifact/VwwJ4rPmGg3wqEnxZz65wN.
+4. GitHub (repositório público `sandropenha123/agentic-data-lab`; o Pages serve `docs/`):
+   - adicionar **só** os arquivos da aula liberada (`portal/conteudo/aula-<id>.*`, `labs/aula-<id>/`, `_professor/solucoes/aula-<id>/`), mais `curso.json` e `docs/index.html`;
+   - nunca use `git add -A`: o trabalho do aluno nos labs e as aulas em produção não entram;
+   - fazer o commit e o `git push`.
 
 ## 9. Fatos já verificados (novembro de 2026)
 
