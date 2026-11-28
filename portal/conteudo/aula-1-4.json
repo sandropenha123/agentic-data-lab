@@ -1,0 +1,561 @@
+{
+  "id": "1-4",
+  "modulo": "1",
+  "titulo": "Gerando texto: decodificação e amostragem",
+  "horas": 3,
+  "objetivos": [
+    "Converter logits em probabilidades com uma softmax estável e explicar, com números, o efeito da temperatura",
+    "Implementar gulosa, top-k, top-p, o sorteio pela acumulada e a decodificação restrita por gramática",
+    "Dimensionar o KV cache e estimar a latência de uma resposta e de um agente (TTFT e tokens por segundo)",
+    "Controlar a saída do Claude sem temperatura: saída estruturada, esforço, prompt e validação"
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "O chef e o ajudante",
+        "beats": [
+          { "fala": "Quando um modelo de linguagem responde, quem escreve a frase? A resposta surpreende: o modelo não escreve nada. Ele só dá notas. Quem escolhe as palavras é outra peça.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 220, "y": 290, "s": 0.9 },
+              { "t": "texto", "x": 220, "y": 420, "txt": "o modelo", "tam": 34, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Pense numa cozinha. O chef prova o prato e dá uma nota para cada ingrediente da despensa: sal combina muito, açúcar um pouco, canela quase nada.",
+            "desenhar": [
+              { "t": "caixa", "x": 420, "y": 200, "w": 400, "h": 230 },
+              { "t": "texto", "x": 460, "y": 265, "txt": "sal         2,0", "tam": 32 },
+              { "t": "texto", "x": 460, "y": 325, "txt": "açúcar    1,0", "tam": 32 },
+              { "t": "texto", "x": 460, "y": 385, "txt": "canela   −1,0", "tam": 32 }
+            ] },
+          { "fala": "O ajudante é quem pega o ingrediente. Ele pode pegar sempre o mais bem avaliado, pode sortear, ou pode ser proibido de pegar alguns. Esse ajudante é o decodificador.",
+            "desenhar": [
+              { "t": "seta", "de": [830, 315], "para": [960, 315] },
+              { "t": "icone", "nome": "robo", "x": 1060, "y": 290, "s": 0.9, "cor": "azul" },
+              { "t": "texto", "x": 1060, "y": 420, "txt": "o decodificador", "tam": 34, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "E a resposta inteira nasce de um laço: o modelo dá as notas, o decodificador escolhe um token, o token volta para o contexto, e tudo recomeça.",
+            "desenhar": [
+              { "t": "seta", "de": [1000, 480], "para": [280, 480], "curva": -50, "rotulo": "o token volta" },
+              { "t": "texto", "x": 640, "y": 640, "txt": "um token por vez", "tam": 46, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Da última camada aos logits",
+        "beats": [
+          { "fala": "Depois da última camada, a posição final da frase tem um vetor. Graças à máscara causal da aula um ponto três, ele já leu todo o contexto, e nada do futuro.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 210, "txt": "O relatório de vendas ficou ___", "tam": 34 },
+              { "t": "caixa", "x": 90, "y": 250, "w": 380, "h": 64, "rot": "h = [1  0,5  −1  2]", "tam": 28, "cor": "azul" }
+            ] },
+          { "fala": "Esse vetor faz um produto escalar com o vetor de saída de cada token do vocabulário. O resultado de cada conta é um número chamado logit.",
+            "desenhar": [
+              { "t": "seta", "de": [480, 282], "para": [600, 282] },
+              { "t": "texto", "x": 630, "y": 230, "txt": "pronto       2,0", "tam": 30 },
+              { "t": "texto", "x": 630, "y": 280, "txt": "atrasado    1,0", "tam": 30 },
+              { "t": "texto", "x": 630, "y": 330, "txt": "bom          0,5", "tam": 30 },
+              { "t": "texto", "x": 630, "y": 380, "txt": "vazio        0,0", "tam": 30 },
+              { "t": "texto", "x": 630, "y": 430, "txt": "azul        −1,0", "tam": 30 },
+              { "t": "texto", "x": 980, "y": 330, "txt": "logits", "tam": 40, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Para pronto, a conta dá zero vírgula cinco, mais zero vírgula cinco, mais zero, mais um. Logit dois. Logits podem ser negativos e não somam um.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 400, "txt": "0,5 + 0,5 + 0 + 1,0 = 2,0", "tam": 28, "cor": "azul" }
+            ] },
+          { "fala": "Num modelo real, com quatro mil e noventa e seis dimensões e cento e vinte e oito mil tokens, são cerca de quinhentos e vinte e quatro milhões de multiplicações por token gerado.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 560, "txt": "4.096 × 128.000 ≈ 524 milhões de contas", "tam": 34, "anc": "meio", "cor": "laranja" },
+              { "t": "texto", "x": 640, "y": 625, "txt": "por token, só para os logits", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Softmax: de notas a chances",
+        "beats": [
+          { "fala": "Para escolher, precisamos de probabilidades. Quem converte é a softmax: eleva o número e a cada logit e divide pela soma de todos.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "p = exp(z) ÷ soma de exp(z)", "tam": 42, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Para os nossos cinco tokens, as exponenciais dão sete vírgula trinta e nove, dois vírgula setenta e dois, um vírgula sessenta e cinco, um, e zero vírgula trinta e sete. A soma é treze vírgula doze.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 290, "txt": "exp: 7,39 · 2,72 · 1,65 · 1,00 · 0,37", "tam": 28 },
+              { "t": "texto", "x": 90, "y": 340, "txt": "soma = 13,12", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "Dividindo cada uma pela soma, pronto fica com cinquenta e seis por cento, atrasado com vinte e um, bom com treze, vazio com oito e azul com três.",
+            "desenhar": [
+              { "t": "barras", "x": 700, "y": 250, "w": 480, "h": 250, "valores": [56.3, 20.7, 12.6, 7.6, 2.8], "rotulos": ["pronto", "atrasado", "bom", "vazio", "azul"], "cor": "azul" },
+              { "t": "texto", "x": 940, "y": 600, "txt": "56% · 21% · 13% · 8% · 3%", "tam": 28, "anc": "meio" }
+            ] },
+          { "fala": "Um cuidado de implementação: exp de mil estoura no Python. A saída é subtrair o maior logit antes. O resultado é o mesmo, e nenhum número passa de um.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 450, "txt": "exp(1000) → OverflowError", "tam": 28, "cor": "vermelho" },
+              { "t": "texto", "x": 90, "y": 505, "txt": "subtraia o maior logit", "tam": 30, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A roleta da acumulada",
+        "beats": [
+          { "fala": "Para sortear, some as probabilidades em ordem: cinquenta e seis, setenta e sete, oitenta e nove vírgula seis, noventa e sete, cem por cento. Essa é a acumulada.",
+            "desenhar": [
+              { "t": "caixa", "x": 100, "y": 260, "w": 608, "h": 70, "rot": "pronto", "tam": 28, "cor": "azul" },
+              { "t": "caixa", "x": 708, "y": 260, "w": 224, "h": 70, "rot": "atrasado", "tam": 26 },
+              { "t": "caixa", "x": 932, "y": 260, "w": 136, "h": 70, "rot": "bom", "tam": 26 },
+              { "t": "caixa", "x": 1068, "y": 260, "w": 82, "h": 70, "rot": "vazio", "tam": 24 },
+              { "t": "caixa", "x": 1150, "y": 260, "w": 30, "h": 70, "cor": "vermelho" },
+              { "t": "texto", "x": 708, "y": 370, "txt": "0,563", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 932, "y": 370, "txt": "0,770", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 1068, "y": 370, "txt": "0,896", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 1165, "y": 400, "txt": "0,972", "tam": 24, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Agora sorteie um número u entre zero e um. O token escolhido é o primeiro cuja acumulada passa de u. É uma roleta em que cada token ocupa uma fatia do seu tamanho.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "sorteie u entre 0 e 1", "tam": 38, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Se u der zero vírgula seis, pronto não alcança, porque para em zero vírgula cinquenta e seis. Atrasado alcança. Se der zero vírgula noventa e cinco, sai vazio.",
+            "desenhar": [
+              { "t": "seta", "de": [748, 470], "para": [748, 340], "cor": "laranja" },
+              { "t": "seta", "de": [1126, 470], "para": [1126, 420], "cor": "laranja" },
+              { "t": "texto", "x": 748, "y": 510, "txt": "u = 0,60 → atrasado", "tam": 26, "anc": "meio", "cor": "laranja" },
+              { "t": "texto", "x": 1110, "y": 510, "txt": "u = 0,95 → vazio", "tam": 26, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "Azul tem só três por cento de chance. Mas em mil passos de geração, aparece perto de vinte e oito vezes. Essa cauda é o que os filtros vão cortar.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 620, "txt": "2,8% × 1.000 passos ≈ 28 vezes azul", "tam": 34, "anc": "meio", "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Gulosa: sempre o favorito",
+        "beats": [
+          { "fala": "O jeito mais simples de decodificar é a gulosa: pegue sempre o token de maior probabilidade. No nosso exemplo, pronto, todas as vezes.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "gulosa = sempre o maior", "tam": 44, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "A vantagem é ser determinística e barata. Mas empates precisam de uma regra fixa, senão nem determinística ela é. No lab, vence o menor índice.",
+            "desenhar": [
+              { "t": "icone", "nome": "check", "x": 200, "y": 330, "s": 0.5, "cor": "verde" },
+              { "t": "texto", "x": 260, "y": 345, "txt": "determinística e barata", "tam": 32, "cor": "verde" },
+              { "t": "texto", "x": 260, "y": 400, "txt": "empate → menor índice", "tam": 30 }
+            ] },
+          { "fala": "O defeito: em texto longo, a gulosa entra em laços. Holtzman e colegas chamaram isso de degeneração: maximizar a probabilidade gera um texto insosso e repetitivo.",
+            "desenhar": [
+              { "t": "icone", "nome": "xis", "x": 200, "y": 490, "s": 0.5, "cor": "vermelho" },
+              { "t": "texto", "x": 260, "y": 505, "txt": "o pedido chegou, o pedido chegou...", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "E o melhor token agora nem sempre leva à melhor frase. A alternativa é sortear de acordo com as probabilidades, como as pessoas fazem quando escrevem.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "alternativa: sortear", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Temperatura: o termostato",
+        "beats": [
+          { "fala": "A temperatura funciona como um termostato. Ela divide todos os logits antes da softmax. Abaixo de um, concentra a chance no favorito. Acima de um, espalha.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 200, "txt": "p = softmax(z ÷ T)", "tam": 44, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Com temperatura zero vírgula cinco, pronto sobe de cinquenta e seis para oitenta e três por cento, e azul quase some.",
+            "desenhar": [
+              { "t": "texto", "x": 255, "y": 245, "txt": "T = 0,5", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "barras", "x": 90, "y": 260, "w": 330, "h": 230, "valores": [82.9, 11.2, 4.1, 1.5, 0.2], "rotulos": ["pronto", "", "", "", "azul"], "cor": "azul" },
+              { "t": "texto", "x": 255, "y": 600, "txt": "83%", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "Com temperatura um, a distribuição fica como o modelo produziu. Com temperatura dois, pronto cai para trinta e sete por cento, e azul triplica, para oito.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 245, "txt": "T = 1", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "barras", "x": 475, "y": 260, "w": 330, "h": 230, "valores": [56.3, 20.7, 12.6, 7.6, 2.8], "rotulos": ["pronto", "", "", "", "azul"], "cor": "cinza" },
+              { "t": "texto", "x": 640, "y": 600, "txt": "56%", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 1025, "y": 245, "txt": "T = 2", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "barras", "x": 860, "y": 260, "w": 330, "h": 230, "valores": [37.5, 22.7, 17.7, 13.8, 8.4], "rotulos": ["pronto", "", "", "", "azul"], "cor": "laranja" },
+              { "t": "texto", "x": 1025, "y": 600, "txt": "37%", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "Repare: a ordem nunca muda. A temperatura não troca o favorito e não torna nada verdadeiro. Ela só decide o quanto o sorteio é ousado.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 665, "txt": "T não troca o favorito nem cria verdade", "tam": 34, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Os dois extremos",
+        "beats": [
+          { "fala": "Com a temperatura indo a zero, a distância entre o favorito e os outros cresce sem limite. Toda a chance vai para o maior logit, e a amostragem vira gulosa.",
+            "desenhar": [
+              { "t": "texto", "x": 320, "y": 215, "txt": "T → 0", "tam": 48, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "barras", "x": 150, "y": 250, "w": 340, "h": 200, "valores": [100, 0.5, 0.5, 0.5, 0.5], "rotulos": ["", "", "", "", ""], "cor": "azul" },
+              { "t": "texto", "x": 320, "y": 530, "txt": "vira gulosa", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "No outro extremo, com temperatura enorme, todos os logits divididos viram quase zero. A distribuição fica uniforme: qualquer token tem a mesma chance.",
+            "desenhar": [
+              { "t": "texto", "x": 960, "y": 215, "txt": "T → ∞", "tam": 48, "anc": "meio", "fonte": "tit", "cor": "vermelho" },
+              { "t": "barras", "x": 790, "y": 250, "w": 340, "h": 200, "valores": [20, 20, 20, 20, 20], "rotulos": ["", "", "", "", ""], "cor": "vermelho" },
+              { "t": "texto", "x": 960, "y": 530, "txt": "vira ruído", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "No lab, o modelo de bigramas mostra os dois lados. Na gulosa, as cinco sementes dão a mesma frase: o pedido chegou no prazo.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 605, "txt": "T = 0: o pedido chegou no prazo", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "Com temperatura dois, sai coisa como: a prazo pediu dois hoje entrega loja vendeu aprovado. Tokens válidos, numa ordem sem sentido.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 660, "txt": "T = 2: a prazo pediu dois hoje entrega loja...", "tam": 30, "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Top-k: os primeiros da fila",
+        "beats": [
+          { "fala": "A temperatura mexe na forma da distribuição inteira. Os filtros fazem outra coisa: cortam a cauda. O primeiro é o top-k, que mantém só os k mais prováveis.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "top-k: fique com os k maiores", "tam": 40, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Com k igual a três, ficam pronto, atrasado e bom. Juntos, eles somam oitenta e nove vírgula seis por cento. Vazio e azul vão a zero.",
+            "desenhar": [
+              { "t": "barras", "x": 120, "y": 250, "w": 420, "h": 230, "valores": [56.3, 20.7, 12.6, 7.6, 2.8], "rotulos": ["pronto", "atr.", "bom", "vazio", "azul"], "cor": "cinza" },
+              { "t": "linha", "de": [372, 245], "para": [372, 520], "cor": "vermelho" },
+              { "t": "texto", "x": 330, "y": 590, "txt": "massa mantida: 0,896", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "Depois do corte, divida cada um pela soma, para voltar a somar um. Pronto vira sessenta e três por cento, atrasado vinte e três e bom catorze.",
+            "desenhar": [
+              { "t": "seta", "de": [570, 365], "para": [680, 365] },
+              { "t": "barras", "x": 700, "y": 250, "w": 420, "h": 230, "valores": [62.9, 23.1, 14.0, 0, 0], "rotulos": ["pronto", "atr.", "bom", "vazio", "azul"], "cor": "azul" },
+              { "t": "texto", "x": 910, "y": 590, "txt": "63% · 23% · 14%", "tam": 30, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "O defeito do top-k é que o k não se adapta. Quando só um token faz sentido, k igual a cinquenta deixa quarenta e nove intrusos. Quando dezenas fazem sentido, k igual a cinco corta opções boas.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 665, "txt": "k fixo não se adapta ao contexto", "tam": 34, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Top-p: o núcleo que se adapta",
+        "beats": [
+          { "fala": "O top-p fixa a massa, e não a quantidade. Ordene do mais provável ao menos provável, vá somando e pare no primeiro token em que a soma chega a p. Esse token entra.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "top-p: some até chegar a p", "tam": 40, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Com p igual a zero vírgula oito: cinquenta e seis, depois setenta e sete, que ainda não chega, e oitenta e nove vírgula seis, que chega. Ficam três tokens. Parar no segundo é o erro clássico.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 290, "txt": "0,563 → 0,770 (não chega) → 0,896 (chega)", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 345, "txt": "p = 0,8 → 3 tokens", "tam": 32, "cor": "verde" },
+              { "t": "icone", "nome": "alerta", "x": 900, "y": 320, "s": 0.5, "cor": "vermelho" },
+              { "t": "texto", "x": 960, "y": 335, "txt": "não pare no 2º", "tam": 28, "cor": "vermelho" }
+            ] },
+          { "fala": "A vantagem aparece quando a distribuição muda de forma. Se o favorito tem noventa e dois por cento, o núcleo de zero vírgula nove tem um token só.",
+            "desenhar": [
+              { "t": "barras", "x": 120, "y": 410, "w": 360, "h": 170, "valores": [92, 5, 2, 1], "rotulos": ["", "", "", ""], "cor": "azul" },
+              { "t": "texto", "x": 300, "y": 668, "txt": "concentrada: 1 token", "tam": 28, "anc": "meio" }
+            ] },
+          { "fala": "Se a chance está espalhada, trinta, vinte e cinco, vinte e cinco e vinte, o núcleo tem os quatro. Um top-k com k igual a dois erraria nos dois casos.",
+            "desenhar": [
+              { "t": "barras", "x": 760, "y": 410, "w": 360, "h": 170, "valores": [30, 25, 25, 20], "rotulos": ["", "", "", ""], "cor": "azul" },
+              { "t": "texto", "x": 940, "y": 668, "txt": "espalhada: 4 tokens", "tam": 28, "anc": "meio" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Busca em feixe: duas rotas abertas",
+        "beats": [
+          { "fala": "A gulosa escolhe o melhor token de cada passo. Mas o que queremos, muitas vezes, é a melhor frase: o produto das probabilidades de todos os passos.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 200, "txt": "melhor passo ≠ melhor frase", "tam": 42, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "No primeiro passo, A tem cinquenta por cento e B quarenta. A gulosa vai de A. Depois de A, o modelo fica em dúvida, e a melhor continuação tem só quarenta por cento. Total: zero vírgula vinte.",
+            "desenhar": [
+              { "t": "circulo", "x": 150, "y": 420, "d": 50 },
+              { "t": "caixa", "x": 330, "y": 280, "w": 110, "h": 60, "rot": "A 0,5", "tam": 26 },
+              { "t": "caixa", "x": 330, "y": 500, "w": 110, "h": 60, "rot": "B 0,4", "tam": 26 },
+              { "t": "seta", "de": [175, 410], "para": [325, 310] },
+              { "t": "seta", "de": [175, 430], "para": [325, 530] },
+              { "t": "seta", "de": [440, 310], "para": [595, 275] },
+              { "t": "caixa", "x": 600, "y": 240, "w": 170, "h": 60, "rot": "x 0,40", "tam": 26, "cor": "vermelho" },
+              { "t": "texto", "x": 800, "y": 282, "txt": "0,5 × 0,4 = 0,20", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "A busca em feixe de largura dois guarda as duas rotas. Depois de B, a continuação é clara: noventa por cento. Zero vírgula quatro vezes zero vírgula nove dá zero vírgula trinta e seis, quase o dobro.",
+            "desenhar": [
+              { "t": "seta", "de": [440, 530], "para": [595, 530], "cor": "verde" },
+              { "t": "caixa", "x": 600, "y": 500, "w": 170, "h": 60, "rot": "w 0,90", "tam": 26, "cor": "verde" },
+              { "t": "texto", "x": 800, "y": 542, "txt": "0,4 × 0,9 = 0,36", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "O feixe serve para tarefas com uma resposta certa, como tradução e transcrição. Em conversa, herda a repetição da gulosa. Os assistentes de conversa usam amostragem.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 660, "txt": "feixe: tradução, transcrição · conversa: amostragem", "tam": 30, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Repetição e penalidades",
+        "beats": [
+          { "fala": "Mesmo sorteando, modelos às vezes entram em laço. O que já apareceu no contexto ganha atenção, e repetir fica cada vez mais provável.",
+            "desenhar": [
+              { "t": "icone", "nome": "balao", "x": 200, "y": 255, "s": 0.6 },
+              { "t": "texto", "x": 270, "y": 275, "txt": "muito, muito, muito...", "tam": 34, "cor": "vermelho" }
+            ] },
+          { "fala": "A penalidade de repetição divide o logit dos tokens já usados. Com fator um vírgula dois, muito cai de dois para um vírgula sessenta e sete, e bastante vira o favorito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 380, "txt": "muito: 2,0 ÷ 1,2 = 1,67", "tam": 32 },
+              { "t": "texto", "x": 770, "y": 300, "txt": "antes", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "barras", "x": 640, "y": 315, "w": 260, "h": 190, "valores": [49, 40, 11], "rotulos": ["muito", "bastante", "pouco"], "cor": "cinza" },
+              { "t": "texto", "x": 1090, "y": 300, "txt": "depois", "tam": 26, "anc": "meio", "cor": "azul" },
+              { "t": "barras", "x": 960, "y": 315, "w": 260, "h": 190, "valores": [40.7, 46.6, 12.7], "rotulos": ["muito", "bastante", "pouco"], "cor": "azul" }
+            ] },
+          { "fala": "Há também penalidades de frequência e de presença, e o bloqueio de n-gramas, que proíbe repetir um trecho. Tudo isso mexe nos logits antes da softmax.",
+            "desenhar": [
+              { "t": "lista", "x": 90, "y": 450, "tam": 28, "itens": ["frequência e presença", "bloqueio de n-gramas"] }
+            ] },
+          { "fala": "Cuidado em agentes de dados: num SQL ou num JSON, nomes de colunas e palavras-chave se repetem de propósito. Penalizar repetição ali estraga a saída. E a API do Claude não tem esses parâmetros.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 200, "y": 620, "s": 0.5, "cor": "laranja" },
+              { "t": "texto", "x": 260, "y": 635, "txt": "SQL e JSON repetem de propósito", "tam": 34, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O laço autoregressivo",
+        "beats": [
+          { "fala": "Juntando tudo: o modelo lê o contexto e devolve logits, o decodificador sorteia um token, e esse token entra no contexto do passo seguinte. Isso é geração autoregressiva.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 220, "w": 220, "h": 80, "rot": "contexto", "tam": 30 },
+              { "t": "seta", "de": [310, 260], "para": [420, 260] },
+              { "t": "caixa", "x": 420, "y": 220, "w": 200, "h": 80, "rot": "modelo", "tam": 30 },
+              { "t": "seta", "de": [620, 260], "para": [730, 260], "rotulo": "logits" },
+              { "t": "caixa", "x": 730, "y": 220, "w": 260, "h": 80, "rot": "decodificador", "tam": 30, "cor": "azul" },
+              { "t": "seta", "de": [860, 300], "para": [200, 300], "curva": -70, "rotulo": "novo token", "cor": "azul" }
+            ] },
+          { "fala": "No modelo de bigramas do lab: depois de início vem o, depois pedido, chegou, no, prazo e o token de fim. Seis passos, seis consultas ao modelo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 480, "txt": "<inicio> → o → pedido → chegou → no → prazo → <fim>", "tam": 28, "anc": "meio" }
+            ] },
+          { "fala": "Ler o prompt pode ser feito em paralelo, todas as posições de uma vez. Gerar não: o passo dez depende do token do passo nove. Por isso a saída domina o tempo.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 570, "txt": "ler o prompt: em paralelo", "tam": 32, "cor": "verde" },
+              { "t": "texto", "x": 90, "y": 625, "txt": "gerar: um passo de cada vez", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "E o modelo nunca volta atrás. Um token sorteado fica no contexto para sempre, e todo o resto é condicionado a ele. Guarde isso para a aula de alucinação.",
+            "desenhar": [
+              { "t": "texto", "x": 780, "y": 600, "txt": "não volta atrás", "tam": 40, "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "KV cache: o caderno de saldos",
+        "beats": [
+          { "fala": "Na atenção, cada token produz uma consulta, uma chave e um valor. Para gerar o próximo, a consulta nova é comparada com as chaves de todos os tokens anteriores.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 200, "txt": "consulta nova × chaves de todos os anteriores", "tam": 34, "anc": "meio" }
+            ] },
+          { "fala": "Só que as chaves e os valores antigos nunca mudam: a máscara causal garante isso. Recalcular tudo a cada passo é desperdício. O KV cache guarda esses vetores.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 200, "y": 330, "s": 0.8, "cor": "azul" },
+              { "t": "texto", "x": 290, "y": 320, "txt": "KV cache: chaves e valores guardados", "tam": 32, "cor": "azul" },
+              { "t": "texto", "x": 290, "y": 370, "txt": "só o token novo passa pelas projeções", "tam": 28 }
+            ] },
+          { "fala": "É como um contador que fecha o balanço todo mês. Sem caderno, ele soma de novo todos os lançamentos desde janeiro. Com o caderno de saldos, soma só os do mês.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 200, "y": 505, "s": 0.6 },
+              { "t": "texto", "x": 290, "y": 495, "txt": "sem caderno: soma tudo de novo", "tam": 30, "cor": "vermelho" },
+              { "t": "texto", "x": 290, "y": 545, "txt": "com caderno: só o mês", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "Com um prompt de dois mil tokens e uma resposta de mil, sem cache são dois milhões e meio de projeções por camada. Com cache, três mil. Mais de oitocentas vezes menos trabalho.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "2.500.500 → 3.000 projeções (≈ 833×)", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Quanto o cache ocupa",
+        "beats": [
+          { "fala": "O preço do cache é memória. Por token, cada camada guarda uma chave e um valor por cabeça. A conta é dois, vezes camadas, vezes cabeças, vezes dimensão, vezes bytes.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "2 × camadas × cabeças kv × dimensão × bytes", "tam": 34, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Num modelo de exemplo de oito bilhões de parâmetros: trinta e duas camadas, oito cabeças de chave e valor, dimensão cento e vinte e oito e dois bytes. Dá cento e vinte e oito kilobytes por token.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 270, "txt": "2 × 32 × 8 × 128 × 2 = 131.072 bytes = 128 KiB", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "Oito mil tokens ocupam um gigabyte. Trinta e dois mil, quatro. Com cento e vinte e oito mil tokens, dezesseis gigabytes: o tamanho dos pesos do modelo inteiro, para uma única conversa.",
+            "desenhar": [
+              { "t": "barras", "x": 150, "y": 320, "w": 560, "h": 240, "valores": [1, 4, 16, 16], "rotulos": ["8 mil", "32 mil", "128 mil", "pesos"], "cor": "laranja" },
+              { "t": "lista", "x": 800, "y": 360, "tam": 30, "itens": ["8 mil → 1 GiB", "32 mil → 4 GiB", "128 mil → 16 GiB", "pesos: 16 GB"] }
+            ] },
+          { "fala": "Por isso contexto longo é caro para quem serve o modelo. E a intuição é a mesma do cache de prompt da aula um ponto seis: reaproveitar o trabalho feito sobre um prefixo idêntico.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 665, "txt": "contexto longo = memória ocupada", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Latência: a espera e a torneira",
+        "beats": [
+          { "fala": "A latência tem dois números. O tempo até o primeiro token, que é a espera até a água sair. E os tokens por segundo, a vazão da torneira depois que ela abriu.",
+            "desenhar": [
+              { "t": "icone", "nome": "relogio", "x": 200, "y": 290, "s": 0.7 },
+              { "t": "texto", "x": 280, "y": 280, "txt": "TTFT: espera até o 1º token", "tam": 32 },
+              { "t": "texto", "x": 280, "y": 335, "txt": "tokens/s: a vazão depois", "tam": 32 }
+            ] },
+          { "fala": "O tempo total é o primeiro token mais os tokens de saída divididos pela vazão. Com zero vírgula oito segundo e setenta tokens por segundo, trezentos e cinquenta tokens levam cinco vírgula oito segundos.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 430, "txt": "tempo ≈ TTFT + tokens ÷ tokens por segundo", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 485, "txt": "0,8 + 350 ÷ 70 = 5,8 s", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "Num modelo que pensa, o pensamento vem antes do primeiro token de texto e conta como saída. Quinhentos tokens de pensamento empurram o mesmo parágrafo para quase treze segundos.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 550, "txt": "pensa 500 + escreve 350: 0,8 + 850 ÷ 70 ≈ 12,9 s", "tam": 30, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "E num agente, as chamadas em série somam. Seis chamadas de cento e cinquenta tokens viram quase dezoito segundos. Corte saída antes de cortar etapas.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "agente: 6 × 2,9 s ≈ 17,7 s", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Decodificação restrita: o formulário",
+        "beats": [
+          { "fala": "Agentes vivem de formatos: JSON, SQL, categorias fechadas. Pedir com jeito funciona quase sempre, mas um sorteio é um sorteio. Em mil chamadas, alguma sai torta.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 200, "y": 270, "s": 0.7 },
+              { "t": "texto", "x": 280, "y": 285, "txt": "{\"status\": \"Aprovado!!\"", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "A decodificação restrita resolve no nível do token. É como um formulário de múltipla escolha: a cada passo, uma gramática diz quais tokens são permitidos, e os outros recebem logit menos infinito.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 380, "txt": "fora do esquema → logit −∞ → p = 0", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "No campo status, com aprovado, pendente ou negado, quarenta e três por cento da chance estava fora do esquema. Com a máscara, aprovado fica com setenta e nove por cento, pendente catorze e negado sete.",
+            "desenhar": [
+              { "t": "barras", "x": 150, "y": 420, "w": 420, "h": 170, "valores": [44.9, 24.6, 18.2, 8.2, 4.1], "rotulos": ["aprov.", "Aprov.", "ok", "pend.", "neg."], "cor": "cinza" },
+              { "t": "seta", "de": [600, 505], "para": [700, 505] },
+              { "t": "barras", "x": 720, "y": 420, "w": 420, "h": 170, "valores": [78.5, 0, 0, 14.3, 7.1], "rotulos": ["aprov.", "Aprov.", "ok", "pend.", "neg."], "cor": "verde" }
+            ] },
+          { "fala": "É o que a saída estruturada do Claude faz, com o output config format e o strict nas ferramentas. Mas a máscara garante a forma, não o conteúdo. Deixe a dúvida ter um valor válido.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 685, "txt": "forma garantida ≠ conteúdo certo", "tam": 34, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "No Claude: sem os botões",
+        "beats": [
+          { "fala": "Nos modelos Claude atuais, a API não aceita valores diferentes do padrão para temperatura, top p e top k. O guia de migração manda omitir os três e orientar o modelo pelo prompt.",
+            "desenhar": [
+              { "t": "caixa", "x": 120, "y": 200, "w": 380, "h": 170, "cor": "cinza" },
+              { "t": "texto", "x": 160, "y": 255, "txt": "temperature", "tam": 30, "cor": "cinza" },
+              { "t": "texto", "x": 160, "y": 300, "txt": "top_p", "tam": 30, "cor": "cinza" },
+              { "t": "texto", "x": 160, "y": 345, "txt": "top_k", "tam": 30, "cor": "cinza" },
+              { "t": "icone", "nome": "xis", "x": 570, "y": 285, "s": 0.7, "cor": "vermelho" }
+            ] },
+          { "fala": "Então por que estudar tudo isso? Porque o sorteio continua lá dentro. O mesmo pedido criativo, repetido, dá respostas diferentes. No lab, você conta quantas.",
+            "desenhar": [
+              { "t": "texto", "x": 680, "y": 270, "txt": "o sorteio continua lá dentro", "tam": 32, "cor": "azul" },
+              { "t": "texto", "x": 680, "y": 320, "txt": "6 pedidos iguais → ? respostas", "tam": 28 }
+            ] },
+          { "fala": "Para controlar a saída sem os botões: saída estruturada para o formato, instruções e exemplos no prompt para a estabilidade, o esforço para o raciocínio, e validação em código.",
+            "desenhar": [
+              { "t": "lista", "x": 120, "y": 445, "tam": 30, "itens": ["formato → saída estruturada", "estabilidade → prompt e exemplos", "raciocínio → esforço", "confiança → validação e medição"] }
+            ] },
+          { "fala": "E meça a variação antes de confiar. Uma classificação que muda em sete por cento das rodadas tem um problema que um teste único nunca mostra.",
+            "desenhar": [
+              { "t": "texto", "x": 960, "y": 640, "txt": "meça com repetições", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Parar, e mãos à obra",
+        "beats": [
+          { "fala": "A geração também precisa parar: pelo token de fim, pelo limite de tokens, por uma sequência de parada ou por uma chamada de ferramenta. O campo stop reason diz qual foi.",
+            "desenhar": [
+              { "t": "lista", "x": 90, "y": 220, "tam": 30, "itens": ["end_turn", "max_tokens", "stop_sequence", "tool_use"] },
+              { "t": "texto", "x": 500, "y": 255, "txt": "confira o stop_reason", "tam": 34, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Regra de projeto: um JSON cortado pelo limite de tokens não é JSON, e uma recusa não é resposta. Confira o motivo de parada antes de usar a saída.",
+            "desenhar": [
+              { "t": "texto", "x": 500, "y": 325, "txt": "JSON cortado não é JSON", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "No lab, você escreve um amostrador do zero: softmax estável, temperatura, top k, top p, a roleta, a geração e a máscara de uma gramática, com testes para cada conta.",
+            "desenhar": [
+              { "t": "icone", "nome": "terminal", "x": 200, "y": 480, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 280, "y": 495, "txt": "amostrador.py: do logit ao token", "tam": 34, "cor": "verde" }
+            ] },
+          { "fala": "Depois, você mede o Claude: seis pedidos iguais para ver a variação, e o tempo até o primeiro token numa resposta longa. Na próxima aula, de onde vêm os logits: o treino.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "próxima aula: como o modelo é treinado", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "leituras": [
+    { "titulo": "Saídas estruturadas (JSON Schema e ferramentas estritas)", "url": "https://platform.claude.com/docs/pt/build-with-claude/structured-outputs", "idioma": "pt", "nota": "decodificação restrita no Claude, limites do esquema e casos de saída inválida" },
+    { "titulo": "Streaming de mensagens", "url": "https://platform.claude.com/docs/pt/build-with-claude/streaming", "idioma": "pt", "nota": "os eventos que permitem medir o tempo até o primeiro token" },
+    { "titulo": "Motivos de parada (stop_reason)", "url": "https://platform.claude.com/docs/pt/build-with-claude/handling-stop-reasons", "idioma": "pt" },
+    { "titulo": "Esforço (output_config.effort)", "url": "https://platform.claude.com/docs/pt/build-with-claude/effort", "idioma": "pt", "nota": "o controle de raciocínio, latência e custo que substitui os botões de amostragem" },
+    { "titulo": "Guia de migração para o Claude Haiku 5.5", "url": "https://platform.claude.com/docs/pt-BR/models/haiku-5-5/migration-guide", "idioma": "pt", "nota": "seção 'Remover parâmetros de amostragem' e o fim do pré-preenchimento" },
+    { "titulo": "Agent SDK: transmitir respostas em tempo real", "url": "https://code.claude.com/docs/pt/agent-sdk/streaming-output", "idioma": "pt", "nota": "include_partial_messages e StreamEvent, usados no lab" },
+    { "titulo": "Hugging Face: How to generate text (decoding methods)", "url": "https://huggingface.co/blog/how-to-generate", "idioma": "en", "nota": "gulosa, feixe, amostragem, top-k e top-p com código e exemplos de saída" },
+    { "titulo": "Holtzman et al. (2019): The Curious Case of Neural Text Degeneration", "url": "https://arxiv.org/abs/1904.09751", "idioma": "en", "nota": "o artigo que propôs o top-p e mostrou por que maximizar a probabilidade degenera o texto" }
+  ],
+  "quiz": [
+    { "topico": "Softmax", "secao": "s-softmax",
+      "pergunta": "Dois tokens têm logits 3 e 1. Qual é a probabilidade do primeiro depois da softmax?",
+      "opcoes": ["0,75", "0,88", "0,67", "0,95"],
+      "correta": 1, "explicacao": "A diferença é 2, então a razão é e² ≈ 7,39. A probabilidade é 7,39 / (7,39 + 1) ≈ 0,88. Só a diferença entre os logits importa." },
+    { "topico": "Softmax estável", "secao": "s-softmax",
+      "pergunta": "Por que a implementação subtrai o maior logit antes de calcular os exp?",
+      "opcoes": ["Para deixar a distribuição mais concentrada no favorito", "Para que os logits negativos virem zero", "Porque a softmax só aceita números menores que um", "Para evitar overflow no exp, sem mudar o resultado, já que somar uma constante a todos os logits não altera as probabilidades"],
+      "correta": 3, "explicacao": "exp(z + c) = exp(z) × exp(c), e o fator aparece em cima e embaixo da fração. Com o maior logit em zero, nenhum exp passa de 1, e math.exp(1000) deixa de estourar." },
+    { "topico": "Temperatura", "secao": "s-temperatura",
+      "pergunta": "Dois tokens têm logits que diferem em 1. Com temperatura 0,5, a razão entre as probabilidades deles passa a ser:",
+      "opcoes": ["e^0,5 ≈ 1,65", "e ≈ 2,72", "e² ≈ 7,39", "a mesma de antes"],
+      "correta": 2, "explicacao": "A temperatura divide os logits: a diferença 1 vira 1 / 0,5 = 2, e a razão vira e² ≈ 7,39. Temperatura abaixo de 1 concentra a chance no favorito." },
+    { "topico": "Temperatura", "secao": "s-temperatura",
+      "pergunta": "Qual afirmação sobre a temperatura está correta?",
+      "opcoes": ["Com T → 0 a amostragem vira gulosa, e nenhuma temperatura troca a ordem dos tokens", "Temperatura baixa torna a resposta mais verdadeira", "Temperatura alta faz o modelo considerar tokens que ele não considerava antes", "Com T = 2, o token mais provável passa a ser o segundo"],
+      "correta": 0, "explicacao": "Dividir todos os logits pelo mesmo número positivo mantém a ordem. T → 0 concentra tudo no maior logit. A temperatura só redistribui a probabilidade: não cria verdade nem tokens novos." },
+    { "topico": "Top-p", "secao": "s-topk-topp",
+      "pergunta": "Probabilidades ordenadas: 0,50 · 0,20 · 0,15 · 0,10 · 0,05. Com top-p = 0,8, quantos tokens ficam no núcleo?",
+      "opcoes": ["3", "2", "4", "5"],
+      "correta": 0, "explicacao": "Acumulada: 0,50, 0,70 (ainda não chega a 0,8) e 0,85 (chega). O token que cruza o limiar entra: ficam 3, renormalizados por 0,85." },
+    { "topico": "Top-k × top-p", "secao": "s-topk-topp",
+      "pergunta": "Qual é a principal vantagem do top-p sobre o top-k?",
+      "opcoes": ["É mais rápido de calcular", "Nunca corta o token mais provável", "Dispensa a temperatura", "Adapta o número de tokens mantidos à forma da distribuição: poucos quando o modelo está seguro, muitos quando está em dúvida"],
+      "correta": 3, "explicacao": "Com p = 0,9, uma distribuição concentrada deixa 1 token e uma espalhada deixa vários. O k fixo deixa intrusos no primeiro caso e corta opções boas no segundo." },
+    { "topico": "Busca em feixe", "secao": "s-feixe",
+      "pergunta": "Primeiro passo: A com 0,6 e B com 0,3. Depois de A, a melhor continuação tem 0,3; depois de B, 0,9. Qual sequência a gulosa e o feixe de largura 2 encontram?",
+      "opcoes": ["As duas encontram A com 0,18", "As duas encontram B com 0,27", "Gulosa: A com 0,18; feixe: B com 0,27", "Gulosa: B com 0,27; feixe: A com 0,18"],
+      "correta": 2, "explicacao": "A gulosa vai de A (0,6) e termina com 0,6 × 0,3 = 0,18. O feixe guarda A e B, expande os dois e encontra 0,3 × 0,9 = 0,27. O melhor passo nem sempre leva à melhor frase." },
+    { "topico": "KV cache", "secao": "s-kvcache",
+      "pergunta": "No modelo de exemplo (32 camadas, 8 cabeças kv, dimensão 128, 2 bytes), quanto ocupa o KV cache de uma conversa de 16.384 tokens?",
+      "opcoes": ["2 GiB", "512 MiB", "8 GiB", "16 GiB"],
+      "correta": 0, "explicacao": "Por token: 2 × 32 × 8 × 128 × 2 = 131.072 bytes (128 KiB). Vezes 16.384 tokens: 2.147.483.648 bytes = 2 GiB." },
+    { "topico": "Latência", "secao": "s-latencia",
+      "pergunta": "TTFT de 1 s, geração a 50 tokens por segundo e resposta de 400 tokens. Quanto tempo leva a resposta completa?",
+      "opcoes": ["8 s", "9 s", "5 s", "41 s"],
+      "correta": 1, "explicacao": "Tempo ≈ TTFT + tokens / taxa = 1 + 400 / 50 = 1 + 8 = 9 s. A saída domina: cortar a resposta pela metade economiza 4 s." },
+    { "topico": "Saída estruturada", "secao": "s-restrita",
+      "pergunta": "O que a saída estruturada do Claude (output_config.format com JSON Schema) garante?",
+      "opcoes": ["Que a resposta siga o esquema, salvo recusa ou corte por max_tokens, sem garantir que o conteúdo esteja certo", "Que o conteúdo esteja correto, porque o modelo só escolhe valores válidos", "Que a resposta seja idêntica em todas as chamadas", "Que restrições como minimum e maximum sejam aplicadas pela API"],
+      "correta": 0, "explicacao": "É decodificação restrita: tokens fora do esquema recebem probabilidade zero. A forma fica garantida (com as exceções de recusa e max_tokens que a documentação lista), mas o valor escolhido pode estar errado. Restrições numéricas não são suportadas pela API." },
+    { "topico": "Controle sem temperatura", "secao": "s-claude",
+      "pergunta": "Um agente no Haiku 5.5 classifica chamados, e 7% mudam de categoria entre duas rodadas. O que fazer?",
+      "opcoes": ["Enviar temperature 0 na requisição", "Trocar para um modelo maior e não medir mais", "Repetir a chamada até a resposta coincidir com a anterior", "Enum na saída estruturada (com opção para casos ambíguos), critérios e exemplos no prompt, e medir a concordância com repetições"],
+      "correta": 3, "explicacao": "A API atual não aceita mudar a temperatura, e temperatura baixa nunca garantiu acerto. Esquema, prompt com critérios e exemplos, e medição com repetições atacam a causa e tornam a incerteza visível." },
+    { "topico": "Critérios de parada", "secao": "s-parada",
+      "pergunta": "Você pediu um JSON e a resposta voltou com stop_reason igual a max_tokens. O que fazer?",
+      "opcoes": ["Usar o texto normalmente, porque a saída estruturada garante o esquema", "Completar o JSON fechando as chaves no código", "Tratar como saída incompleta: não usar, aumentar max_tokens (o pensamento também conta) e repetir", "Trocar max_tokens por stop_sequences"],
+      "correta": 2, "explicacao": "Um JSON cortado pelo limite não segue o esquema, como a própria documentação de saídas estruturadas avisa. Nos modelos que pensam, o pensamento consome o mesmo limite." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-1-4",
+    "comando": "corrige a aula 1.4",
+    "missao": [
+      { "titulo": "Softmax, temperatura e gulosa", "html": "<p>Abra <code>labs/aula-1-4/amostrador.py</code>: as funções estão definidas, com o contrato no docstring, mas vazias. Comece por <code>softmax_temperatura</code> e <code>guloso</code> (seções 3 a 5 do texto). Subtraia o maior logit antes do <code>exp</code>: há um teste só para isso.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-4 -k \"softmax or temperatura or guloso\"</pre>" },
+      { "titulo": "Top-k, top-p e o sorteio", "html": "<p>Implemente <code>filtrar_top_k</code>, <code>filtrar_top_p</code> e <code>amostrar</code> (seções 4 e 6). O sorteio usa a acumulada, com um único <code>rng.random()</code> por chamada e os índices em ordem crescente. Os testes conferem as contas da aula, o token que cruza o limiar do top-p e as frequências em 20 mil sorteios com semente fixa.</p><pre>uv run pytest aula-1-4 -k \"top or amostrar\"</pre>" },
+      { "titulo": "Geração e decodificação restrita", "html": "<p>Implemente <code>mascara_permitidos</code> e <code>gerar</code> (seções 9 e 12), usando o <code>ModeloBigramas</code> fornecido. Com a gramática de <code>formato.py</code>, toda saída precisa sair no formato <code>{ status : &lt;valor&gt; }</code>, mesmo com temperatura 1,5.</p><pre>uv run pytest aula-1-4 -k \"gerar or mascara or restrita\"</pre>" },
+      { "titulo": "KV cache, latência e exploração", "html": "<p>Implemente <code>custo_kv_cache</code>, <code>tempo_resposta</code> e <code>taxa_geracao</code> (seções 10 e 11) e rode <code>uv run aula-1-4/explorar.py</code>. Observe quantas frases distintas cada configuração gera, quantas saídas válidas a gramática garante e quanto o KV cache cresce com o contexto.</p>" },
+      { "titulo": "Meça o Claude", "html": "<pre>uv run aula-1-4/medir_claude.py\nuv run aula-1-4/resumo_claude.py</pre><p>São 10 chamadas curtas ao Haiku pela sua assinatura: o mesmo pedido criativo 6 vezes, uma classificação 2 vezes e um parágrafo longo 2 vezes, com streaming de mensagens parciais para medir o tempo até o primeiro token. Tudo vai para <code>lab.amostragem_claude</code>; o resumo usa a sua <code>taxa_geracao</code>.</p>" },
+      { "titulo": "Relatório e entrega", "html": "<p>Escreva <code>labs/aula-1-4/RELATORIO.md</code> com as seções <code>## Meu amostrador</code>, <code>## Variação no Claude</code> e <code>## Latência</code>. Na última, cite o TTFT e os tokens por segundo medidos e estime, com a conta, o tempo de um agente com 5 chamadas seguidas de 300 tokens.</p><pre>uv run pytest aula-1-4</pre><p>Depois, no Claude Code: <strong>corrige a aula 1.4</strong>.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "softmax estável e temperatura, gulosa e desempates, top-k e top-p (incluindo o token que cruza o limiar), sorteio pela acumulada com frequências corretas, geração determinística com semente, decodificação restrita sem tokens proibidos, KV cache e latência, medições do Claude e relatório com as três seções"],
+      ["Análise do Claude", "30%", "código do amostrador claro e correto (ordem dos filtros e sorteio explícitos), leitura dos experimentos com os números do explorar.py e interpretação da variação e da latência do Claude, com a conta do agente coerente com o que foi medido"]
+    ]
+  }
+}

@@ -86,7 +86,8 @@
         {
           "id": "1-4",
           "titulo": "Gerando texto: decodificação e amostragem",
-          "resumo": "Logits, softmax, temperatura, top-k e top-p, geração token a token, KV cache, latência e saída estruturada. Lab: um amostrador do zero."
+          "resumo": "Logits, softmax, temperatura, top-k e top-p, geração token a token, KV cache, latência e saída estruturada. Lab: um amostrador do zero.",
+          "liberada": true
         },
         {
           "id": "1-5",

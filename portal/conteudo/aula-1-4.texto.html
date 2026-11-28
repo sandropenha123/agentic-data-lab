@@ -1,0 +1,519 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-porque">Quem escolhe a próxima palavra</a></li>
+<li><a href="#s-logits">Da última camada aos logits</a></li>
+<li><a href="#s-softmax">Softmax com números</a></li>
+<li><a href="#s-gulosa">Gulosa ou sorteio</a></li>
+<li><a href="#s-temperatura">Temperatura</a></li>
+<li><a href="#s-topk-topp">Top-k e top-p</a></li>
+<li><a href="#s-feixe">Busca em feixe</a></li>
+<li><a href="#s-repeticao">Repetição e penalidades</a></li>
+<li><a href="#s-autoregressiva">Geração autoregressiva, passo a passo</a></li>
+<li><a href="#s-kvcache">KV cache: a memória que acelera</a></li>
+<li><a href="#s-latencia">Latência: primeiro token e tokens por segundo</a></li>
+<li><a href="#s-restrita">Decodificação restrita e saída estruturada</a></li>
+<li><a href="#s-parada">Critérios de parada</a></li>
+<li><a href="#s-claude">No Claude: os botões que não existem mais</a></li>
+<li><a href="#s-agentes">O que muda para agentes, e as armadilhas</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-porque">1. Quem escolhe a próxima palavra</h2>
+<p>Nas três primeiras aulas do módulo, você acompanhou o texto entrando no modelo: na Aula 1.1 ele virou tokens, na Aula 1.2 cada token virou um vetor e na Aula 1.3 esses vetores passaram pelas camadas de atenção, que misturam informação entre as posições. Falta a outra metade da viagem: como sai uma resposta.</p>
+<p>A resposta curta surpreende quem vê um LLM pela primeira vez. O modelo <strong>não escreve frases</strong>. A cada passo, ele devolve uma lista de números, um para cada token do vocabulário, que diz o quanto cada token "combina" com o que veio antes. Quem transforma essa lista numa escolha concreta é um pedaço de código separado, o <strong>decodificador</strong> (ou amostrador). Ele escolhe um token, acrescenta esse token ao texto e pede ao modelo a lista seguinte. A resposta inteira nasce desse laço, um token de cada vez.</p>
+<p>Pense numa cozinha. O modelo é o chef que prova o prato e diz, para cada ingrediente da despensa, o quanto ele combina agora: sal, muito; açúcar, pouco; canela, quase nada. O decodificador é o ajudante que efetivamente pega um ingrediente. Ele pode pegar sempre o mais recomendado, pode sortear entre os recomendados, pode ser proibido de pegar alguns. O mesmo chef, com ajudantes diferentes, produz pratos diferentes.</p>
+<p>Essa separação explica fenômenos que você vai encontrar todos os dias com agentes:</p>
+<ul>
+<li>por que o mesmo prompt, enviado duas vezes, pode render respostas diferentes;</li>
+<li>por que um JSON às vezes sai quebrado, e como a saída estruturada garante que ele saia válido;</li>
+<li>por que a resposta demora para começar e depois "escorre" em velocidade constante;</li>
+<li>por que gerar 2.000 tokens custa e demora muito mais que ler 2.000 tokens.</li>
+</ul>
+<p>Nesta aula você vai fazer cada conta com números pequenos: da última camada aos logits, a softmax, a temperatura, os filtros top-k e top-p, a busca em feixe, o KV cache e a latência. No fim, vai ver o que muda no Claude, que não aceita mais mexer na temperatura, e como controlar a saída sem esses botões. No lab, você escreve um amostrador do zero e mede a variação e o tempo até o primeiro token do Claude.</p>
+<div class="box">Ao final, você deve conseguir explicar a um colega por que a resposta de um agente variou, estimar quanto tempo uma cadeia de chamadas vai levar, dimensionar a memória que um contexto longo ocupa no servidor e decidir quando usar saída estruturada em vez de "pedir com jeito" um formato.</div>
+
+<h2 id="s-logits">2. Da última camada aos logits</h2>
+<p>Depois da última camada do transformer, cada posição da sequência tem um vetor oculto de dimensão <code>d</code> (o mesmo tamanho dos embeddings da Aula 1.2). Para prever o próximo token, só interessa o vetor da <strong>última posição</strong>: graças à máscara causal da Aula 1.3, ele já "viu" todos os tokens anteriores, e nenhum posterior.</p>
+<p>Esse vetor passa por uma última multiplicação, pela <strong>matriz de saída</strong>, que tem uma linha por token do vocabulário. O resultado é um número por token, chamado <strong>logit</strong>. Cada logit é um produto escalar, exatamente a conta de similaridade da Aula 1.2: o quanto o vetor oculto "aponta na mesma direção" do vetor de saída de cada token. Em muitos modelos (o GPT-2 é um exemplo), essa matriz é a própria tabela de embeddings da Aula 1.1, reaproveitada.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · cinco logits de um vetor de 4 números</span>
+<p>Contexto: "O relatório de vendas ficou". O vetor oculto da última posição é <code>h = [1,0  0,5  −1,0  2,0]</code>. Num vocabulário de brinquedo com cinco tokens, a matriz de saída tem cinco linhas:</p>
+<div class="tbl"><table><thead><tr><th>Token</th><th>Vetor de saída</th><th>Produto escalar com h</th><th class="n">Logit</th></tr></thead><tbody>
+<tr><td>pronto</td><td><code>[0,5  1,0  0,0  0,5]</code></td><td>0,5 + 0,5 + 0 + 1,0</td><td class="n">2,0</td></tr>
+<tr><td>atrasado</td><td><code>[1,0  0,0  0,5  0,25]</code></td><td>1,0 + 0 − 0,5 + 0,5</td><td class="n">1,0</td></tr>
+<tr><td>bom</td><td><code>[0,0  1,0  0,0  0,0]</code></td><td>0 + 0,5 + 0 + 0</td><td class="n">0,5</td></tr>
+<tr><td>vazio</td><td><code>[1,0  0,0  1,0  0,0]</code></td><td>1,0 + 0 − 1,0 + 0</td><td class="n">0,0</td></tr>
+<tr><td>azul</td><td><code>[0,0  −2,0  0,0  0,0]</code></td><td>0 − 1,0 + 0 + 0</td><td class="n">−1,0</td></tr>
+</tbody></table></div>
+<p>Os logits <code>[2,0  1,0  0,5  0,0  −1,0]</code> são a "opinião" do modelo sobre o próximo token. Eles não somam 1, podem ser negativos e não têm unidade. Só a diferença entre eles importa, como você verá na próxima seção.</p>
+</div>
+<p>Num modelo real, essa conta é grande. Com <code>d = 4.096</code> e um vocabulário de 128 mil tokens, a camada de saída faz 4.096 × 128.000 ≈ 524 milhões de multiplicações por token gerado, só para produzir os logits. É um dos motivos pelos quais o tamanho do vocabulário, discutido na Aula 1.1, pesa no custo de geração.</p>
+<p>Duas observações práticas antes de seguir:</p>
+<ul>
+<li><strong>Os logits são a saída mais "crua" do modelo.</strong> Modelos abertos rodando localmente devolvem os logits (ou as log-probabilidades) se você pedir; APIs comerciais costumam esconder essa etapa e entregar só o texto. O Claude não expõe logits pela API;</li>
+<li><strong>Tudo o que vem depois é decisão de engenharia</strong>, não de treino. A mesma rede, com os mesmos pesos, pode ser decodificada de jeitos muito diferentes. É por isso que esta aula fala de "decodificação" como um assunto à parte.</li>
+</ul>
+
+<h2 id="s-softmax">3. Softmax com números</h2>
+<p>Para escolher um token, precisamos de probabilidades: números entre 0 e 1 que somam 1. A função que faz essa conversão é a <strong>softmax</strong>, a mesma que a Aula 1.3 usou para transformar pontuações de atenção em pesos:</p>
+<div class="conta"><span class="rot">A conta · softmax</span>
+<span>p_i = exp(z_i) / soma_j exp(z_j)</span>
+<span>exp eleva o número de Euler (≈ 2,718) ao logit: valores sempre positivos</span>
+<span>dividir pela soma garante que as probabilidades somem 1</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · softmax dos cinco logits</span>
+<div class="tbl"><table><thead><tr><th>Token</th><th class="n">Logit z</th><th class="n">exp(z)</th><th class="n">Probabilidade</th><th class="n">Acumulada</th></tr></thead><tbody>
+<tr><td>pronto</td><td class="n">2,0</td><td class="n">7,389</td><td class="n">0,563</td><td class="n">0,563</td></tr>
+<tr><td>atrasado</td><td class="n">1,0</td><td class="n">2,718</td><td class="n">0,207</td><td class="n">0,770</td></tr>
+<tr><td>bom</td><td class="n">0,5</td><td class="n">1,649</td><td class="n">0,126</td><td class="n">0,896</td></tr>
+<tr><td>vazio</td><td class="n">0,0</td><td class="n">1,000</td><td class="n">0,076</td><td class="n">0,972</td></tr>
+<tr><td>azul</td><td class="n">−1,0</td><td class="n">0,368</td><td class="n">0,028</td><td class="n">1,000</td></tr>
+<tr><td><strong>Soma</strong></td><td></td><td class="n">13,124</td><td class="n">1,000</td><td></td></tr>
+</tbody></table></div>
+<p>"pronto" fica com 7,389 / 13,124 = 0,563. Repare que um logit uma unidade maior significa probabilidade <code>e ≈ 2,718</code> vezes maior: pronto/atrasado = 0,563 / 0,207 ≈ 2,72. A coluna "acumulada" vai ser usada no sorteio da próxima seção.</p>
+</div>
+<p>Três propriedades da softmax que você vai usar no lab:</p>
+<ol>
+<li><strong>Somar uma constante a todos os logits não muda nada.</strong> <code>exp(z + c) = exp(z) × exp(c)</code>, e o fator <code>exp(c)</code> aparece em cima e embaixo. É isso que permite a versão estável da conta;</li>
+<li><strong>Logit −∞ vira probabilidade 0.</strong> <code>exp(−∞) = 0</code>. Essa é a porta de entrada da decodificação restrita (seção 12): para proibir um token, basta trocar o logit dele por −∞;</li>
+<li><strong>Log-probabilidade é logit menos uma constante.</strong> <code>ln p_i = z_i − ln(soma)</code>. Para "pronto", ln 0,563 = −0,574. Somar log-probabilidades é o mesmo que multiplicar probabilidades, e é assim que se avalia uma frase inteira (seção 7) e que o treino mede o erro do modelo (Aula 1.5).</li>
+</ol>
+<h3>A versão estável</h3>
+<p>Em Python, <code>math.exp(1000)</code> estoura com <code>OverflowError</code>. Logits na casa das dezenas são comuns, e em precisão reduzida (16 bits, usada em GPUs) o limite é muito menor. A saída é usar a propriedade 1: subtraia o maior logit de todos antes do <code>exp</code>. O maior vira 0, os outros ficam negativos, e nenhum <code>exp</code> passa de 1.</p>
+<pre><code>import math
+
+def softmax(logits, temperatura=1.0):
+    maior = max(logits)                       # estabilidade: o maior vira exp(0) = 1
+    exps = [math.exp((z - maior) / temperatura) for z in logits]
+    soma = sum(exps)
+    return [e / soma for e in exps]
+
+softmax([1000.0, 999.0])   # [0.731, 0.269], sem overflow
+softmax([2.0, 1.0, 0.5, 0.0, -1.0])
+# [0.563, 0.207, 0.126, 0.076, 0.028]</code></pre>
+<p>Esquecer essa subtração é o erro mais comum de quem implementa softmax pela primeira vez, e o lab tem um teste só para ele.</p>
+
+<h2 id="s-gulosa">4. Gulosa ou sorteio</h2>
+<p>Com as probabilidades na mão, há duas famílias de escolha.</p>
+<h3>Decodificação gulosa</h3>
+<p>A <strong>gulosa</strong> (<em>greedy</em>) pega sempre o token de maior probabilidade, o <em>argmax</em>. No exemplo, "pronto", sempre. Vantagens: é determinística (o mesmo prompt dá a mesma saída) e barata. Desvantagens:</p>
+<ul>
+<li><strong>Empates precisam de regra fixa.</strong> Se dois tokens têm o mesmo logit, a implementação escolhe um critério (no lab, o menor índice). Sem regra fixa, a "determinística" deixa de ser;</li>
+<li><strong>Ótimo local não é ótimo global.</strong> Escolher o melhor token agora pode levar a uma frase pior no todo. A seção 7 mostra um exemplo em que a gulosa perde para a busca em feixe;</li>
+<li><strong>Texto repetitivo e sem graça.</strong> Em textos longos, a gulosa tende a entrar em laços ("o pedido chegou, o pedido chegou...") e a escolher sempre as palavras mais batidas. O artigo de Holtzman e colegas (2019) chamou esse fenômeno de "degeneração": maximizar a probabilidade produz um texto insosso e estranhamente repetitivo.</li>
+</ul>
+<h3>Amostragem</h3>
+<p>A alternativa é <strong>sortear</strong> o próximo token de acordo com as probabilidades: "pronto" sai 56% das vezes, "atrasado" 21%, e assim por diante. O texto fica mais variado e mais parecido com o que pessoas escrevem, que também não usam sempre a palavra mais provável.</p>
+<p>O sorteio em si é a técnica da <strong>acumulada</strong> (ou inversão da distribuição acumulada). Sorteie um número <code>u</code> uniforme entre 0 e 1 e percorra a coluna "acumulada" da seção 3: o token escolhido é o primeiro cuja acumulada passa de <code>u</code>. É uma roleta em que cada token ocupa uma fatia do tamanho da sua probabilidade.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · quatro sorteios</span>
+<div class="tbl"><table><thead><tr><th class="n">u sorteado</th><th>Onde a acumulada passa de u</th><th>Token</th></tr></thead><tbody>
+<tr><td class="n">0,31</td><td>0,563 &gt; 0,31 já no primeiro</td><td>pronto</td></tr>
+<tr><td class="n">0,60</td><td>0,563 não passa; 0,770 passa</td><td>atrasado</td></tr>
+<tr><td class="n">0,95</td><td>0,896 não passa; 0,972 passa</td><td>vazio</td></tr>
+<tr><td class="n">0,99</td><td>só 1,000 passa</td><td>azul</td></tr>
+</tbody></table></div>
+<p>"azul" tem só 2,8% de chance, mas, em mil passos de geração, aparece perto de 28 vezes. Essa cauda de tokens improváveis é o problema que top-k e top-p atacam.</p>
+</div>
+<pre><code>def amostrar(probs, rng):
+    u = rng.random()            # um único sorteio, u em [0, 1)
+    acumulada = 0.0
+    for i, p in enumerate(probs):
+        acumulada += p
+        if acumulada &gt; u:
+            return i
+    return len(probs) - 1       # proteção contra arredondamento</code></pre>
+<p>Com um gerador de números aleatórios com <strong>semente fixa</strong> (<code>random.Random(42)</code>), a sequência de <code>u</code> se repete, e a geração também. Isso é útil em testes: o lab confere uma frase exata gerada com a semente 7. Em produção, servidores de inferência atendem muitos pedidos em paralelo, com lotes e paralelismo numérico que mudam de uma chamada para outra, então não conte com reprodutibilidade exata de uma API, mesmo quando ela oferece semente.</p>
+
+<h2 id="s-temperatura">5. Temperatura</h2>
+<p>A <strong>temperatura</strong> <code>T</code> é o botão que regula o quanto o sorteio é ousado. Ela divide todos os logits antes da softmax: <code>p_i = exp(z_i / T) / soma_j exp(z_j / T)</code>.</p>
+<ul>
+<li><code>T &lt; 1</code> aumenta as diferenças entre os logits: o favorito fica mais favorito;</li>
+<li><code>T = 1</code> deixa a distribuição como o modelo a produziu;</li>
+<li><code>T &gt; 1</code> achata as diferenças: os azarões ganham chance.</li>
+</ul>
+<div class="exemplo"><span class="rot">Exemplo resolvido · os mesmos cinco logits em três temperaturas</span>
+<div class="tbl"><table><thead><tr><th>Token</th><th class="n">Logit</th><th class="n">T = 0,5 (z/T)</th><th class="n">p com T = 0,5</th><th class="n">p com T = 1</th><th class="n">T = 2 (z/T)</th><th class="n">p com T = 2</th></tr></thead><tbody>
+<tr><td>pronto</td><td class="n">2,0</td><td class="n">4,0</td><td class="n">0,829</td><td class="n">0,563</td><td class="n">1,0</td><td class="n">0,375</td></tr>
+<tr><td>atrasado</td><td class="n">1,0</td><td class="n">2,0</td><td class="n">0,112</td><td class="n">0,207</td><td class="n">0,5</td><td class="n">0,227</td></tr>
+<tr><td>bom</td><td class="n">0,5</td><td class="n">1,0</td><td class="n">0,041</td><td class="n">0,126</td><td class="n">0,25</td><td class="n">0,177</td></tr>
+<tr><td>vazio</td><td class="n">0,0</td><td class="n">0,0</td><td class="n">0,015</td><td class="n">0,076</td><td class="n">0,0</td><td class="n">0,138</td></tr>
+<tr><td>azul</td><td class="n">−1,0</td><td class="n">−2,0</td><td class="n">0,002</td><td class="n">0,028</td><td class="n">−0,5</td><td class="n">0,084</td></tr>
+</tbody></table></div>
+<p>Com T = 0,5, "pronto" sobe de 56% para 83%, e "azul" praticamente some (0,2%). Com T = 2, "pronto" cai para 37,5% e "azul" sobe para 8,4%: três vezes mais que no original. A razão entre dois tokens vizinhos, que era <code>e¹ ≈ 2,72</code>, vira <code>e² ≈ 7,39</code> com T = 0,5 e <code>e^0,5 ≈ 1,65</code> com T = 2.</p>
+</div>
+<p>Uma forma de medir o "espalhamento" da distribuição é a <strong>entropia</strong>, em bits: <code>H = −soma p_i × log2(p_i)</code>. Para esses cinco tokens, ela vale 0,88 bit com T = 0,5, 1,74 com T = 1 e 2,15 com T = 2. O máximo possível, com os cinco igualmente prováveis, é log2(5) ≈ 2,32. Entropia baixa significa saída previsível; alta, saída variada.</p>
+<h3>Os dois extremos</h3>
+<ul>
+<li><strong>T → 0:</strong> a diferença entre o maior logit e os outros, dividida por um número cada vez menor, vai para o infinito. Toda a probabilidade se concentra no maior logit: a amostragem vira gulosa. Se houver empate no topo, o limite divide a massa igualmente entre os empatados. É por isso que muitas bibliotecas tratam "temperatura 0" como um atalho para a gulosa, em vez de dividir por zero;</li>
+<li><strong>T → ∞:</strong> todos os <code>z/T</code> vão para 0, e a distribuição vira uniforme. Qualquer token do vocabulário, de "azul" a um pedaço de emoji, tem a mesma chance. O texto vira ruído.</li>
+</ul>
+<p>No lab, o modelo de bigramas fornecido mostra isso de forma explícita. Com a gulosa, as cinco sementes geram a mesma frase, "o pedido chegou no prazo". Com T = 2, as cinco geram coisas como "a prazo pediu dois hoje entrega loja vendeu aprovado": tokens válidos, em ordem sem sentido.</p>
+<div class="box alerta">Temperatura não é "criatividade" nem "precisão". Ela só redistribui a probabilidade entre os tokens que o modelo já considerou. Uma temperatura baixa não torna a resposta verdadeira: torna a resposta mais previsível. Se o token mais provável for um erro, a gulosa repete esse erro todas as vezes, com toda a confiança.</div>
+
+<h2 id="s-topk-topp">6. Top-k e top-p</h2>
+<p>A temperatura mexe na forma da distribuição inteira. Os filtros <strong>top-k</strong> e <strong>top-p</strong> fazem outra coisa: cortam a cauda. Os tokens cortados ficam com probabilidade zero, e as probabilidades dos que sobram são <strong>renormalizadas</strong> (divididas pela soma delas) para voltar a somar 1.</p>
+<h3>Top-k</h3>
+<p>Mantém só os <code>k</code> tokens mais prováveis. É simples e previsível: nunca sorteia nada fora dos <code>k</code> primeiros.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · top-k = 3 com T = 1</span>
+<div class="conta"><span>ficam: pronto 0,563 · atrasado 0,207 · bom 0,126</span>
+<span>massa mantida: 0,563 + 0,207 + 0,126 = 0,896</span>
+<span>renormalizado: 0,563/0,896 = 0,629 · 0,207/0,896 = 0,231 · 0,126/0,896 = 0,140</span>
+<span>vazio e azul: 0</span></div>
+<p>Se houver empate na fronteira (dois tokens disputando a k-ésima vaga), a implementação precisa de uma regra; no lab, fica o de menor índice, e sobram exatamente <code>k</code> tokens.</p>
+</div>
+<p>O defeito do top-k é que <code>k</code> não se adapta ao contexto. Depois de "São Paulo é a capital do estado de", só um token faz sentido, e k = 50 deixa 49 intrusos com alguma chance. Depois de "Uma boa ideia para o fim de semana é", dezenas de tokens são razoáveis, e k = 5 corta opções boas.</p>
+<h3>Top-p (amostragem do núcleo)</h3>
+<p>O top-p, proposto por Holtzman e colegas no mesmo artigo de 2019, corrige isso. Em vez de fixar a quantidade de tokens, ele fixa a <strong>massa de probabilidade</strong>: ordene os tokens do mais para o menos provável, vá somando, e pare no primeiro token em que a soma acumulada chega a <code>p</code>. Esse conjunto é o <strong>núcleo</strong>. O token que cruza o limiar <strong>entra</strong> no núcleo.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · top-p em três valores de p</span>
+<div class="tbl"><table><thead><tr><th class="n">p</th><th>Acumulada, do mais provável ao menos</th><th>Núcleo</th><th>Renormalizado</th></tr></thead><tbody>
+<tr><td class="n">0,5</td><td>0,563 já passa de 0,5</td><td>pronto</td><td>pronto 1,0</td></tr>
+<tr><td class="n">0,8</td><td>0,563 · 0,770 (não chega) · 0,896 (chega)</td><td>pronto, atrasado, bom</td><td>0,629 · 0,231 · 0,140</td></tr>
+<tr><td class="n">0,9</td><td>0,563 · 0,770 · 0,896 (não chega) · 0,972 (chega)</td><td>os quatro primeiros</td><td>0,579 · 0,213 · 0,129 · 0,078</td></tr>
+</tbody></table></div>
+<p>Com p = 0,8, um erro comum é parar em "atrasado", porque 0,770 "está perto". Pela definição, a soma precisa chegar a 0,8, e só chega quando "bom" entra. O lab tem um teste que pega exatamente esse erro.</p>
+</div>
+<p>A vantagem aparece quando a forma da distribuição muda. Com p = 0,9:</p>
+<ul>
+<li>numa distribuição concentrada, como <code>[0,92  0,05  0,02  0,01]</code>, o núcleo tem <strong>um</strong> token;</li>
+<li>numa distribuição espalhada, como <code>[0,30  0,25  0,25  0,20]</code>, o núcleo tem os <strong>quatro</strong>.</li>
+</ul>
+<p>O top-k com k = 2 manteria dois tokens nos dois casos: um intruso no primeiro, uma opção boa perdida no segundo.</p>
+<h3>A ordem dos filtros</h3>
+<p>Quando os três botões são usados juntos, a ordem mais comum (é a das bibliotecas da Hugging Face, por exemplo) é: <strong>temperatura, depois top-k, depois top-p</strong>, e só então o sorteio. A ordem muda o resultado. Com T = 2, top-k = 3 e top-p = 0,7 nos nossos logits:</p>
+<div class="conta"><span class="rot">A conta · a ordem importa</span>
+<span>T = 2:         0,375  0,227  0,177  0,138  0,084</span>
+<span>top-k = 3:     0,467  0,283  0,220  0      0</span>
+<span>top-p = 0,7:   0,467 + 0,283 = 0,750 ≥ 0,7 → ficam 2 → 0,623  0,377</span>
+<span>(top-p antes do top-k ficaria com 3 tokens: 0,375 + 0,227 = 0,602 ainda não chega a 0,7)</span>
+</div>
+<p>Na prática, quem usa modelos abertos costuma combinar uma temperatura entre 0,6 e 1 com top-p entre 0,9 e 0,95. São pontos de partida usuais, não regras: o certo é medir com a sua tarefa.</p>
+
+<h2 id="s-feixe">7. Busca em feixe</h2>
+<p>A gulosa escolhe o melhor token de cada passo. Mas o que queremos, muitas vezes, é a melhor <strong>frase</strong>, a sequência com maior probabilidade total. A probabilidade de uma sequência é o produto das probabilidades de cada token, dado o que veio antes, ou, equivalentemente, a soma das log-probabilidades. E o melhor primeiro passo nem sempre leva à melhor sequência.</p>
+<p>A <strong>busca em feixe</strong> (<em>beam search</em>) é o meio-termo entre a gulosa e testar todas as sequências possíveis (o que é impossível: com 100 mil tokens, só as frases de 3 tokens seriam 10<sup>15</sup>). Ela mantém, a cada passo, as <code>B</code> melhores sequências parciais (o "feixe"), expande cada uma com seus próximos tokens e fica de novo só com as <code>B</code> melhores.</p>
+<p>A analogia é a de um viajante que escolhe rota numa cidade desconhecida. O guloso pega sempre a rua que parece mais curta na próxima esquina. O de feixe mantém duas ou três rotas promissoras abertas e só descarta uma quando outra se mostra claramente melhor.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a gulosa perde para um feixe de largura 2</span>
+<p>Primeiro passo: A com 0,5, B com 0,4, C com 0,1. Segundo passo, dependendo do primeiro:</p>
+<div class="tbl"><table><thead><tr><th>Sequência</th><th>Conta</th><th class="n">Probabilidade</th><th class="n">Soma de log-prob.</th></tr></thead><tbody>
+<tr><td>A, x</td><td>0,5 × 0,40</td><td class="n">0,200</td><td class="n">−1,609</td></tr>
+<tr><td>A, y</td><td>0,5 × 0,35</td><td class="n">0,175</td><td class="n">−1,743</td></tr>
+<tr><td>A, z</td><td>0,5 × 0,25</td><td class="n">0,125</td><td class="n">−2,079</td></tr>
+<tr><td><strong>B, w</strong></td><td>0,4 × 0,90</td><td class="n"><strong>0,360</strong></td><td class="n"><strong>−1,022</strong></td></tr>
+<tr><td>B, v</td><td>0,4 × 0,10</td><td class="n">0,040</td><td class="n">−3,219</td></tr>
+</tbody></table></div>
+<p>A gulosa escolhe A (0,5 &gt; 0,4) e depois x: sequência com 0,200. O feixe de largura 2 guarda A e B, expande os dois e encontra B, w com 0,360, quase o dobro. Depois de A, o modelo estava "em dúvida" entre três continuações; depois de B, tinha uma continuação clara.</p>
+</div>
+<h3>Penalidade de comprimento</h3>
+<p>Cada token multiplica a probabilidade por um número menor que 1, então sequências longas sempre perdem para curtas na soma pura das log-probabilidades. Uma frase de 2 tokens com probabilidades 0,6 e 0,5 soma −1,204; uma de 4 tokens com 0,6, 0,7, 0,8 e 0,7 soma −1,447 e perde, embora cada passo dela seja mais confiante. Dividindo pela quantidade de tokens (a média por token), a curta fica com −0,602 e a longa com −0,362, e a longa vence. Por isso as implementações dividem a pontuação pelo comprimento (às vezes elevado a um expoente ajustável).</p>
+<h3>Onde a busca em feixe é usada</h3>
+<p>Ela funciona bem quando existe "uma resposta certa" e o texto é curto: tradução automática, transcrição de áudio, legendas. Para conversa e texto aberto, ela herda os defeitos da gulosa (o tutorial da Hugging Face sobre decodificação mostra a saída do feixe ainda repetindo sequências de palavras) e custa <code>B</code> vezes mais computação. Os assistentes de conversa usam amostragem. Guarde a ideia, porque ela volta em outra forma: gerar várias respostas e escolher a melhor (<em>best-of-N</em>), que a documentação do Claude recomenda como técnica para detectar alucinações (Aula 1.5).</p>
+
+<h2 id="s-repeticao">8. Repetição e penalidades</h2>
+<p>Mesmo com amostragem, modelos às vezes entram em laços: repetem uma frase, uma lista ou um padrão. A explicação é estatística: depois que uma sequência aparece no contexto, a atenção da Aula 1.3 dá peso a ela, e repetir fica cada vez mais provável. Há três correções clássicas, todas aplicadas aos logits antes da softmax.</p>
+<ol>
+<li><strong>Penalidade de repetição multiplicativa.</strong> Para cada token que já apareceu, divida o logit por um fator θ (por exemplo, 1,2) se ele for positivo, ou multiplique se for negativo (para que ele fique mais negativo). Com θ = 1,2, um logit 2,0 vira 1,667 e um logit −0,5 vira −0,6;</li>
+<li><strong>Penalidades de frequência e de presença.</strong> Subtraia do logit α vezes o número de vezes que o token já apareceu (frequência) e β uma vez só, se ele apareceu (presença). Um token com logit 2,0, visto 2 vezes, com α = 0,5 e β = 0,3, fica com 2,0 − 1,0 − 0,3 = 0,7;</li>
+<li><strong>Bloqueio de n-gramas.</strong> Proíba (logit −∞) qualquer token que repetiria um trecho de <code>n</code> tokens já gerado. No tutorial da Hugging Face, <code>no_repeat_ngram_size=2</code> impede que qualquer par de palavras apareça duas vezes.</li>
+</ol>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a penalidade muda o favorito</span>
+<p>Logits <code>[2,0  1,8  0,5]</code> para "muito", "bastante" e "pouco". Sem penalidade: 0,490, 0,401, 0,109. "muito" já apareceu, então, com θ = 1,2, seu logit vira 2,0 / 1,2 = 1,667, e a softmax de <code>[1,667  1,8  0,5]</code> dá 0,407, 0,466 e 0,127. O favorito passou a ser "bastante".</p>
+</div>
+<p>Todas têm efeito colateral. O próprio tutorial avisa que o bloqueio de n-gramas precisa ser usado com cuidado: num texto sobre a cidade de Nova York, o nome da cidade só poderia aparecer uma vez. Num agente de dados, uma penalidade de repetição atrapalha justamente o que mais se repete: nomes de colunas, chaves de JSON, palavras de SQL como <code>SELECT</code> e <code>FROM</code>. Por isso essas penalidades são comuns em geração de texto livre e raras em geração de código e dados estruturados. Algumas APIs de outros fornecedores e servidores de modelos abertos expõem esses parâmetros; a API do Claude não tem parâmetros de penalidade.</p>
+
+<h2 id="s-autoregressiva">9. Geração autoregressiva, passo a passo</h2>
+<p>Juntando as peças: um LLM gera texto de forma <strong>autoregressiva</strong>, ou seja, cada token gerado vira parte da entrada do passo seguinte. O laço é este:</p>
+<pre><code>def gerar(modelo, prompt_ids, n_max, temperatura, top_p, rng):
+    ids = list(prompt_ids)
+    saida = []
+    for _ in range(n_max):
+        logits = modelo(ids)[-1]                  # só a última posição importa
+        probs = softmax(logits, temperatura)
+        probs = filtrar_top_p(probs, top_p)
+        proximo = amostrar(probs, rng)
+        if proximo == ID_FIM:                     # critério de parada (seção 13)
+            break
+        saida.append(proximo)
+        ids.append(proximo)                       # o token gerado volta como entrada
+    return saida</code></pre>
+<div class="exemplo"><span class="rot">Exemplo resolvido · três passos com o modelo de bigramas do lab</span>
+<p>O lab traz um modelo de bigramas treinado em 12 frases da Loja Aurora, fictícia (na Aula 1.5 você constrói um desses). Em cada passo, ele devolve logits para os 33 tokens do vocabulário, dado o token anterior.</p>
+<div class="tbl"><table><thead><tr><th class="n">Passo</th><th>Entrada (último token)</th><th>Mais prováveis</th><th>Escolha gulosa</th></tr></thead><tbody>
+<tr><td class="n">1</td><td>&lt;inicio&gt;</td><td>o · a · {</td><td>o</td></tr>
+<tr><td class="n">2</td><td>o</td><td>pedido · cliente · relatório</td><td>pedido</td></tr>
+<tr><td class="n">3</td><td>pedido</td><td>chegou</td><td>chegou</td></tr>
+<tr><td class="n">4</td><td>chegou</td><td>no (0,608) · atrasado (0,263)</td><td>no</td></tr>
+<tr><td class="n">5</td><td>no</td><td>prazo</td><td>prazo</td></tr>
+<tr><td class="n">6</td><td>prazo</td><td>&lt;fim&gt;</td><td>para</td></tr>
+</tbody></table></div>
+<p>Com T = 1 e semente 7, o mesmo modelo gera "o cliente pediu atrasou dois dias": cada par de vizinhos existe no corpus ("o cliente", "cliente pediu", "atrasou dois"), mas a frase não faz sentido, porque um bigrama só enxerga um token para trás. É a ilustração mais clara de por que a atenção sobre todo o contexto (Aula 1.3) foi o salto que tornou os LLMs úteis.</p>
+</div>
+<p>Três consequências do laço autoregressivo:</p>
+<ul>
+<li><strong>O modelo não "volta atrás".</strong> Um token sorteado entra no contexto para sempre. Se o terceiro token foi infeliz, todo o resto é condicionado a ele. É um dos mecanismos da alucinação (Aula 1.5): depois de começar uma frase afirmativa, o caminho mais provável é terminá-la, mesmo sem base;</li>
+<li><strong>A geração é sequencial.</strong> Ler o prompt pode ser feito em paralelo, todas as posições de uma vez. Gerar não: o passo 10 depende do token do passo 9. É por isso que a saída domina a latência (seção 11);</li>
+<li><strong>Cada passo repete a rede inteira.</strong> Sem cuidado, o passo <code>t</code> recalcula tudo para os <code>t</code> tokens. É o problema que o KV cache resolve.</li>
+</ul>
+<p>Nas bibliotecas e nos artigos, as duas fases aparecem com nomes em inglês: <em>prefill</em> (processar o prompt inteiro, em paralelo) e <em>decode</em> (gerar um token por passo). Não confunda esse <em>prefill</em> de inferência com o "pré-preenchimento da resposta" que algumas APIs aceitavam, em que você escrevia o começo da resposta do assistente: são coisas diferentes, e o segundo não é aceito pelos modelos Claude atuais.</p>
+
+<h2 id="s-kvcache">10. KV cache: a memória que acelera</h2>
+<p>Volte à atenção da Aula 1.3. Em cada camada, cada token produz uma consulta (Q), uma chave (K) e um valor (V). Para gerar o próximo token, a consulta da <strong>última</strong> posição é comparada com as chaves de <strong>todas</strong> as posições anteriores, e os valores são combinados com esses pesos.</p>
+<p>Repare: as chaves e os valores dos tokens antigos não mudam de um passo para o outro. Por causa da máscara causal, o token 5 nunca olha para o token 6, então o K e o V dele, calculados no passo 5, valem para sempre. Recalculá-los a cada passo é desperdício. O <strong>KV cache</strong> guarda, para cada camada, as chaves e os valores de todos os tokens já processados. A cada passo novo, só o token novo é passado pelas projeções; o resto é lido da memória.</p>
+<p>A analogia é a de um contador que fecha o balanço mês a mês. Sem caderno, todo mês ele soma de novo todos os lançamentos desde janeiro. Com o caderno de saldos (o cache), ele soma só os lançamentos do mês e consulta o resto.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · quanto trabalho o cache economiza</span>
+<p>Um prompt de 2.000 tokens e uma resposta de 1.000. Conte quantas vezes um token passa pelas projeções K e V de uma camada:</p>
+<div class="conta"><span>sem cache: no passo t, recalcula t tokens → 2.001 + 2.002 + ... + 3.000 = 2.500.500</span>
+<span>com cache: cada token uma vez só → 2.000 + 1.000 = 3.000</span>
+<span>razão: 2.500.500 / 3.000 ≈ 833 vezes menos trabalho nas projeções</span></div>
+<p>A comparação da consulta nova com todas as chaves continua acontecendo a cada passo (ela cresce com o tamanho do contexto), mas o grosso do recálculo desaparece.</p>
+</div>
+<h3>Quanto o cache ocupa</h3>
+<p>O preço é memória. Para cada token, cada camada guarda um vetor de chave e um de valor por cabeça de atenção. Muitos modelos atuais usam <strong>atenção com consultas agrupadas</strong> (<em>grouped-query attention</em>, GQA): várias cabeças de consulta compartilham a mesma chave e o mesmo valor, o que reduz o cache. A conta:</p>
+<div class="conta"><span class="rot">A conta · memória do KV cache</span>
+<span>bytes = 2 (K e V) × camadas × cabeças kv × dimensão da cabeça × bytes por número × tokens × lote</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · um modelo de exemplo com 8 bilhões de parâmetros</span>
+<p>Configuração típica de modelos abertos dessa faixa: 32 camadas, 32 cabeças de consulta e 8 cabeças de chave e valor (GQA), dimensão 128 por cabeça e números em 16 bits (2 bytes).</p>
+<div class="conta"><span>por token:  2 × 32 × 8 × 128 × 2 = 131.072 bytes = 128 KiB</span>
+<span>8.192 tokens:     131.072 × 8.192   = 1 GiB</span>
+<span>32.768 tokens:                      = 4 GiB</span>
+<span>131.072 tokens:                     = 16 GiB</span>
+<span>1 milhão de tokens:                 ≈ 122 GiB</span>
+<span>sem GQA (32 cabeças kv): 512 KiB por token, 4 vezes mais</span>
+<span>pesos do modelo: 8 bilhões × 2 bytes = 16 GB</span></div>
+<p>Com 128 mil tokens de contexto, o cache de <strong>uma única conversa</strong> (16 GiB) já é do tamanho dos pesos do modelo inteiro. Atender 8 usuários ao mesmo tempo, cada um com 32 mil tokens, exige 32 GiB só de cache.</p>
+</div>
+<p>Essa conta explica várias coisas que você vê de fora:</p>
+<ul>
+<li><strong>Contexto longo é caro para o fornecedor</strong>, mesmo que o modelo leia rápido. Memória de GPU é o recurso escasso, e cada token no contexto ocupa espaço durante toda a geração;</li>
+<li><strong>Reaproveitar um prefixo idêntico economiza trabalho.</strong> Se dez pedidos começam pelas mesmas 5.000 palavras de instruções, o processamento desse prefixo poderia ser feito uma vez. O cache de prompt do Claude (Aula 1.6) cobra 10% do preço de entrada na leitura de um prefixo repetido no Haiku 5.5, e só funciona com prefixo idêntico. A documentação não descreve a implementação interna, mas a intuição do "caderno de saldos" é a mesma;</li>
+<li><strong>Quantizar o cache</strong> (guardar em 8 bits em vez de 16) corta a memória pela metade, com alguma perda de precisão. No lab, <code>custo_kv_cache(..., bytes_por_valor=1)</code> mostra o efeito.</li>
+</ul>
+
+<h2 id="s-latencia">11. Latência: primeiro token e tokens por segundo</h2>
+<p>As duas fases da seção 9 têm perfis diferentes, e por isso a latência de um LLM se descreve com dois números:</p>
+<ul>
+<li><strong>Tempo até o primeiro token</strong> (TTFT, <em>time to first token</em>): quanto o usuário espera até ver o começo da resposta. Inclui a rede, a fila no servidor, o processamento do prompt inteiro e, nos modelos que pensam, o pensamento antes do primeiro token de texto;</li>
+<li><strong>Tokens por segundo</strong> na geração: a velocidade com que a resposta "escorre" depois que começou.</li>
+</ul>
+<div class="conta"><span class="rot">A conta · tempo total</span>
+<span>tempo ≈ TTFT + tokens de saída / tokens por segundo</span>
+</div>
+<p>Por que a geração tem um teto de velocidade? Em cada passo de geração, o hardware precisa ler da memória todos os pesos do modelo (e o KV cache) para produzir <strong>um</strong> token por sequência. Com poucos pedidos simultâneos, a velocidade é limitada pela banda de memória, e não pela capacidade de cálculo. Numa conta de ordem de grandeza, com uma GPU hipotética que lê 1.000 GB/s e o modelo de exemplo de 16 GB, o teto fica perto de 1.000 / 16 = 62,5 tokens por segundo para uma sequência sozinha (e 58,6 se somar 1 GiB de KV cache). Servidores atendem muitos pedidos no mesmo passo, em lote, para aproveitar a mesma leitura dos pesos.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · quanto demora</span>
+<p>Premissas ilustrativas: TTFT de 0,8 s e 70 tokens por segundo.</p>
+<div class="tbl"><table><thead><tr><th>Caso</th><th>Conta</th><th class="n">Tempo</th></tr></thead><tbody>
+<tr><td>JSON curto, 20 tokens</td><td>0,8 + 20 / 70</td><td class="n">1,09 s</td></tr>
+<tr><td>Parágrafo, 350 tokens</td><td>0,8 + 350 / 70</td><td class="n">5,80 s</td></tr>
+<tr><td>Pensa 500 tokens antes, depois escreve 350</td><td>0,8 + 850 / 70</td><td class="n">12,94 s</td></tr>
+<tr><td>Agente: 6 chamadas seguidas de 150 tokens</td><td>6 × (0,8 + 150 / 70)</td><td class="n">17,66 s</td></tr>
+</tbody></table></div>
+<p>Duas lições. Primeira: os tokens de saída dominam. Passar de 20 para 350 tokens multiplica o tempo por mais de 5, enquanto o prompt (lido em paralelo) quase não aparece. Segunda: num agente, as chamadas em série somam. Seis chamadas razoáveis viram quase 18 segundos.</p>
+</div>
+<p>O pensamento merece atenção especial. Nos modelos Claude atuais, o pensamento adaptativo vem ligado por padrão, e a documentação diz que os tokens de pensamento são cobrados como tokens de saída e contam para o <code>max_tokens</code>, mesmo quando o texto do pensamento não é devolvido. Para quem mede latência, o efeito é que o "primeiro token de texto" só chega depois do pensamento. O parâmetro <strong>esforço</strong> (<code>output_config.effort</code>, com os níveis <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code> e <code>max</code>) controla o quanto o modelo pensa; no Haiku 5.5 e no Opus 5.5 o padrão é <code>medium</code>. A página de modelos lembra que a latência real depende do tamanho do prompt, do tamanho da saída e do esforço de pensamento.</p>
+<h3>Medindo o TTFT</h3>
+<p>Para medir o TTFT, você precisa de <strong>streaming</strong>: receber a resposta em pedaços, à medida que é gerada. A API envia eventos (<code>message_start</code>, <code>content_block_start</code>, <code>content_block_delta</code>, <code>content_block_stop</code>, <code>message_delta</code>, <code>message_stop</code>); o texto chega nos <code>content_block_delta</code> do tipo <code>text_delta</code>. No Agent SDK, a opção <code>include_partial_messages=True</code> faz o SDK entregar esses eventos como mensagens <code>StreamEvent</code>. É o que o <code>medir_claude.py</code> do lab faz:</p>
+<pre><code>import time
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from claude_agent_sdk.types import StreamEvent
+
+opcoes = ClaudeAgentOptions(model="haiku", max_turns=1, include_partial_messages=True)
+inicio, ttft = time.perf_counter(), None
+async for msg in query(prompt="Escreva um parágrafo...", options=opcoes):
+    if isinstance(msg, StreamEvent) and ttft is None:
+        ev = msg.event
+        if ev.get("type") == "content_block_delta" and ev["delta"].get("type") == "text_delta":
+            ttft = time.perf_counter() - inicio        # primeiro pedaço de texto
+    elif isinstance(msg, ResultMessage):
+        total = time.perf_counter() - inicio
+        saida = msg.usage["output_tokens"]            # inclui o pensamento
+print(f"TTFT {ttft:.2f} s · {saida / (total - ttft):.0f} tokens/s depois do primeiro")</code></pre>
+<p>Uma ressalva honesta sobre essa medida: o Agent SDK inicia o Claude Code como um processo separado, e esse tempo de partida entra no TTFT medido do seu lado. A <code>ResultMessage</code> traz <code>duration_ms</code> e <code>duration_api_ms</code>; a diferença entre o tempo total que você mediu e o tempo de API mostra quanto ficou fora do modelo. No lab, você separa as duas coisas.</p>
+
+<h2 id="s-restrita">12. Decodificação restrita e saída estruturada</h2>
+<p>Agentes de dados vivem de formatos: JSON que vai para uma função, SQL que vai para o banco, uma categoria que precisa estar numa lista fechada. "Pedir com jeito" no prompt funciona na maior parte das vezes, mas um sorteio de token é um sorteio: em mil chamadas, alguma vem com uma vírgula a mais, uma chave inventada ou "Aprovado" com maiúscula.</p>
+<p>A <strong>decodificação restrita</strong> resolve isso no nível do token. A cada passo, um verificador (uma gramática, um esquema, uma expressão regular) diz quais tokens são permitidos a partir do que já foi gerado. Todos os outros recebem logit −∞, e a softmax zera a probabilidade deles. O modelo continua escolhendo entre os permitidos, com as preferências que ele tem; só fica impossível sair do formato.</p>
+<p>A analogia é a de um formulário em papel com campos de múltipla escolha. A pessoa ainda escolhe, mas não consegue escrever fora das caixinhas.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a máscara num campo de enum</span>
+<p>O esquema exige <code>"status"</code> igual a <code>aprovado</code>, <code>pendente</code> ou <code>negado</code>. No passo em que o valor vai ser escrito, o modelo produz:</p>
+<div class="tbl"><table><thead><tr><th>Token</th><th class="n">Logit</th><th class="n">p sem máscara</th><th>Permitido?</th><th class="n">Logit mascarado</th><th class="n">p com máscara</th></tr></thead><tbody>
+<tr><td>aprovado</td><td class="n">2,1</td><td class="n">0,449</td><td>sim</td><td class="n">2,1</td><td class="n">0,785</td></tr>
+<tr><td>Aprovado</td><td class="n">1,5</td><td class="n">0,246</td><td>não</td><td class="n">−∞</td><td class="n">0</td></tr>
+<tr><td>ok</td><td class="n">1,2</td><td class="n">0,182</td><td>não</td><td class="n">−∞</td><td class="n">0</td></tr>
+<tr><td>pendente</td><td class="n">0,4</td><td class="n">0,082</td><td>sim</td><td class="n">0,4</td><td class="n">0,143</td></tr>
+<tr><td>negado</td><td class="n">−0,3</td><td class="n">0,041</td><td>sim</td><td class="n">−0,3</td><td class="n">0,071</td></tr>
+</tbody></table></div>
+<p>Sem máscara, 42,9% da probabilidade (0,246 + 0,182) estava em respostas fora do esquema. Com a máscara, essa massa é redistribuída entre os três valores válidos, na proporção que o modelo já dava a eles.</p>
+</div>
+<pre><code>def mascara_permitidos(logits, permitidos):
+    """Fora do conjunto permitido, o logit vira -inf (probabilidade zero)."""
+    return [z if i in permitidos else float("-inf") for i, z in enumerate(logits)]
+
+# no laço de geração, antes do sorteio:
+ids_ok = {indice[t] for t in gramatica.permitidos(saida_ate_agora)}
+logits = mascara_permitidos(logits, ids_ok)</code></pre>
+<p>No lab, uma gramática mínima aceita só <code>{ status : &lt;valor&gt; }</code>. Sem a gramática, o modelo de bigramas, começando de <code>{</code> com T = 1,5, acerta o formato em 6 de 200 gerações. Com a gramática, em 200 de 200.</p>
+<h3>No Claude: saídas JSON e ferramentas estritas</h3>
+<p>A API do Claude oferece dois recursos de saída estruturada, que podem ser usados juntos:</p>
+<ul>
+<li><strong>Saídas JSON:</strong> o parâmetro <code>output_config.format</code>, com <code>"type": "json_schema"</code> e o esquema, garante que a resposta seja um JSON que segue o esquema;</li>
+<li><strong>Uso estrito de ferramentas:</strong> <code>strict: true</code> na definição da ferramenta garante que os argumentos de cada chamada sigam o <code>input_schema</code>.</li>
+</ul>
+<pre><code>"output_config": {
+  "format": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "status": {"type": "string", "enum": ["aprovado", "pendente", "negado"]},
+        "motivo": {"type": "string"}
+      },
+      "required": ["status", "motivo"],
+      "additionalProperties": false
+    }
+  }
+}</code></pre>
+<p>A documentação descreve o mecanismo nos termos desta seção: as saídas estruturadas usam amostragem restrita com gramáticas compiladas a partir do esquema. Consequências práticas, todas da página oficial:</p>
+<ul>
+<li><strong>Compilação:</strong> na primeira vez que um esquema é usado há latência adicional, enquanto a gramática é compilada; a gramática fica em cache por 24 horas desde o último uso;</li>
+<li><strong>Limites do esquema:</strong> não há suporte a esquemas recursivos, a restrições numéricas como <code>minimum</code> e <code>maximum</code>, nem a <code>minLength</code> e <code>maxLength</code>; <code>additionalProperties</code> precisa ser <code>false</code>. Há limites de complexidade (por exemplo, até 20 ferramentas estritas por requisição e 24 parâmetros opcionais no total);</li>
+<li><strong>Casos em que a saída pode não seguir o esquema:</strong> recusa (<code>stop_reason: "refusal"</code>) e corte por limite (<code>stop_reason: "max_tokens"</code>). A página também avisa que a capitalização de valores de <code>enum</code> não é garantida: compare sem diferenciar maiúsculas;</li>
+<li><strong>Escopo:</strong> a gramática vale para a resposta final, não para o pensamento; o modelo pensa livremente e responde dentro do formato.</li>
+</ul>
+<p>No Agent SDK, a opção <code>output_format</code> recebe o mesmo formato (<code>{"type": "json_schema", "schema": {...}}</code>), e o resultado validado chega em <code>ResultMessage.structured_output</code>. A Aula 1.8 trata a extração validada em detalhe.</p>
+<div class="box alerta">A máscara garante a <strong>forma</strong>, não o <strong>conteúdo</strong>. Se o modelo estava inclinado a responder "não sei", e "não sei" não está no enum, a decodificação restrita o obriga a escolher um dos valores permitidos. Num agente, isso é uma decisão de projeto: inclua uma opção como <code>"indeterminado"</code> no esquema, para que a incerteza tenha um lugar válido.</div>
+
+<h2 id="s-parada">13. Critérios de parada</h2>
+<p>O laço autoregressivo precisa terminar. Há quatro jeitos, e todos aparecem no campo <code>stop_reason</code> da resposta do Claude:</p>
+<ol>
+<li><strong>Token de fim.</strong> O vocabulário tem um token especial de fim de turno (Aula 1.1). O modelo aprendeu, no treino, a gerá-lo quando a resposta está completa. É o <code>end_turn</code>;</li>
+<li><strong>Limite de tokens.</strong> O parâmetro <code>max_tokens</code> corta a geração no tamanho dado, no meio de uma palavra se for preciso. É o <code>max_tokens</code>. Lembre que, nos modelos que pensam, o pensamento conta para esse limite: um <code>max_tokens</code> pequeno pode parar a resposta antes de qualquer texto;</li>
+<li><strong>Sequências de parada.</strong> O parâmetro <code>stop_sequences</code> lista textos que, ao aparecerem, encerram a geração (por exemplo, <code>"FIM"</code>). É o <code>stop_sequence</code>, e a resposta informa qual delas foi encontrada;</li>
+<li><strong>Chamada de ferramenta.</strong> Num agente, o modelo para quando decide chamar uma ferramenta, para que o seu código execute e devolva o resultado. É o <code>tool_use</code>, o coração do laço de agentes da Aula 2.1.</li>
+</ol>
+<p>A página de motivos de parada lista ainda <code>pause_turn</code> (o laço de ferramentas do lado do servidor atingiu o limite de iterações), <code>refusal</code> (o modelo se recusou a responder) e <code>model_context_window_exceeded</code> (a geração esbarrou no tamanho da janela de contexto).</p>
+<div class="box"><strong>Regra de projeto:</strong> todo código que chama um LLM confere o <code>stop_reason</code> antes de usar a resposta. Um JSON cortado por <code>max_tokens</code> não é um JSON; uma recusa não é uma resposta; um <code>tool_use</code> não é o fim do trabalho. Tratar todos como "texto final" é a origem de muitos bugs silenciosos em agentes.</div>
+
+<h2 id="s-claude">14. No Claude: os botões que não existem mais</h2>
+<p>Até aqui, a aula tratou temperatura, top-k e top-p como botões que você ajusta. Nos modelos Claude atuais (Fable 5.2, Opus 5.5, Sonnet 5.5 e Haiku 5.5), a API <strong>não aceita valores diferentes do padrão</strong> para <code>temperature</code>, <code>top_p</code> e <code>top_k</code>. O guia de migração do Haiku 5.5 é direto: omita os três parâmetros e use prompts para orientar o comportamento do modelo. O pré-preenchimento do começo da resposta também deixou de ser aceito.</p>
+<p>Se você não pode girar os botões, por que estudar o que eles fazem? Por quatro motivos práticos.</p>
+<ol>
+<li><strong>Para entender a variação.</strong> A amostragem continua acontecendo, você só não controla os parâmetros. O mesmo pedido criativo, repetido, pode dar respostas diferentes. No lab, você manda seis vezes o mesmo pedido ("invente um nome para uma cafeteria") e conta quantos nomes distintos saem. Quem não sabe que existe um sorteio no fim do modelo trata essa variação como "bug";</li>
+<li><strong>Para projetar a validação.</strong> Se a saída varia, um único teste que passou não prova nada. A avaliação de um agente precisa rodar cada caso mais de uma vez e medir a taxa de acerto (Aula 5.1). E a variação vira ferramenta: gerar várias respostas e comparar (<em>best-of-N</em>) é uma das técnicas que a documentação do Claude recomenda para detectar alucinações;</li>
+<li><strong>Para usar a saída estruturada sabendo o que ela faz.</strong> <code>output_config.format</code> e <code>strict: true</code> são decodificação restrita, a máscara de logits da seção 12. Conhecer o mecanismo explica os limites (forma sim, conteúdo não; recusa e <code>max_tokens</code> escapam);</li>
+<li><strong>Para trabalhar com outros modelos.</strong> Modelos abertos rodando localmente, servidores de inferência e APIs de outros fornecedores ainda expõem esses parâmetros. Um tech lead que avalia alternativas precisa saber o que "temperatura 0,2, top-p 0,9" significa.</li>
+</ol>
+<h3>Como controlar a saída sem os botões</h3>
+<div class="tbl"><table><thead><tr><th>Você quer</th><th>Em vez de</th><th>Use</th></tr></thead><tbody>
+<tr><td>Formato garantido (JSON, categoria fechada)</td><td>temperatura baixa e "responda só em JSON"</td><td>saída estruturada (<code>output_config.format</code>) e ferramentas com <code>strict: true</code></td></tr>
+<tr><td>Resposta estável numa classificação</td><td>temperatura 0</td><td>critérios explícitos no prompt, exemplos (Aula 1.7), enum no esquema e, se o caso for crítico, votação entre algumas respostas</td></tr>
+<tr><td>Respostas mais curtas e diretas</td><td>temperatura baixa</td><td>instrução de tamanho no prompt, <code>max_tokens</code> com folga e <code>stop_sequences</code></td></tr>
+<tr><td>Mais ou menos raciocínio, mais ou menos latência</td><td>(não existia botão)</td><td>esforço (<code>output_config.effort</code>, ou <code>effort</code> no <code>ClaudeAgentOptions</code> do Agent SDK)</td></tr>
+<tr><td>Variedade em tarefas criativas</td><td>temperatura alta</td><td>pedir explicitamente várias opções diferentes numa mesma resposta, ou variar o prompt</td></tr>
+<tr><td>Confiança no resultado</td><td>esperar que "temperatura 0 não erra"</td><td>validação em código, testes de regressão e avaliação com repetições</td></tr>
+</tbody></table></div>
+<p>A última linha é a mais importante. Mesmo nos modelos e APIs que aceitam temperatura 0, ela nunca foi garantia de acerto, e com processamento em lote em servidores compartilhados nem de repetição exata. O que garante confiabilidade é o que fica <strong>fora</strong> do modelo: esquema, validação e medição.</p>
+
+<h2 id="s-agentes">15. O que muda para agentes, e as armadilhas</h2>
+<p>Para quem constrói agentes de dados, a decodificação deixa de ser curiosidade e vira lista de decisões.</p>
+<h3>Decisões de projeto</h3>
+<ul>
+<li><strong>Toda fronteira entre o modelo e o código é um contrato.</strong> Se a saída do modelo vai para uma função, um banco ou outro agente, ela passa por saída estruturada ou por ferramenta estrita, e depois por validação de conteúdo (o id existe? o valor está na faixa? a data é futura?). A máscara cuida da forma; o seu código cuida do sentido;</li>
+<li><strong>Deixe a incerteza ter um valor válido.</strong> Enum com <code>"indeterminado"</code>, campo opcional de observação, ou um booleano <code>"precisa_revisao_humana"</code>. Um esquema que não admite dúvida obriga o modelo a chutar;</li>
+<li><strong>Orce a latência pela saída.</strong> Some TTFT mais tokens de saída sobre a taxa, para cada chamada em série. Corte o que não é necessário: respostas intermediárias curtas, esforço baixo em subagentes de tarefas simples (a documentação de esforço sugere <code>low</code> para subagentes), paralelize chamadas independentes;</li>
+<li><strong>Use streaming quando houver uma pessoa esperando.</strong> O tempo total não muda, mas ver o texto começando em um segundo é muito diferente de esperar oito segundos por um bloco pronto;</li>
+<li><strong>Meça a variação antes de confiar.</strong> Rode o mesmo caso algumas vezes e veja se a decisão muda. Uma classificação que dá "negativo" em 9 de 10 rodadas tem um problema que um teste único não mostra.</li>
+</ul>
+<h3>Armadilhas comuns</h3>
+<div class="tbl"><table><thead><tr><th>Armadilha</th><th>O que acontece</th><th>Como evitar</th></tr></thead><tbody>
+<tr><td>Achar que temperatura 0 garante a resposta certa</td><td>A gulosa repete o erro mais provável, sempre</td><td>Validar o conteúdo e avaliar com dados</td></tr>
+<tr><td>Ignorar o <code>stop_reason</code></td><td>JSON cortado, recusa tratada como resposta, laço de ferramenta interrompido</td><td>Conferir o motivo de parada antes de usar a saída</td></tr>
+<tr><td><code>max_tokens</code> apertado num modelo que pensa</td><td>O pensamento consome o limite e a resposta sai vazia ou cortada</td><td>Dar folga ao limite e controlar o tamanho pelo prompt e pelo esforço</td></tr>
+<tr><td>Penalidade de repetição em geração de código ou SQL</td><td>Nomes de colunas e palavras-chave deixam de se repetir quando deveriam</td><td>Não usar penalidades em saída estruturada</td></tr>
+<tr><td>Enum sem opção para dúvida</td><td>O modelo é forçado a chutar um valor válido</td><td>Incluir "indeterminado" ou um campo de revisão</td></tr>
+<tr><td>Comparar valores de enum com igualdade exata</td><td>"Aprovado" ≠ "aprovado" quebra o fluxo</td><td>Comparar sem diferenciar maiúsculas, como a documentação recomenda</td></tr>
+<tr><td>Medir latência só pela duração total</td><td>Não se sabe se o problema é o primeiro token ou a geração</td><td>Medir TTFT e tokens por segundo separadamente, com streaming</td></tr>
+<tr><td>Despejar contexto enorme "porque cabe"</td><td>TTFT maior, custo maior e mais memória no servidor por conversa</td><td>Agregar na fonte e enviar só o necessário (Aula 1.1)</td></tr>
+</tbody></table></div>
+<p>A ponte com as próximas aulas: na Aula 1.5 você vai ver de onde vêm os logits (o treino que os ajusta, com a mesma log-probabilidade da seção 3) e por que um sorteio plausível pode virar alucinação. Na Aula 1.6, a conta de latência e custo ganha os números dos modelos Claude e o cache de prompt.</p>
+
+<h2 id="s-exercicios">16. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. As contas são as mesmas que o lab confere.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · softmax e temperatura à mão</span>
+<p>Calcule as probabilidades dos logits <code>[1, 0, −1]</code> com T = 1, T = 0,5 e T = 3.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>T = 1:   exp = 2,718 · 1,000 · 0,368 → soma 4,086 → 0,665 · 0,245 · 0,090</span>
+<span>T = 0,5: logits viram 2 · 0 · −2 → 0,867 · 0,117 · 0,016</span>
+<span>T = 3:   logits viram 0,333 · 0 · −0,333 → 0,448 · 0,321 · 0,230</span></div>
+<p>Com T = 0,5 o primeiro token fica com 87%; com T = 3 a distribuição se aproxima da uniforme (33% cada). Em nenhum caso a ordem dos tokens muda: a temperatura nunca troca o favorito.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · top-p e top-k</span>
+<p>Probabilidades ordenadas: <code>0,40 · 0,25 · 0,15 · 0,10 · 0,06 · 0,04</code>. Quais tokens ficam com top-p = 0,75, e com que probabilidades? E com top-k = 2?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>acumulada: 0,40 · 0,65 · 0,80 · 0,90 · 0,96 · 1,00</span>
+<span>top-p 0,75: 0,65 não chega, 0,80 chega → 3 tokens</span>
+<span>renormalizado: 0,40/0,80 = 0,500 · 0,25/0,80 = 0,3125 · 0,15/0,80 = 0,1875</span>
+<span>top-k 2: 0,40/0,65 = 0,615 · 0,25/0,65 = 0,385</span></div>
+<p>O terceiro token, que cruza o limiar, entra no núcleo. Parar no segundo (0,65) é o erro clássico.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · dimensionar o KV cache</span>
+<p>Um modelo tem 48 camadas, 8 cabeças de chave e valor, dimensão 128 por cabeça e guarda o cache em 16 bits. Quanto ocupa uma conversa de 64 mil tokens (65.536)? E 4 conversas dessas ao mesmo tempo?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>por token: 2 × 48 × 8 × 128 × 2 = 196.608 bytes = 192 KiB</span>
+<span>65.536 tokens: 196.608 × 65.536 = 12 GiB</span>
+<span>4 conversas: 48 GiB</span></div>
+<p>48 GiB são cerca de 51,5 GB. Numa GPU de 80 GB, somando os 16 GB de pesos de um modelo de 8 bilhões de parâmetros, sobram uns 12 GB: quatro conversas longas praticamente lotam a placa. É por isso que contexto longo tem preço, mesmo quando "cabe".</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · o orçamento de latência de um agente</span>
+<p>Um agente faz 4 chamadas em série: planejar (80 tokens de saída), escrever um SQL (120), conferir o resultado (60) e redigir a resposta final (400). Cada chamada tem TTFT de 1,2 s, e a geração roda a 50 tokens por segundo. Quanto demora? Quanto economiza se a resposta final cair para 150 tokens?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>TTFT: 4 × 1,2 = 4,8 s</span>
+<span>geração: (80 + 120 + 60 + 400) / 50 = 660 / 50 = 13,2 s</span>
+<span>total: 18,0 s</span>
+<span>com resposta final de 150: 4,8 + 410 / 50 = 4,8 + 8,2 = 13,0 s</span></div>
+<p>Cortar 250 tokens de uma única resposta economizou 5 segundos, mais do que eliminar uma chamada inteira de conferência (1,2 + 60/50 = 2,4 s). Antes de tirar etapas de verificação, olhe para o tamanho das saídas.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · o que a máscara faz com a dúvida</span>
+<p>Um classificador de chamados usa saída estruturada com o enum <code>["hardware", "software", "acesso"]</code>. Num chamado ambíguo, se não houvesse restrição, o modelo daria 55% de chance a começar com "Não consigo determinar...", e os 45% restantes se dividiriam em 20% hardware, 15% software e 10% acesso. O que a máscara produz? O que você mudaria?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>massa permitida: 0,20 + 0,15 + 0,10 = 0,45</span>
+<span>renormalizado: hardware 0,20/0,45 = 0,444 · software 0,333 · acesso 0,222</span></div>
+<p>A máscara transforma a dúvida em um palpite: em 44% das vezes o chamado vai para hardware, sem nenhum sinal de que o modelo estava inseguro. A correção é no esquema: acrescentar <code>"indeterminado"</code> ao enum (ou um campo <code>precisa_revisao</code>) e mandar esses casos para uma pessoa. A forma continua garantida, e a incerteza ganha um lugar.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · diagnóstico</span>
+<p>Um agente classifica avaliações de clientes da Loja Aurora em "elogio", "reclamação" ou "dúvida". Rodando o mesmo lote duas vezes, 7% das avaliações mudaram de categoria. Um colega sugere "baixar a temperatura para zero". O que você responde e o que propõe?</p>
+<details><summary>Resposta</summary>
+<p>Primeiro, que no Claude atual a API não aceita mudar a temperatura, e, mesmo onde aceita, temperatura 0 tornaria a resposta mais previsível, não mais correta: as avaliações ambíguas continuariam ambíguas, só que sempre no mesmo palpite. Proposta: (1) critérios explícitos no prompt para os casos de fronteira ("reclamação com pergunta conta como reclamação"), com 3 a 5 exemplos (Aula 1.7); (2) saída estruturada com enum e uma opção <code>"ambíguo"</code>; (3) medir a concordância entre rodadas num conjunto rotulado, antes e depois da mudança; (4) nos casos que ainda variam, votação entre três respostas ou revisão humana. Os 7% são uma medida de incerteza: o trabalho é diminuí-la e torná-la visível, não escondê-la.</p>
+</details></div>
+
+<h2 id="s-resumo">17. Para levar</h2>
+<div class="levar">
+<ul>
+<li>O modelo devolve <strong>logits</strong>, um por token do vocabulário; quem escolhe o próximo token é o <strong>decodificador</strong>, e a resposta nasce de um laço autoregressivo, um token por vez;</li>
+<li>A <strong>softmax</strong> transforma logits em probabilidades; implemente subtraindo o maior logit, e lembre que logit −∞ vira probabilidade 0;</li>
+<li>A <strong>gulosa</strong> é determinística e tende à repetição; a <strong>amostragem</strong> sorteia pela acumulada, com um único número aleatório por passo;</li>
+<li>A <strong>temperatura</strong> divide os logits: abaixo de 1 concentra, acima de 1 espalha, e T → 0 vira gulosa. Ela nunca troca o favorito nem torna a resposta verdadeira;</li>
+<li><strong>Top-k</strong> mantém k tokens; <strong>top-p</strong> mantém a menor massa que chega a p, incluindo o token que cruza o limiar, e se adapta à forma da distribuição;</li>
+<li>A <strong>busca em feixe</strong> procura a sequência mais provável e serve a tarefas com resposta única; para conversa, amostragem;</li>
+<li>O <strong>KV cache</strong> guarda chaves e valores para não recalcular o passado; custa 2 × camadas × cabeças kv × dimensão × bytes por token, e num contexto longo pode igualar os pesos do modelo;</li>
+<li>Latência ≈ <strong>TTFT + tokens de saída / tokens por segundo</strong>; a saída domina, o pensamento entra no TTFT do texto e as chamadas em série somam;</li>
+<li><strong>Decodificação restrita</strong> mascara logits por gramática; no Claude, é a saída estruturada (<code>output_config.format</code>) e o <code>strict: true</code> nas ferramentas. Garante a forma, não o conteúdo;</li>
+<li>Nos modelos Claude atuais, <strong>temperatura, top_p e top_k não aceitam valores diferentes do padrão</strong>: controle a saída com prompt, esforço, esquema e validação, e meça a variação com repetições.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Logit</td><td>Pontuação crua que o modelo dá a cada token do vocabulário no próximo passo</td></tr>
+<tr><td>Softmax</td><td>Função que transforma logits em probabilidades que somam 1</td></tr>
+<tr><td>Decodificação gulosa</td><td>Escolher sempre o token de maior probabilidade</td></tr>
+<tr><td>Amostragem</td><td>Sortear o próximo token de acordo com as probabilidades</td></tr>
+<tr><td>Temperatura</td><td>Divisor dos logits que concentra (T &lt; 1) ou espalha (T &gt; 1) a distribuição</td></tr>
+<tr><td>Top-k</td><td>Filtro que mantém só os k tokens mais prováveis</td></tr>
+<tr><td>Top-p (núcleo)</td><td>Filtro que mantém o menor conjunto de tokens cuja soma chega a p</td></tr>
+<tr><td>Busca em feixe</td><td>Busca que mantém as B melhores sequências parciais a cada passo</td></tr>
+<tr><td>Autoregressivo</td><td>Que usa a própria saída como entrada do passo seguinte</td></tr>
+<tr><td>KV cache</td><td>Memória das chaves e dos valores de atenção dos tokens já processados</td></tr>
+<tr><td>GQA</td><td>Atenção com consultas agrupadas: várias cabeças de consulta dividem as mesmas chaves e valores</td></tr>
+<tr><td>TTFT</td><td>Tempo até o primeiro token da resposta</td></tr>
+<tr><td>Decodificação restrita</td><td>Geração em que tokens fora de uma gramática ou esquema recebem logit −∞</td></tr>
+<tr><td><code>stop_reason</code></td><td>Campo da resposta do Claude que diz por que a geração parou</td></tr>
+</tbody></table></div>
