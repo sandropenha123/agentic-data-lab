@@ -1,0 +1,545 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-porque">Por que vetores</a></li>
+<li><a href="#s-vetores">Vetores sem medo</a></li>
+<li><a href="#s-proximidade">Medir proximidade: distância, produto escalar e cosseno</a></li>
+<li><a href="#s-onehot">One-hot, e por que não serve</a></li>
+<li><a href="#s-distribucional">A hipótese distribucional</a></li>
+<li><a href="#s-ppmi">PMI e PPMI: tirar o peso do que é comum</a></li>
+<li><a href="#s-svd">SVD: resumir colunas em poucos temas</a></li>
+<li><a href="#s-word2vec">word2vec, GloVe e analogias</a></li>
+<li><a href="#s-llm">A tabela de embeddings dentro do LLM</a></li>
+<li><a href="#s-frases">Embeddings de frase</a></li>
+<li><a href="#s-busca">Busca semântica: indexar e consultar</a></li>
+<li><a href="#s-sql">Busca vetorial em NumPy e no DuckDB</a></li>
+<li><a href="#s-limites">Limites e armadilhas</a></li>
+<li><a href="#s-agentes">Onde os embeddings entram num agente de dados</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-porque">1. Por que vetores</h2>
+<p>Imagine a central de atendimento da Loja Aurora, uma loja fictícia de eletrônicos e mercado. Um cliente escreve "meu computador portátil não liga mais". Na base de conhecimento existe um artigo chamado "Notebook sem energia: o que fazer". Uma busca por palavras não encontra nada: as duas frases não têm nenhuma palavra em comum. Um <code>LIKE '%notebook%'</code> no SQL também falha. Para o computador, "computador portátil" e "notebook" são sequências de caracteres diferentes, e ponto.</p>
+<p>Esse é o problema que os <strong>embeddings</strong> resolvem: dar a cada palavra, frase ou documento uma lista de números, as suas <em>coordenadas</em>, de um jeito que textos com significado parecido fiquem perto. "Parecido" deixa de ser intuição e vira uma conta, que o computador faz milhões de vezes por segundo.</p>
+<p>Na Aula 1.1, você viu que cada token vira um id, e cada id, uma linha de uma tabela de números. Esta aula abre essa tabela: o que é um vetor, como medir proximidade, como o significado pode ser aprendido só contando vizinhos, como os modelos modernos fazem isso para frases inteiras e como uma busca semântica funciona por dentro. No lab, você constrói tudo isso: as contas em NumPy, embeddings de palavras aprendidos de um corpus de 2.000 frases e uma busca semântica dentro do DuckDB.</p>
+<div class="box">Ao final, você deve conseguir calcular um cosseno à mão, explicar de onde vêm os números de um embedding, estimar a memória de um índice vetorial e dizer, num projeto de agente, onde a busca semântica ajuda e onde ela engana.</div>
+
+<h2 id="s-vetores">2. Vetores sem medo</h2>
+<p>Um vetor é só uma lista de números com tamanho fixo. O tamanho é a <strong>dimensão</strong>. Toda a matemática desta aula cabe numa planilha.</p>
+<h3>Duas analogias</h3>
+<p><strong>O mapa.</strong> Uma cidade num mapa é um ponto com duas coordenadas: latitude e longitude. Duas cidades próximas no mapa têm coordenadas parecidas. Ninguém precisa saber geografia para medir a distância entre elas: basta fazer a conta com as coordenadas. Um embedding é a mesma coisa, só que o "mapa" é do significado e tem centenas ou milhares de eixos em vez de dois.</p>
+<p><strong>As cores.</strong> Na tela, cada cor é um vetor de três números: vermelho, verde e azul (RGB), de 0 a 255. O laranja é <code>(255, 128, 0)</code>; um laranja escuro, <code>(200, 100, 0)</code>; o azul, <code>(0, 0, 255)</code>. Nos dois laranjas, o vermelho vale cerca do dobro do verde: é o mesmo matiz com menos brilho. Guarde a ideia: a <em>direção</em> do vetor diz que cor é, e o <em>comprimento</em>, quanta luz ela tem. O cosseno, a medida mais usada em embeddings, olha só para a direção.</p>
+<h3>Um exemplo com três dimensões</h3>
+<p>Vamos dar a três palavras coordenadas inventadas, em três características que conseguimos imaginar: quanto a coisa é doce, quanto ela usa bateria e quanto ela cabe na mão.</p>
+<div class="tbl"><table><thead><tr><th>Palavra</th><th class="n">doce</th><th class="n">usa bateria</th><th class="n">cabe na mão</th><th>Vetor</th></tr></thead><tbody>
+<tr><td>banana</td><td class="n">4</td><td class="n">0</td><td class="n">1</td><td><code>[4, 0, 1]</code></td></tr>
+<tr><td>uva</td><td class="n">3</td><td class="n">0</td><td class="n">2</td><td><code>[3, 0, 2]</code></td></tr>
+<tr><td>notebook</td><td class="n">0</td><td class="n">5</td><td class="n">1</td><td><code>[0, 5, 1]</code></td></tr>
+</tbody></table></div>
+<p>Num embedding de verdade, os eixos não têm nome. Eles são aprendidos, e cada um mistura várias características ao mesmo tempo. Mas as contas são exatamente as que vêm a seguir.</p>
+<h3>As quatro operações que você vai usar</h3>
+<div class="conta"><span class="rot">A conta · operações com banana = [4, 0, 1] e uva = [3, 0, 2]</span>
+<span>soma            banana + uva   = [4+3, 0+0, 1+2]       = [7, 0, 3]</span>
+<span>média           (banana + uva) / 2                      = [3,5; 0; 1,5]</span>
+<span>escalar         10 × banana                             = [40, 0, 10]</span>
+<span>produto escalar banana · uva   = 4×3 + 0×0 + 1×2       = 14</span>
+<span>norma           |banana|       = √(4² + 0² + 1²) = √17  ≈ 4,123</span>
+<span>norma           |uva|          = √(3² + 0² + 2²) = √13  ≈ 3,606</span>
+<span>norma           |notebook|     = √(0² + 5² + 1²) = √26  ≈ 5,099</span>
+</div>
+<ul>
+<li>A <strong>soma</strong> e a <strong>média</strong> são feitas coordenada por coordenada. A média de vários vetores é o "centro" deles, e você vai usá-la para fazer o vetor de uma frase a partir dos vetores das palavras (seção 10);</li>
+<li>Multiplicar por um número (um <strong>escalar</strong>) estica ou encolhe o vetor sem mudar a direção, como aumentar o brilho de uma cor;</li>
+<li>O <strong>produto escalar</strong> multiplica as coordenadas correspondentes e soma tudo. Ele é grande quando os dois vetores têm valores altos nos mesmos eixos;</li>
+<li>A <strong>norma</strong> é o comprimento do vetor: a raiz da soma dos quadrados (o teorema de Pitágoras, com mais eixos).</li>
+</ul>
+<p>Em NumPy, cada uma dessas operações é uma linha:</p>
+<pre><code>import numpy as np
+
+banana = np.array([4.0, 0.0, 1.0])
+uva = np.array([3.0, 0.0, 2.0])
+
+banana + uva            # array([7., 0., 3.])
+(banana + uva) / 2      # array([3.5, 0. , 1.5])
+banana @ uva            # 14.0  (o @ é o produto escalar)
+np.sqrt(banana @ banana)  # 4.123..., a norma; np.linalg.norm(banana) dá o mesmo</code></pre>
+<p>Um embedding real tem, por exemplo, 1024 dimensões. Ninguém desenha 1024 eixos, e não precisa: as contas são iguais, com 1024 parcelas em vez de 3.</p>
+
+<h2 id="s-proximidade">3. Medir proximidade: distância, produto escalar e cosseno</h2>
+<p>Existem três medidas comuns de proximidade entre vetores. Vale fazer as três com os mesmos números, porque a diferença entre elas explica por que quase todo sistema de embeddings usa o cosseno.</p>
+<h3>Distância euclidiana</h3>
+<p>É a régua: a distância em linha reta entre os dois pontos, a raiz da soma dos quadrados das diferenças. Quanto <em>menor</em>, mais perto.</p>
+<div class="conta"><span class="rot">A conta · distância euclidiana</span>
+<span>banana − uva       = [1, 0, −1]   →  √(1 + 0 + 1)   = √2   ≈ 1,414</span>
+<span>banana − notebook  = [4, −5, 0]   →  √(16 + 25 + 0) = √41  ≈ 6,403</span>
+</div>
+<p>Até aqui, tudo certo: banana está bem mais perto de uva do que de notebook. O problema aparece com o comprimento. Suponha que o vetor de um texto seja feito de contagens (como você vai ver na seção 5) e que uma avaliação longa fale de banana dez vezes mais do que uma curta. O vetor dela vira <code>10 × banana = [40, 0, 10]</code>: a mesma direção, o mesmo assunto, só que mais comprido. A distância até uva salta para cerca de 37,85, muito mais longe que o notebook estava da banana original. A régua confunde "falar mais" com "falar de outra coisa".</p>
+<h3>Produto escalar</h3>
+<p>O produto escalar mede alinhamento, mas também cresce com o comprimento: <code>banana · uva = 14</code>, enquanto <code>(10 × banana) · uva = 140</code>. Alguns modelos são treinados para usá-lo de propósito (como o <code>multi-qa-mpnet-base-dot-v1</code> do curso da Hugging Face), mas, como medida geral de "significado parecido", ele tem o defeito da régua.</p>
+<h3>Similaridade de cosseno</h3>
+<p>A saída é dividir o produto escalar pelos comprimentos. O resultado é o cosseno do ângulo entre os dois vetores: depende só da direção, como o matiz de uma cor.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o cosseno entre banana, uva e notebook</span>
+<div class="conta"><span>cos(a, b) = (a · b) / (|a| × |b|)</span>
+<span></span>
+<span>cos(banana, uva)       = 14 / (4,123 × 3,606) = 14 / 14,866 ≈ 0,942</span>
+<span>cos(banana, notebook)  =  1 / (4,123 × 5,099) =  1 / 21,024 ≈ 0,048</span>
+<span>cos(10×banana, uva)    = 140 / (41,23 × 3,606)              ≈ 0,942</span></div>
+<p>O cosseno vai de −1 (direções opostas) a 1 (mesma direção), passando por 0 (perpendiculares, nada em comum). Banana e uva apontam quase para o mesmo lado (0,942); banana e notebook, quase perpendiculares (0,048). Esticar o vetor da banana por 10 não muda nada. Nas cores, o cosseno entre o laranja e o laranja escuro dá cerca de 1,000 (apesar de uma distância euclidiana de quase 62), e entre o laranja e o azul, exatamente 0.</p>
+</div>
+<h3>Vetores normalizados: o produto escalar vira cosseno</h3>
+<p><strong>Normalizar</strong> um vetor é dividi-lo pela sua norma, para que ele fique com comprimento 1. A direção não muda.</p>
+<div class="conta"><span class="rot">A conta · normalizar e comparar</span>
+<span>banana normalizada  = [4, 0, 1] / 4,123 = [0,970; 0; 0,243]</span>
+<span>uva normalizada     = [3, 0, 2] / 3,606 = [0,832; 0; 0,555]</span>
+<span>produto escalar     = 0,970 × 0,832 + 0 + 0,243 × 0,555 ≈ 0,942  (= o cosseno)</span>
+<span>distância entre as duas normalizadas = √(2 − 2 × 0,942) ≈ 0,341</span>
+</div>
+<p>Com vetores de comprimento 1, o produto escalar <em>é</em> o cosseno, e a distância euclidiana vira uma função direta dele (<code>distância² = 2 − 2 × cosseno</code>): as três medidas dão a mesma ordem. Por isso, os sistemas de busca guardam os vetores normalizados e usam o produto escalar, a conta mais barata. A documentação de embeddings da Anthropic diz o mesmo dos modelos da Voyage AI: os vetores saem normalizados, e produto escalar, cosseno e distância euclidiana dão classificações idênticas.</p>
+<div class="box alerta"><strong>Cuidado com o vetor nulo.</strong> Um vetor só de zeros tem norma 0, e o cosseno vira uma divisão por zero. No seu código, isso precisa dar um valor definido (no lab, 0,0), nunca <code>NaN</code>, que contamina qualquer ordenação. Em SQL, confira o comportamento do banco: no DuckDB 1.5.1 que usamos para preparar esta aula, <code>array_cosine_similarity</code> com um vetor nulo devolveu −1, e não 0. O jeito seguro é tratar o caso antes de consultar.</div>
+
+<h2 id="s-onehot">4. One-hot, e por que não serve</h2>
+<p>A primeira ideia para transformar palavras em vetores é a mais simples: numere o vocabulário e represente cada palavra por um vetor com um "1" na sua posição e "0" em todas as outras. É o <strong>one-hot</strong>.</p>
+<div class="tbl"><table><thead><tr><th>Palavra</th><th>Vetor one-hot (vocabulário de 5 palavras)</th></tr></thead><tbody>
+<tr><td>banana</td><td><code>[1, 0, 0, 0, 0]</code></td></tr>
+<tr><td>uva</td><td><code>[0, 1, 0, 0, 0]</code></td></tr>
+<tr><td>notebook</td><td><code>[0, 0, 1, 0, 0]</code></td></tr>
+<tr><td>celular</td><td><code>[0, 0, 0, 1, 0]</code></td></tr>
+<tr><td>madura</td><td><code>[0, 0, 0, 0, 1]</code></td></tr>
+</tbody></table></div>
+<p>Dois problemas aparecem na hora:</p>
+<ol>
+<li><strong>Nenhuma noção de semelhança.</strong> O produto escalar entre duas palavras diferentes é sempre 0, então o cosseno também. Banana está exatamente tão longe de uva quanto de notebook. O vetor diz só "qual é a palavra", e nada sobre o que ela significa;</li>
+<li><strong>Dimensão gigante.</strong> Com um vocabulário de 50 mil palavras, cada vetor tem 50 mil posições, quase todas zero; e o que se aprende sobre "notebook" não vale nada para "laptop".</li>
+</ol>
+<p>Somando os one-hot das palavras de um texto, você obtém o <em>saco de palavras</em> (<em>bag of words</em>), a base da busca lexical (com pesos, como no BM25 da Aula 1.9): ótima quando a pessoa usa a palavra do documento, cega diante de um sinônimo. Os embeddings trocam esse vetor esparso e enorme por um vetor <strong>denso</strong> e curto, em que cada coordenada é aprendida.</p>
+<div class="tbl"><table><thead><tr><th></th><th>One-hot</th><th>Embedding denso</th></tr></thead><tbody>
+<tr><td>Dimensão</td><td>tamanho do vocabulário (dezenas de milhares)</td><td>centenas a poucos milhares</td></tr>
+<tr><td>Valores</td><td>um 1 e o resto zero</td><td>números reais, quase todos diferentes de zero</td></tr>
+<tr><td>Semelhança entre palavras</td><td>sempre 0</td><td>alta para significados parecidos</td></tr>
+<tr><td>De onde vem</td><td>da numeração do vocabulário</td><td>aprendido a partir de dados</td></tr>
+</tbody></table></div>
+<p>Há uma ligação bonita entre os dois, e com a Aula 1.1. Multiplicar um vetor one-hot pela tabela de embeddings (uma matriz com uma linha por palavra) devolve exatamente uma linha da tabela: <code>[0, 1, 0, 0, 0] × E</code> é a linha 2 de <code>E</code>, o vetor da uva. Ler a linha do id na tabela é isso, sem fazer a multiplicação. O one-hot diz <em>qual</em> linha; a tabela guarda o <em>significado</em>.</p>
+
+<h2 id="s-distribucional">5. A hipótese distribucional</h2>
+<p>De onde vêm, então, os números de um embedding? A resposta clássica é uma frase do linguista britânico J. R. Firth, de 1957: <em>"You shall know a word by the company it keeps"</em>, ou "você conhece uma palavra pela companhia que ela mantém". A mesma ideia aparece no trabalho de Zellig Harris, nos anos 1950: palavras que aparecem nos mesmos contextos tendem a ter significados parecidos. É a <strong>hipótese distribucional</strong>.</p>
+<p>Faça o teste: "comprei um quilo de grubano maduro na feira e fiz suco". A palavra "grubano" foi inventada agora, mas você já sabe que é uma fruta, ou quase. Ninguém deu uma definição; a companhia (quilo, maduro, feira, suco) bastou.</p>
+<p>O computador pode fazer o mesmo, contando. Para cada palavra, conte quantas vezes cada outra palavra aparece perto dela. "Perto" é uma <strong>janela</strong>: até <code>n</code> posições para a esquerda ou para a direita, dentro da mesma frase.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · contar vizinhos numa frase</span>
+<p>Frase: "Comprei banana madura na feira". Tirando as palavras vazias (artigos e preposições como "na", que aparecem com tudo e quase não carregam significado; são as <em>stopwords</em>), sobram quatro: <code>comprei banana madura feira</code>. Com janela 2:</p>
+<div class="tbl"><table><thead><tr><th>Palavra</th><th>Vizinhos a até 2 posições</th></tr></thead><tbody>
+<tr><td>comprei</td><td>banana, madura</td></tr>
+<tr><td>banana</td><td>comprei, madura, feira</td></tr>
+<tr><td>madura</td><td>comprei, banana, feira</td></tr>
+<tr><td>feira</td><td>banana, madura</td></tr>
+</tbody></table></div>
+<p>Cada par conta 1 na matriz de coocorrência, nos dois sentidos (banana com madura e madura com banana). Repetindo isso para todas as frases do corpus e somando, você tem a matriz inteira. Dois cuidados que o lab confere: a janela nunca atravessa o fim de uma frase (a última palavra de uma não é vizinha da primeira da outra) e uma posição não conta com ela mesma.</p>
+</div>
+<p>Em pseudocódigo:</p>
+<pre><code>COOCORRENCIA(frases, janela):
+    seqs  ← para cada frase: tokenizar (minúsculas, só letras, sem stopwords)
+    vocab ← lista ordenada de todas as palavras de seqs
+    M     ← matriz de zeros, len(vocab) × len(vocab)
+    para cada seq em seqs:                      # frase por frase: nunca atravessa
+        para cada posição i, palavra p em seq:
+            para cada posição j de i − janela até i + janela, dentro da seq:
+                se j ≠ i: M[p, seq[j]] += 1
+    devolver vocab, M</code></pre>
+<p>Agora, um corpus pequeno, para fazer todas as contas à mão. Suponha que, nas avaliações de clientes da Loja Aurora, você contou quantas vezes quatro palavras (banana, uva, notebook e celular) apareceram perto de cinco palavras de contexto:</p>
+<div class="tbl"><table><thead><tr><th>Palavra \ contexto</th><th class="n">madura</th><th class="n">doce</th><th class="n">bateria</th><th class="n">tela</th><th class="n">comprei</th><th class="n">Total da linha</th></tr></thead><tbody>
+<tr><td>banana</td><td class="n">4</td><td class="n">3</td><td class="n">0</td><td class="n">0</td><td class="n">5</td><td class="n">12</td></tr>
+<tr><td>uva</td><td class="n">2</td><td class="n">4</td><td class="n">0</td><td class="n">0</td><td class="n">4</td><td class="n">10</td></tr>
+<tr><td>notebook</td><td class="n">0</td><td class="n">0</td><td class="n">5</td><td class="n">3</td><td class="n">6</td><td class="n">14</td></tr>
+<tr><td>celular</td><td class="n">0</td><td class="n">0</td><td class="n">4</td><td class="n">4</td><td class="n">5</td><td class="n">13</td></tr>
+<tr><td>Total da coluna</td><td class="n">6</td><td class="n">7</td><td class="n">9</td><td class="n">7</td><td class="n">20</td><td class="n">49</td></tr>
+</tbody></table></div>
+<p>Cada linha já é um vetor: banana é <code>[4, 3, 0, 0, 5]</code>. É um embedding rudimentar, com uma dimensão por palavra de contexto. Calculando os cossenos entre as linhas:</p>
+<div class="tbl"><table><thead><tr><th>Par</th><th class="n">Cosseno nas contagens</th></tr></thead><tbody>
+<tr><td>banana × uva</td><td class="n">0,943</td></tr>
+<tr><td>notebook × celular</td><td class="n">0,982</td></tr>
+<tr><td>banana × notebook</td><td class="n">0,507</td></tr>
+<tr><td>uva × celular</td><td class="n">0,442</td></tr>
+</tbody></table></div>
+<p>A hipótese funcionou: frutas perto de frutas, eletrônicos perto de eletrônicos. Mas o 0,507 entre banana e notebook é alto demais. O culpado é a coluna <code>comprei</code>: as pessoas compram de tudo, e essa coluna é grande em todas as linhas. Uma palavra que aparece com tudo não diz nada sobre ninguém, mas, nas contagens brutas, é a que mais pesa.</p>
+
+<h2 id="s-ppmi">6. PMI e PPMI: tirar o peso do que é comum</h2>
+<p>A pergunta certa não é "quantas vezes banana apareceu com madura?", e sim "banana apareceu com madura <em>mais do que o acaso explicaria</em>?". O que interessa é a surpresa: quanto o observado passa do esperado.</p>
+<p>É isso que a <strong>informação mútua pontual</strong> (PMI, <em>pointwise mutual information</em>) mede. Com <code>total</code> igual à soma de todas as células da matriz:</p>
+<div class="conta"><span class="rot">A conta · PMI</span>
+<span>P(i, j) = M[i, j] / total          (a chance de ver a palavra i com o contexto j)</span>
+<span>P(i)    = soma da linha i / total  (a chance de ver a palavra i)</span>
+<span>P(j)    = soma da coluna j / total (a chance de ver o contexto j)</span>
+<span></span>
+<span>PMI(i, j) = log2( P(i, j) / (P(i) × P(j)) )</span>
+<span>          = log2( M[i, j] × total / (linha i × coluna j) )   ← a forma para fazer à mão</span>
+</div>
+<p>O denominador <code>P(i) × P(j)</code> é o que se esperaria se palavra e contexto fossem independentes. Uma razão de 2 significa "o dobro do acaso" e dá PMI = 1; uma razão de 1 dá PMI = 0 (nada além do acaso); uma razão menor que 1 dá PMI negativo.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · PMI na matriz da Loja Aurora (total = 49)</span>
+<div class="conta"><span>banana com madura:   4 × 49 / (12 × 6)  = 196 / 72  ≈ 2,722  →  log2 ≈  1,445</span>
+<span>banana com comprei:  5 × 49 / (12 × 20) = 245 / 240 ≈ 1,021  →  log2 ≈  0,030</span>
+<span>uva com doce:        4 × 49 / (10 × 7)  = 196 / 70  = 2,800  →  log2 ≈  1,485</span>
+<span>uva com comprei:     4 × 49 / (10 × 20) = 196 / 200 = 0,980  →  log2 ≈ −0,029</span>
+<span>celular com comprei: 5 × 49 / (13 × 20) = 245 / 260 ≈ 0,942  →  log2 ≈ −0,086</span>
+<span>banana com bateria:  contagem 0                               →  log2(0) = −∞</span></div>
+<p>Repare na virada. Nas contagens, "comprei" era o contexto mais forte da banana (5). Na PMI, ele vale quase nada (0,030), porque banana e comprei aparecem juntas praticamente na proporção do acaso. Já "madura", com contagem 4, vale 1,445: banana aparece com madura 2,7 vezes mais do que o acaso explicaria.</p>
+</div>
+<p>Dois ajustes transformam a PMI na <strong>PPMI</strong> (PMI positiva), a versão usada na prática:</p>
+<ul>
+<li><strong>Valores negativos viram 0.</strong> Dizer "estas duas palavras aparecem juntas menos que o acaso" exige muitos dados para ser confiável, e num corpus finito quase sempre é ruído. A PPMI fica só com as associações positivas: <code>PPMI = max(0, PMI)</code>;</li>
+<li><strong>Contagem zero vira 0</strong>, e não −∞. No código, isso precisa ser tratado de propósito: <code>np.log2(0)</code> devolve <code>-inf</code> (com um aviso), e um único infinito estraga todas as contas seguintes.</li>
+</ul>
+<div class="tbl"><table><thead><tr><th>PPMI</th><th class="n">madura</th><th class="n">doce</th><th class="n">bateria</th><th class="n">tela</th><th class="n">comprei</th></tr></thead><tbody>
+<tr><td>banana</td><td class="n">1,445</td><td class="n">0,807</td><td class="n">0</td><td class="n">0</td><td class="n">0,030</td></tr>
+<tr><td>uva</td><td class="n">0,708</td><td class="n">1,485</td><td class="n">0</td><td class="n">0</td><td class="n">0</td></tr>
+<tr><td>notebook</td><td class="n">0</td><td class="n">0</td><td class="n">0,959</td><td class="n">0,585</td><td class="n">0,070</td></tr>
+<tr><td>celular</td><td class="n">0</td><td class="n">0</td><td class="n">0,744</td><td class="n">1,107</td><td class="n">0</td></tr>
+</tbody></table></div>
+<p>Agora, os cossenos entre as linhas da PPMI:</p>
+<div class="tbl"><table><thead><tr><th>Par</th><th class="n">Contagens</th><th class="n">PPMI</th></tr></thead><tbody>
+<tr><td>banana × uva</td><td class="n">0,943</td><td class="n">0,816</td></tr>
+<tr><td>notebook × celular</td><td class="n">0,982</td><td class="n">0,907</td></tr>
+<tr><td>banana × notebook</td><td class="n">0,507</td><td class="n">0,001</td></tr>
+</tbody></table></div>
+<p>A semelhança falsa entre banana e notebook caiu de 0,507 para 0,001. As semelhanças verdadeiras continuam altas. A PPMI fez o que o "comprei" não deixava as contagens fazerem: separou o que é característico do que é só frequente.</p>
+<p>Em NumPy, a PPMI inteira sai sem nenhum laço, usando somas por linha e por coluna e <em>broadcasting</em> (a operação entre uma coluna e uma linha gera a matriz inteira):</p>
+<pre><code>PPMI(M):
+    total ← soma de todas as células
+    p_ij  ← M / total
+    p_i   ← somas das linhas / total, em formato de COLUNA   (keepdims=True)
+    p_j   ← somas das colunas / total, em formato de LINHA   (keepdims=True)
+    pmi   ← log2(p_ij / (p_i × p_j))     # broadcasting: coluna × linha = matriz
+    onde M == 0 (ou o resultado não for finito): pmi ← 0
+    devolver max(pmi, 0)                  # np.maximum, célula a célula</code></pre>
+<p>Duas observações. A base do logaritmo não importa: trocar <code>log2</code> por <code>ln</code> multiplica a matriz por uma constante, e o cosseno não muda. E a PMI exagera associações de palavras raras; implementações reais suavizam isso, por exemplo elevando as contagens dos contextos a 0,75, o mesmo truque da amostragem negativa do word2vec (seção 8).</p>
+
+<h2 id="s-svd">7. SVD: resumir colunas em poucos temas</h2>
+<p>A PPMI dá bons vetores, mas eles têm um defeito prático: uma dimensão por palavra de contexto. Com um vocabulário de 50 mil palavras, a matriz teria 50 mil × 50 mil = 2,5 bilhões de células, quase todas zero. E há redundância: as colunas "madura" e "doce" dizem quase a mesma coisa (fruta), assim como "bateria" e "tela" (eletrônico).</p>
+<p>Pense numa planilha de vendas com uma coluna por produto: 300 colunas. Para entender o perfil de cada loja, você não olha as 300; agrupa em poucas categorias (mercearia, eletrônicos, bebidas) e descreve cada loja por quanto ela vende de cada uma. Perde detalhe, ganha clareza, e duas lojas com o mesmo perfil passam a parecer iguais mesmo que vendam marcas diferentes. É essa a ideia da <strong>decomposição em valores singulares</strong> (SVD) aplicada a palavras, conhecida como <strong>LSA</strong> (<em>Latent Semantic Analysis</em>, de Deerwester e colegas, 1990): resumir as colunas em poucos "temas" e descrever cada palavra por quanto ela tem de cada tema.</p>
+<p>A SVD escreve qualquer matriz como um produto de três:</p>
+<div class="conta"><span class="rot">A conta · a decomposição</span>
+<span>M  =  U × S × Vᵀ</span>
+<span>Vᵀ : cada linha é um tema, escrito como uma mistura das colunas (dos contextos)</span>
+<span>S  : a importância de cada tema (os valores singulares, do maior para o menor)</span>
+<span>U  : quanto cada palavra tem de cada tema</span>
+<span>embedding com k dimensões = as k primeiras colunas de U, multiplicadas pelos k primeiros valores de S</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · SVD da matriz PPMI 4 × 5</span>
+<p>Rodando <code>np.linalg.svd</code> na matriz PPMI da seção anterior:</p>
+<div class="conta"><span>valores singulares S        = [2,224; 1,706; 0,708; 0,371]</span>
+<span>energia guardada com k = 2  = (2,224² + 1,706²) / (2,224² + 1,706² + 0,708² + 0,371²) ≈ 92,5%</span>
+<span>tema 1 (linha 1 de Vᵀ)      ≈ 0,685 × madura + 0,728 × doce            ("fruta")</span>
+<span>tema 2 (linha 2 de Vᵀ)      ≈ 0,695 × bateria + 0,718 × tela           ("eletrônico")</span></div>
+<p>A SVD descobriu sozinha os dois temas, sem que ninguém dissesse o que é fruta. Os vetores das palavras com k = 2 (U × S, em valores absolutos):</p>
+<div class="tbl"><table><thead><tr><th>Palavra</th><th class="n">tema 1</th><th class="n">tema 2</th></tr></thead><tbody>
+<tr><td>banana</td><td class="n">1,578</td><td class="n">0,000</td></tr>
+<tr><td>uva</td><td class="n">1,567</td><td class="n">0,001</td></tr>
+<tr><td>notebook</td><td class="n">0,001</td><td class="n">1,089</td></tr>
+<tr><td>celular</td><td class="n">0,000</td><td class="n">1,313</td></tr>
+</tbody></table></div>
+<p>Com 2 números por palavra em vez de 5, banana e uva ficaram com cosseno 1,000, e banana e notebook com 0,001. Note o que mudou em relação à PPMI (0,816 entre banana e uva): a PPMI ainda distinguia "banana é mais madura, uva é mais doce"; os dois temas apagaram essa diferença. Comprimir é generalizar, e generalizar é perder detalhe. Escolher <code>k</code> é escolher quanto detalhe você aceita perder.</p>
+</div>
+<p>Três detalhes práticos que o lab cobra:</p>
+<ul>
+<li><strong>Os sinais são arbitrários.</strong> Uma coluna de U e a linha correspondente de Vᵀ podem trocar de sinal juntas sem mudar o produto, e computadores diferentes devolvem sinais diferentes. Os cossenos não dependem disso;</li>
+<li><strong>Multiplique por S.</strong> Só U dá o mesmo peso a um tema forte e a um fraco. O LSA usa <code>U[:, :k] * S[:k]</code>;</li>
+<li><strong>O corpus do lab</strong> tem 2.000 frases e 94 palavras. A matriz 94 × 94 tem só 15% das células diferentes de zero, e 8 temas guardam 65% da energia da PPMI: o suficiente para os 5 vizinhos de "banana" serem as outras 5 frutas.</li>
+</ul>
+<p>Em escala, usam-se versões truncadas da SVD, que calculam só os <code>k</code> primeiros temas. Mas, a partir de 2013, a pergunta mudou: por que não aprender os vetores curtos diretamente?</p>
+
+<h2 id="s-word2vec">8. word2vec, GloVe e analogias</h2>
+<h3>word2vec: aprender prevendo</h3>
+<p>Em 2013, Tomas Mikolov e colegas, no Google, publicaram o word2vec, com duas arquiteturas. A mais conhecida, o <strong>skip-gram</strong>, transforma a hipótese distribucional num jogo de adivinhação: dada uma palavra do centro, adivinhe as palavras que estão na janela em volta dela. Da frase "comprei banana madura na feira", com janela 2, saem pares de treino como (banana → comprei), (banana → madura) e (banana → feira).</p>
+<p>Cada palavra começa com um vetor aleatório (na verdade, dois: um para quando ela está no centro e outro para quando ela é contexto). A "nota" de um par é o produto escalar entre os dois vetores, passada por uma função que a transforma numa probabilidade entre 0 e 1 (a sigmoide). O treino ajusta os vetores, um pouquinho de cada vez, para que os pares que aparecem no texto ganhem nota alta.</p>
+<p>O problema é a normalização. Para dizer "a probabilidade de madura, dada banana", seria preciso comparar madura com <em>todas</em> as palavras do vocabulário a cada passo (um softmax, que você verá na Aula 1.3). Com 50 mil palavras, são 50 mil produtos escalares por par de treino. A saída, descrita no segundo artigo do grupo, no mesmo ano, é a <strong>amostragem negativa</strong> (<em>negative sampling</em>):</p>
+<ul>
+<li>para cada par verdadeiro (banana, madura), sorteie <code>k</code> palavras quaisquer do vocabulário, como (banana, tomada) e (banana, voo): os pares "negativos";</li>
+<li>treine um classificador simples: nota alta para o par verdadeiro, nota baixa para os sorteados;</li>
+<li>o artigo indica <code>k</code> entre 5 e 20 para conjuntos de dados pequenos e entre 2 e 5 para os grandes. O sorteio favorece palavras frequentes, mas não tanto quanto a frequência real (a frequência elevada a 0,75).</li>
+</ul>
+<div class="conta"><span class="rot">A conta · por que a amostragem negativa é barata</span>
+<span>softmax completo       50.000 produtos escalares por par de treino</span>
+<span>amostragem negativa    1 par verdadeiro + 5 sorteados = 6 produtos escalares</span>
+<span>economia               50.000 / 6 ≈ 8.333 vezes menos conta por par</span>
+</div>
+<p>O mesmo artigo também descarta parte das ocorrências de palavras muito frequentes, o que acelera o treino e melhora os vetores. O primeiro artigo relata vetores de qualidade aprendidos em menos de um dia a partir de 1,6 bilhão de palavras.</p>
+<p>Contar e prever são parentes: em 2014, Omer Levy e Yoav Goldberg mostraram que o skip-gram com amostragem negativa equivale, implicitamente, a fatorar uma matriz de PMI deslocada, a conta das seções 6 e 7 feita de outro jeito.</p>
+<h3>GloVe</h3>
+<p>O <strong>GloVe</strong> (Pennington, Socher e Manning, Stanford, 2014) junta os dois mundos: conta a coocorrência do corpus inteiro, como na seção 5, e ajusta vetores curtos para que o produto escalar entre duas palavras se aproxime do logaritmo da contagem delas. word2vec e GloVe dão vetores de qualidade parecida e foram o padrão da área por alguns anos.</p>
+<h3>Analogias: rei − homem + mulher</h3>
+<p>O resultado que deixou o word2vec famoso foi a aritmética de significados: o vetor de "rei", menos o de "homem", mais o de "mulher", cai perto do vetor de "rainha". A intuição é que a diferença "homem → mulher" vira uma direção no espaço, e somar essa direção a "rei" leva a "rainha".</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · uma analogia com 2 dimensões</span>
+<p>Eixos inventados: realeza e masculino.</p>
+<div class="conta"><span>rei      = [0,9;  0,7]     homem  = [0,2;  0,8]     mulher = [0,2; −0,7]</span>
+<span>rainha   = [0,9; −0,6]     príncipe = [0,7; 0,8]</span>
+<span></span>
+<span>rei − homem + mulher = [0,9 − 0,2 + 0,2;  0,7 − 0,8 − 0,7] = [0,9; −0,8]</span>
+<span></span>
+<span>cosseno com rainha    ≈  0,990   ← o mais próximo</span>
+<span>cosseno com mulher    ≈  0,844</span>
+<span>cosseno com rei       ≈  0,182</span>
+<span>cosseno com príncipe  ≈ −0,008</span>
+<span>cosseno com homem     ≈ −0,463</span></div>
+</div>
+<p>É uma demonstração bonita, e vale conhecer as ressalvas antes de usá-la como argumento:</p>
+<ul>
+<li><strong>A busca costuma excluir as palavras da pergunta.</strong> Sem essa exclusão, a palavra mais próxima do resultado muitas vezes é a própria "rei";</li>
+<li><strong>Funciona para algumas relações e falha para muitas.</strong> Gênero, plural, país e capital costumam funcionar; relações menos regulares, não;</li>
+<li><strong>A aritmética também aprende preconceitos.</strong> O título do artigo de Bolukbasi e colegas (2016), com os vetores do Google News, resume: <em>"Man is to Computer Programmer as Woman is to Homemaker?"</em> (seção 13).</li>
+</ul>
+
+<h2 id="s-llm">9. A tabela de embeddings dentro do LLM</h2>
+<p>Na Aula 1.1, você viu a tabela de embeddings do GPT-2: 50.257 linhas (uma por token) e 768 colunas, cerca de 38,6 milhões de números. Agora dá para dizer o que são esses números. Eles começam aleatórios e são ajustados durante o treino do modelo inteiro, junto com todas as outras camadas, pelo mesmo mecanismo que ajusta o resto (o treino, assunto da Aula 1.5). Não há uma etapa separada de word2vec: a tabela aprende o que for útil para prever o próximo token. E, como prever o próximo token exige saber que "banana" e "uva" se comportam de modo parecido, tokens com uso parecido acabam com linhas parecidas, pela mesma razão distribucional das seções anteriores.</p>
+<h3>Um vetor por token não basta: o caso do "banco"</h3>
+<p>Todos os embeddings vistos até aqui são <strong>estáticos</strong>: cada palavra tem um vetor só, não importa a frase. Isso é um problema para palavras com mais de um sentido. Pense em "banco":</p>
+<ul>
+<li>"sentei no banco da praça" (assento);</li>
+<li>"o banco aprovou o crédito" (instituição financeira);</li>
+<li>"o banco de dados caiu de novo" (o sentido do dia a dia de um time de dados).</li>
+</ul>
+<p>Um vetor estático de "banco" é uma média dos três sentidos, ponderada pela frequência de cada um no corpus: não fica perto de nenhum deles.</p>
+<p>Os LLMs resolvem isso com os <strong>embeddings contextuais</strong>. O vetor da tabela é só o ponto de partida: cada camada do transformer mistura o vetor de cada posição com os das outras posições, pelo mecanismo de atenção (Aula 1.3). Depois de algumas camadas, o "banco" de "sentei no banco da praça" virou um vetor perto de "assento", porque absorveu "sentei" e "praça"; o de "banco de dados", perto de "base" e "sistema". O token é o mesmo; o vetor, não.</p>
+<p>Do outro lado do modelo, a última camada faz o caminho inverso: compara o vetor final da posição com o vetor de cada token do vocabulário e transforma essas notas em probabilidades para o próximo token (Aula 1.4). Em vários modelos, como o GPT-2, a tabela da entrada e a da saída são a mesma matriz.</p>
+<h3>Modelo de embedding não é o mesmo que LLM</h3>
+<p>Para busca, usam-se <strong>modelos de embedding</strong>: transformers treinados para colocar textos parecidos perto e diferentes longe, que devolvem um único vetor por texto. O Claude não expõe embeddings: a documentação da Anthropic diz que a empresa não oferece modelo de embedding próprio e indica a Voyage AI, recomendando avaliar outros fornecedores.</p>
+
+<h2 id="s-frases">10. Embeddings de frase</h2>
+<p>Busca, deduplicação e agrupamento trabalham com frases, parágrafos e documentos, não com palavras soltas. Precisamos de um vetor por texto.</p>
+<h3>A linha de base: a média</h3>
+<p>O jeito mais simples é a média dos vetores das palavras. Ela já funciona razoavelmente para textos curtos, e é o que você implementa no lab, com um cuidado: normalizar o vetor de cada palavra antes da média.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · por que normalizar antes da média</span>
+<p>Suponha que, depois da SVD, banana ficou com o vetor <code>[10, 0]</code> (palavra muito frequente, vetor comprido) e uva com <code>[0, 1]</code>. A frase "a banana e a uva" (sem as stopwords, "banana uva") deveria ficar no meio do caminho entre as duas.</p>
+<div class="conta"><span>média direta           ([10, 0] + [0, 1]) / 2 = [5; 0,5]  → normalizada [0,995; 0,100]</span>
+<span>média dos normalizados ([1, 0] + [0, 1]) / 2 = [0,5; 0,5] → normalizada [0,707; 0,707]</span></div>
+<p>Sem normalizar, a frase vira praticamente "banana": o vetor mais comprido domina. Normalizando antes, cada palavra vota com o mesmo peso. No fim, normalize a média também, para que todas as frases tenham comprimento 1 e o produto escalar seja o cosseno.</p>
+</div>
+<p>A média ignora a ordem ("o cliente processou a loja" e "a loja processou o cliente" dão o mesmo vetor), dilui palavras importantes em textos longos e não entende negação (seção 13). Daí os modelos de frase treinados de propósito.</p>
+<h3>Sentence-BERT e o treino contrastivo</h3>
+<p>Em 2019, Nils Reimers e Iryna Gurevych publicaram o <strong>Sentence-BERT</strong> (SBERT). Até então, o melhor jeito de comparar duas frases com o BERT era passar as duas juntas pelo modelo, o que dá ótima qualidade e um custo impraticável para busca. O próprio artigo dá a conta:</p>
+<div class="conta"><span class="rot">A conta · comparar todas as frases com todas</span>
+<span>10.000 frases → pares distintos = 10.000 × 9.999 / 2 = 49.995.000 ≈ 50 milhões</span>
+<span>BERT lendo cada par junto      ≈ 65 horas (segundo o artigo)</span>
+<span>SBERT: 1 vetor por frase, depois só cossenos ≈ 5 segundos</span>
+</div>
+<p>O SBERT passa cada frase sozinha pelo transformer, tira a média dos vetores contextuais das posições (o <em>mean pooling</em>, padrão do artigo) e treina a rede para que frases de mesmo sentido tenham cosseno alto. Ao contrário da média do lab, cada posição já absorveu a frase inteira antes da média.</p>
+<p>Isso define dois tipos de modelo que você vai encontrar em todo sistema de busca:</p>
+<div class="tbl"><table><thead><tr><th></th><th>Bi-encoder (modelo de embedding)</th><th>Cross-encoder (reranker)</th></tr></thead><tbody>
+<tr><td>Como lê</td><td>pergunta e documento separados, um vetor para cada</td><td>pergunta e documento juntos</td></tr>
+<tr><td>Saída</td><td>vetores; a nota é um cosseno</td><td>uma nota de relevância por par</td></tr>
+<tr><td>Custo para buscar em N documentos</td><td>N vetores calculados uma vez; cada consulta custa 1 vetor + N cossenos</td><td>N passagens pelo modelo a cada consulta</td></tr>
+<tr><td>Uso típico</td><td>recuperar os 50 a 100 candidatos</td><td>reordenar esses candidatos</td></tr>
+</tbody></table></div>
+<p>Os modelos de embedding modernos são treinados de forma <strong>contrastiva</strong>. Imagine um jogo de "encontre o par": num lote de 32 perguntas e 32 trechos que as respondem, para cada pergunta, o trecho certo é o positivo e os outros 31 são negativos. O treino empurra para cima o cosseno da pergunta com o seu trecho e para baixo com os outros 31. Depois de milhões de lotes, o espaço se organiza por significado. Os negativos "difíceis" (trechos parecidos, mas errados) são os que mais ensinam.</p>
+<h3>Os modelos atuais: o exemplo da Voyage</h3>
+<p>A página de embeddings da documentação do Claude lista os modelos da Voyage AI. Os pontos que importam para o projeto:</p>
+<ul>
+<li>a família <code>voyage-4</code> (<code>voyage-4-large</code>, <code>voyage-4</code>, <code>voyage-4-lite</code>) tem contexto de 32 mil tokens e vetores de 1024 dimensões por padrão, com opção de 256, 512 e 2048; há também modelos para código, de domínio e rerankers (<code>rerank-3</code>);</li>
+<li>os vetores saem normalizados (comprimento 1);</li>
+<li>o parâmetro <code>input_type</code> diz se o texto é consulta (<code>"query"</code>) ou documento (<code>"document"</code>). Por baixo, o serviço acrescenta um prefixo ao texto: "Represent the query for retrieving supporting documents: " ou "Represent the document for retrieval: ". A documentação pede para não omiti-lo em recuperação;</li>
+<li>os vetores são do tipo Matryoshka: dá para pedir menos dimensões (<code>output_dimension</code>) ou cortar os já guardados, mantendo as primeiras dimensões e normalizando de novo;</li>
+<li>há quantização na saída (<code>output_dtype</code>): <code>int8</code> e binária, com 4 e 32 vezes menos espaço.</li>
+</ul>
+<pre><code># Exemplo da documentação (não roda no lab: exige uma chave de API da Voyage)
+import voyageai
+
+vo = voyageai.Client()   # lê a variável de ambiente VOYAGE_API_KEY
+docs = vo.embed(["Notebook sem energia: o que fazer"], model="voyage-4",
+                input_type="document").embeddings
+consulta = vo.embed(["meu computador portátil não liga"], model="voyage-4",
+                    input_type="query").embeddings[0]
+# vetores normalizados: o produto escalar já é o cosseno</code></pre>
+<p>Por que separar consulta de documento? Porque a busca é assimétrica: a pergunta é curta ("Pix tem desconto?"), e o documento é longo e afirmativo ("O Pix tem 5% de desconto"). O prefixo diz ao modelo em qual papel o texto entra. Como o curso não usa chaves de API, o lab constrói embeddings por contagem; na Aula 8.1, você roda um modelo de embedding local.</p>
+
+<h2 id="s-busca">11. Busca semântica: indexar e consultar</h2>
+<p>Toda busca semântica tem duas fases, como uma biblioteca: catalogar os livros uma vez, consultar o catálogo muitas vezes.</p>
+<div class="tbl"><table><thead><tr><th>Fase</th><th>Quando roda</th><th>Passos</th></tr></thead><tbody>
+<tr><td>Indexar</td><td>uma vez, e de novo quando os documentos mudam</td><td>dividir os documentos em trechos; calcular o vetor de cada trecho (como documento); guardar vetor, texto e metadados (fonte, data, categoria, permissão)</td></tr>
+<tr><td>Consultar</td><td>a cada pergunta</td><td>calcular o vetor da pergunta (como consulta); comparar com os vetores guardados; ficar com os k mais próximos; aplicar filtros; devolver os trechos com a fonte</td></tr>
+</tbody></table></div>
+<h3>Busca exata</h3>
+<p>A <strong>busca exata</strong> (ou força bruta) calcula o cosseno da pergunta com <em>todos</em> os vetores e ordena. Com os vetores normalizados numa matriz <code>D</code>, é um único produto <code>D @ q</code>. Acha sempre os verdadeiros k mais próximos, e o custo cresce em linha reta com o número de documentos:</p>
+<div class="conta"><span class="rot">A conta · o custo da busca exata</span>
+<span>1 milhão de vetores × 1024 dimensões = 1,024 bilhão de multiplicações (e somas) por consulta</span>
+</div>
+<p>Para alguns milhares ou dezenas de milhares de documentos, isso é instantâneo. Para centenas de milhões, ou para muitas consultas por segundo, fica caro, e entra a busca aproximada.</p>
+<h3>Busca aproximada: a intuição do HNSW</h3>
+<p>Os índices de <strong>vizinhos mais próximos aproximados</strong> (ANN, <em>approximate nearest neighbors</em>) trocam um pouco de exatidão por muita velocidade. O mais usado hoje é o <strong>HNSW</strong> (<em>Hierarchical Navigable Small World</em>, de Malkov e Yashunin, 2016).</p>
+<p>A analogia é a malha viária. Para ir de Fortaleza a uma rua de Curitiba, você não percorre todas as ruas do Brasil. Pega uma rodovia federal (poucas cidades, ligações longas), depois as avenidas da cidade, depois as ruas do bairro. O HNSW monta um grafo assim, em camadas:</p>
+<ul>
+<li>cada vetor é um nó, ligado a alguns vizinhos próximos; a camada de baixo tem todos os nós, e cada camada acima, só uma parte sorteada deles (as "rodovias");</li>
+<li>a busca começa no topo, anda sempre para o vizinho mais perto da pergunta e desce de camada quando não consegue mais melhorar.</li>
+</ul>
+<p>O artigo mostra que o custo da busca cresce de forma logarítmica com o número de vetores. O preço é que a busca pode não achar o vizinho exato. Mede-se isso com o <strong>recall@k</strong>: a fração dos k verdadeiros mais próximos (os da busca exata) que o índice devolveu. Se a busca exata acha 10 e o índice devolve 9 deles, o recall@10 é 90%. Os parâmetros do índice (ligações por nó, candidatos examinados) controlam a troca entre recall, velocidade e memória.</p>
+<h3>Memória: a conta que decide a arquitetura</h3>
+<div class="conta"><span class="rot">A conta · 1 milhão de vetores de 1024 dimensões</span>
+<span>float32 (4 bytes)   1.000.000 × 1024 × 4     = 4.096.000.000 bytes ≈ 4,1 GB</span>
+<span>int8 (1 byte)       1.000.000 × 1024 × 1     = 1.024.000.000 bytes ≈ 1,0 GB  (4 vezes menos)</span>
+<span>binário (1 bit)     1.000.000 × 1024 / 8     =   128.000.000 bytes = 128 MB  (32 vezes menos)</span>
+<span>float32 com 256 dimensões                    = 1.024.000.000 bytes ≈ 1,0 GB</span>
+</div>
+<p>Isso sem contar o índice (o HNSW guarda listas de vizinhos) e os textos. A <strong>quantização int8</strong> guarda cada coordenada como um inteiro de −128 a 127, com perda pequena. A <strong>binária</strong> guarda só o sinal (positivo vira 1, o resto vira 0); a perda é maior, e o padrão é usá-la para achar candidatos depressa e reordená-los com os vetores completos. Reduzir a dimensão (Matryoshka) é a outra alavanca. As duas pedem uma medição de recall antes de ir para produção.</p>
+<h3>Filtros por metadado</h3>
+<p>Quase toda busca real combina significado com regras: "só documentos de 2026", "só o que este usuário pode ver". A armadilha: se você busca os 10 mais próximos e <em>depois</em> filtra, pode não sobrar nenhum. Os bancos vetoriais filtram durante a busca por isso. Num agente, o filtro de permissão nunca é opcional: um trecho que o usuário não pode ver não pode chegar ao contexto do modelo.</p>
+
+<h2 id="s-sql">12. Busca vetorial em NumPy e no DuckDB</h2>
+<h3>Em NumPy</h3>
+<p>Com os documentos normalizados numa matriz, a busca exata cabe em três linhas. O lab pede uma versão com contrato mais rígido (vetores nulos, empates), mas o coração é este:</p>
+<pre><code>import numpy as np
+
+# D: uma linha por documento, já normalizada; q: o vetor da consulta, normalizado
+notas = D @ q                         # cosseno com todos os documentos de uma vez
+ordem = np.argsort(-notas, kind="stable")   # maior primeiro; em empate, o menor índice
+melhores = ordem[:5]                  # os 5 mais próximos
+
+# Para bases grandes, np.argpartition(-notas, 5)[:5] acha os 5 sem ordenar tudo
+# (depois, ordene só esses 5).</code></pre>
+<p>Erro comum: esquecer o sinal de menos, e o <code>argsort</code> devolve os 5 <em>piores</em>.</p>
+<h3>No DuckDB</h3>
+<p>O DuckDB tem o tipo <code>ARRAY</code> de tamanho fixo (<code>FLOAT[n]</code>) e funções para comparar vetores: <code>array_cosine_similarity</code>, <code>array_inner_product</code> (produto escalar), <code>array_distance</code> (euclidiana) e <code>array_cosine_distance</code> (1 menos o cosseno). Com isso, a busca semântica vira uma consulta SQL comum, que pode juntar, filtrar e agregar como qualquer outra:</p>
+<pre><code>CREATE SCHEMA IF NOT EXISTS lab;
+CREATE OR REPLACE TABLE lab.frases_vetores (
+    id INTEGER, categoria VARCHAR, frase VARCHAR, vetor FLOAT[3]);
+
+INSERT INTO lab.frases_vetores VALUES
+    (1, 'frutas',      'banana madura', [0.97, 0.00, 0.24]::FLOAT[3]),
+    (2, 'frutas',      'uva doce',      [0.83, 0.00, 0.55]::FLOAT[3]),
+    (3, 'eletronicos', 'notebook novo', [0.00, 0.98, 0.20]::FLOAT[3]);
+
+-- as 2 frases mais parecidas com a consulta, filtrando por categoria no mesmo SQL
+SELECT id, frase,
+       array_cosine_similarity(vetor, [0.9, 0.0, 0.4]::FLOAT[3]) AS sim
+FROM lab.frases_vetores
+WHERE categoria = 'frutas'
+ORDER BY sim DESC, id
+LIMIT 2;</code></pre>
+<p>No Python, o vetor da consulta entra como parâmetro, nunca colado no texto do SQL:</p>
+<pre><code>q = [float(x) for x in vetor_consulta]        # lista de float do Python
+sql = """SELECT id, frase, array_cosine_similarity(vetor, ?::FLOAT[8]) AS sim
+         FROM lab.frases_vetores ORDER BY sim DESC, id LIMIT 5"""
+resultados = con.execute(sql, [q]).fetchall()   # [(id, frase, sim), ...]</code></pre>
+<p>Para bases maiores, existe a extensão <code>vss</code>, que cria um índice HNSW:</p>
+<pre><code>INSTALL vss;
+LOAD vss;
+CREATE INDEX idx_frases ON lab.frases_vetores USING HNSW (vetor) WITH (metric = 'cosine');
+
+-- o índice é usado quando a consulta ordena pela DISTÂNCIA correspondente, com LIMIT
+SELECT id, frase FROM lab.frases_vetores
+ORDER BY array_cosine_distance(vetor, [0.9, 0.0, 0.4]::FLOAT[3])
+LIMIT 5;</code></pre>
+<div class="box alerta">A documentação do DuckDB marca a <code>vss</code> como experimental. Por padrão, o índice HNSW só pode ser criado em bancos em memória; para bancos em arquivo, existe a opção <code>SET hnsw_enable_experimental_persistence = true</code>, e a própria documentação avisa que uma queda inesperada pode corromper o índice e recomenda não usar esse recurso em produção. Para o lab, a varredura completa é a escolha certa: com 40 frases, não há o que acelerar.</div>
+
+<h2 id="s-limites">13. Limites e armadilhas</h2>
+<p>Embeddings são uma ferramenta de "parecido", e "parecido" não é "certo". Os limites abaixo aparecem em todo projeto, e vários deles você vai provocar de propósito no lab.</p>
+<h3>Negação</h3>
+<p>"Laranja azeda" e "laranja não azeda" têm quase o mesmo vetor. No lab, o "não" é uma stopword e some; mas, mesmo nos modelos de frase modernos, a negação é uma palavra entre muitas, e o vetor muda pouco. Uma busca por "produtos que não precisam de refrigeração" pode trazer exatamente os que precisam.</p>
+<h3>Antônimos</h3>
+<p>"Quente" e "gelado" aparecem nos mesmos contextos (café, copo, servir, bar), então a hipótese distribucional os coloca juntos. No lab, os dois ficam com cosseno de 0,98, e a busca por "café quente" traz "refrigerante gelado" em segundo lugar. Para a distribuição, opostos são parentes próximos: falam do mesmo assunto.</p>
+<h3>Números, datas e identificadores</h3>
+<p>"Receita de março de 2026" e "receita de maio de 2026" ficam praticamente no mesmo ponto: o resto da frase é idêntico, e o mês pesa pouco no vetor. O mesmo vale para "pedido 4471" e "pedido 4417", ou para dois CNPJs. É a mesma lição da Aula 1.1 sob outro ângulo: o que precisa ser exato vai para filtro, SQL ou busca lexical, nunca para similaridade.</p>
+<h3>Jargão, siglas e nomes internos</h3>
+<p>Siglas da casa ("CMV", "DRE gerencial") e nomes de colunas (<code>vl_rec_liq</code>) quase não aparecem no texto em que os modelos foram treinados, e o vetor deles é pouco informativo. A saída prática é indexar descrições em linguagem natural ("vl_rec_liq: valor da receita líquida, em reais, depois de devoluções e impostos") e medir a busca com perguntas reais do time. Num modelo por contagem, como o do lab, é pior: uma palavra fora do vocabulário ("pitaya") não tem vetor.</p>
+<h3>A correspondência exata se perde</h3>
+<p>No lab, a consulta "bateria acabou" põe a frase "A bateria do celular acabou", que contém as duas palavras, só em quinto lugar. Com 8 dimensões, os eletrônicos viraram quase o mesmo ponto, e a busca responde "isto é sobre eletrônicos", e não "isto contém estas palavras". Modelos maiores sofrem menos, mas o efeito existe. É o argumento da <strong>busca híbrida</strong>: combinar a busca lexical (que acerta nomes, códigos e termos exatos) com a vetorial (que acerta sinônimos e paráfrases), o que a Aula 1.9 constrói.</p>
+<h3>Viés</h3>
+<p>Os vetores aprendem as associações do texto de treino, inclusive estereótipos: Bolukbasi e colegas (2016) acharam, nos vetores do Google News, "homem está para programador assim como mulher está para dona de casa". Numa busca de currículos, isso vira decisão enviesada sem que ninguém tenha escrito uma regra preconceituosa. Medir resultados por grupo faz parte da avaliação (Aula 5.1).</p>
+<h3>Trocar o modelo exige reprocessar tudo</h3>
+<p>Vetores de modelos diferentes vivem em espaços diferentes: a coordenada 17 de um não tem relação com a coordenada 17 do outro. Comparar uma consulta do modelo novo com documentos indexados pelo antigo dá resultados sem sentido, sem erro nenhum na tela. Trocar de modelo (ou de versão, salvo compatibilidade documentada pelo fornecedor) significa recalcular todos os vetores. Guarde com cada vetor o modelo, a versão, a dimensão e o <code>input_type</code>.</p>
+<h3>Similaridade não é relevância, e o limiar não é universal</h3>
+<p>Um trecho pode ser parecido com a pergunta e não respondê-la ("Qual o prazo de devolução?" contra "Devoluções são um direito do consumidor"). Rerankers ajudam. E um limiar como "cosseno acima de 0,8" só vale para o modelo em que foi calibrado, com exemplos rotulados do seu domínio.</p>
+
+<h2 id="s-agentes">14. Onde os embeddings entram num agente de dados</h2>
+<p>Para quem constrói agentes, embeddings são uma peça de infraestrutura, como um índice de banco. Os usos mais comuns:</p>
+<div class="tbl"><table><thead><tr><th>Uso</th><th>O que o embedding faz</th><th>Onde no curso</th></tr></thead><tbody>
+<tr><td>RAG</td><td>acha os trechos de documentos que respondem à pergunta, para irem ao contexto do modelo</td><td>Aula 1.9 e módulo 8</td></tr>
+<tr><td>Catálogo semântico</td><td>acha as tabelas e colunas certas a partir da pergunta em linguagem natural</td><td>Aulas 7.2 e 9.8</td></tr>
+<tr><td>Deduplicação</td><td>aproxima cadastros escritos de jeitos diferentes ("Loja Aurora Ltda" e "LOJA AURORA LTDA ME")</td><td>Aula 6.5</td></tr>
+<tr><td>Agrupamento</td><td>junta chamados ou avaliações por assunto, sem lista de categorias pronta</td><td>Aula 6.6</td></tr>
+<tr><td>Roteamento</td><td>manda a mensagem para o agente ou o modelo certo, pelo centro de grupo mais próximo</td><td>Aula 4.7</td></tr>
+<tr><td>Memória</td><td>recupera interações passadas parecidas com a atual</td><td>Aula 4.8</td></tr>
+<tr><td>Escolha de exemplos</td><td>coloca no prompt os exemplos mais parecidos com a entrada</td><td>Aula 1.7</td></tr>
+<tr><td>Cache semântico</td><td>reaproveita a resposta de uma pergunta muito parecida já respondida</td><td>Aula 5.5</td></tr>
+</tbody></table></div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · por que um catálogo semântico</span>
+<p>Um agente analítico precisa escolher, entre as tabelas do data warehouse, quais usar para responder "qual foi a receita líquida por loja em março?". O warehouse tem 2.000 tabelas com 30 colunas em média, e cada coluna tem uma descrição de 40 tokens.</p>
+<div class="conta"><span>colunas         2.000 × 30      = 60.000</span>
+<span>tokens          60.000 × 40     = 2.400.000 tokens de descrições</span>
+<span>janela          1.000.000 tokens: o catálogo inteiro não cabe, e nem deveria</span>
+<span>com busca       as 20 colunas mais próximas × 40 tokens = 800 tokens</span></div>
+<p>Com a descrição de cada coluna indexada, o agente recebe cerca de 800 tokens de candidatas e escolhe entre elas. Mesmo que coubesse, o catálogo inteiro no contexto seria caro e pioraria a precisão (o <em>context rot</em> da Aula 1.1).</p>
+</div>
+<div class="box"><strong>O que isso muda para quem constrói agentes:</strong>
+<ul>
+<li>use a busca semântica para <em>encontrar candidatos</em> e o SQL, filtros e validações para <em>decidir</em>. Datas, valores e identificadores nunca passam só pela similaridade;</li>
+<li>no cache semântico, a chave tem de incluir os parâmetros extraídos da pergunta (período, loja, métrica). Sem isso, "receita de março" responde à pergunta sobre maio, com toda a confiança;</li>
+<li>registre modelo, versão e dimensão de cada vetor, e meça a busca (recall@k com perguntas reais) antes e depois de qualquer troca;</li>
+<li>aplique as permissões no filtro da busca, antes de o trecho chegar ao contexto do modelo.</li>
+</ul></div>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. As contas são as mesmas do lab.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · cosseno à mão</span>
+<p>Calcule o cosseno entre <code>a = [1, 2, 2]</code> e <code>b = [2, 1, 2]</code>. Depois, sem refazer a conta, diga o cosseno entre <code>3a</code> e <code>b</code>.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>a · b = 1×2 + 2×1 + 2×2 = 8</span><span>|a| = √(1 + 4 + 4) = 3      |b| = √(4 + 1 + 4) = 3</span><span>cos = 8 / (3 × 3) ≈ 0,889</span></div>
+<p>O cosseno entre <code>3a</code> e <code>b</code> também é 0,889: multiplicar um vetor por um número positivo muda o comprimento, não a direção. A distância euclidiana, essa sim, mudaria.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · PMI na matriz da Loja Aurora</span>
+<p>Com a matriz da seção 5 (total 49), calcule a PPMI de notebook com bateria e de notebook com comprei.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>notebook com bateria: 5 × 49 / (14 × 9)  = 245 / 126 ≈ 1,944 → log2 ≈ 0,959</span><span>notebook com comprei: 6 × 49 / (14 × 20) = 294 / 280 = 1,050 → log2 ≈ 0,070</span></div>
+<p>Os dois batem com a tabela da seção 6. Mesmo com a maior contagem da linha (6), "comprei" vale 14 vezes menos que "bateria" para o notebook: aparece com tudo, então não caracteriza nada.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · produto escalar sem normalizar</span>
+<p>A consulta é <code>q = [1, 0]</code>. Há dois documentos, <code>d1 = [3, 3]</code> e <code>d2 = [0,9; 0,1]</code>, guardados sem normalizar. Qual vence pelo produto escalar? E pelo cosseno? Qual é o certo?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>produto escalar: q · d1 = 3      q · d2 = 0,9      → vence d1</span><span>cosseno:        3 / (1 × 4,243) ≈ 0,707     0,9 / (1 × 0,906) ≈ 0,994  → vence d2</span></div>
+<p>d2 aponta quase na mesma direção da consulta; d1 só é comprido. O cosseno é o certo para "mesmo assunto", e é por isso que os vetores são guardados normalizados.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · memória do índice</span>
+<p>Uma base de conhecimento tem 5 milhões de trechos, com vetores de 1024 dimensões. Quanto ocupam os vetores em float32, int8 e binário? E em float32 com 256 dimensões (Matryoshka)?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>float32       5.000.000 × 1024 × 4 = 20.480.000.000 bytes ≈ 20,5 GB</span><span>int8          5.000.000 × 1024 × 1 =  5.120.000.000 bytes ≈ 5,1 GB</span><span>binário       5.000.000 × 1024 / 8 =    640.000.000 bytes = 640 MB</span><span>256 dim, f32  5.000.000 × 256 × 4  =  5.120.000.000 bytes ≈ 5,1 GB</span></div>
+<p>O int8 e o corte para 256 dimensões dão a mesma economia (4 vezes), por caminhos diferentes. Qual perde menos qualidade, só uma medição de recall responde.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · diagnóstico de um cache semântico</span>
+<p>Um agente de relatórios guarda respostas num cache semântico: se uma pergunta nova tem cosseno acima de 0,95 com uma pergunta já respondida, devolve a resposta guardada. Um gerente perguntou "qual a receita líquida de maio de 2026 na loja Centro?" e recebeu os números de março. O que aconteceu e como corrigir?</p>
+<details><summary>Resposta</summary>
+<p>A pergunta sobre maio é quase idêntica, em embedding, à pergunta sobre março que estava no cache: só uma palavra muda, e meses pesam pouco no vetor (seção 13). O cosseno passou de 0,95 e o cache devolveu a resposta errada, sem erro aparente. Correção: extrair os parâmetros que mudam o resultado (métrica, período, loja), de preferência com saída estruturada (Aula 1.8), e usá-los como parte exata da chave do cache. O embedding só decide entre perguntas com os mesmos parâmetros.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · trocar o modelo de embedding</span>
+<p>O time quer trocar o modelo de embedding da base de conhecimento por um mais novo, com a mesma dimensão (1024). Um colega sugere usar o modelo novo só nas consultas, "porque a dimensão é igual". Por que não funciona, e como fazer a troca?</p>
+<details><summary>Resposta</summary>
+<p>Cada modelo aprende o próprio espaço: a mesma dimensão não significa os mesmos eixos. O cosseno entre uma consulta do modelo novo e documentos do antigo não mede significado, e o sistema devolve resultados ruins sem nenhum erro. A troca certa é uma migração: reindexar tudo com o modelo novo numa tabela separada, medir o recall@k das duas versões com as mesmas perguntas e só então virar a chave. A exceção é quando o fornecedor documenta que dois modelos compartilham o espaço.</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um <strong>embedding</strong> é um vetor em que a proximidade representa semelhança de significado; o <strong>one-hot</strong> não tem essa noção;</li>
+<li>O <strong>cosseno</strong> compara direções e ignora comprimentos. Com vetores <strong>normalizados</strong>, produto escalar, cosseno e distância euclidiana dão a mesma ordem;</li>
+<li>A <strong>hipótese distribucional</strong>: palavras com os mesmos vizinhos têm significados parecidos;</li>
+<li>A <strong>PPMI</strong> troca contagens por surpresa (observado contra o esperado pelo acaso) e tira o peso das palavras que aparecem com tudo;</li>
+<li>A <strong>SVD</strong> resume as colunas em poucos temas: comprimir é generalizar e também perder detalhe;</li>
+<li><strong>word2vec</strong> e <strong>GloVe</strong> aprendem vetores curtos diretamente; as analogias funcionam em parte e carregam os vieses do texto;</li>
+<li>Nos LLMs, a tabela de embeddings é aprendida com o modelo, e a atenção transforma vetores estáticos em <strong>contextuais</strong> (o "banco" da praça e o de dados);</li>
+<li>Para busca, usam-se <strong>modelos de embedding</strong> treinados de forma contrastiva, com <code>input_type</code> de consulta e de documento;</li>
+<li>Busca exata é simples e cresce em linha reta; <strong>HNSW</strong> troca um pouco de recall por velocidade. 1 milhão × 1024 em float32 ≈ 4,1 GB; int8 e binário cortam 4 e 32 vezes;</li>
+<li>Negação, antônimos, números, IDs, jargão e correspondência exata são pontos fracos: use filtros, SQL e <strong>busca híbrida</strong>;</li>
+<li>Trocar o modelo exige reindexar tudo: registre modelo e versão com cada vetor.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Embedding</td><td>Vetor denso que representa um token, palavra, frase ou documento</td></tr>
+<tr><td>Norma</td><td>Comprimento do vetor: raiz da soma dos quadrados</td></tr>
+<tr><td>Similaridade de cosseno</td><td>Produto escalar dividido pelas normas; vai de −1 a 1 e depende só da direção</td></tr>
+<tr><td>Normalizar</td><td>Dividir o vetor pela norma, deixando-o com comprimento 1</td></tr>
+<tr><td>Coocorrência</td><td>Contagem de quantas vezes duas palavras aparecem dentro de uma janela</td></tr>
+<tr><td>PMI / PPMI</td><td>Logaritmo da razão entre o observado e o esperado pelo acaso; a PPMI zera os negativos</td></tr>
+<tr><td>SVD / LSA</td><td>Decomposição que resume uma matriz em poucos temas; o LSA aplica isso a palavras e documentos</td></tr>
+<tr><td>Amostragem negativa</td><td>Treinar contra poucos pares sorteados em vez de comparar com o vocabulário inteiro</td></tr>
+<tr><td>Embedding contextual</td><td>Vetor de um token que depende das outras palavras da frase</td></tr>
+<tr><td>Bi-encoder / cross-encoder</td><td>Modelo que gera um vetor por texto / modelo que lê o par junto e dá uma nota (reranker)</td></tr>
+<tr><td>HNSW</td><td>Índice em grafo com camadas para busca aproximada de vizinhos</td></tr>
+<tr><td>Recall@k</td><td>Fração dos k vizinhos verdadeiros que a busca devolveu</td></tr>
+<tr><td>Quantização</td><td>Guardar cada coordenada com menos bits (int8, binário)</td></tr>
+<tr><td>Busca híbrida</td><td>Combinação de busca lexical e vetorial</td></tr>
+</tbody></table></div>

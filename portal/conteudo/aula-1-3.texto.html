@@ -1,0 +1,398 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-porque">Da tabela de embeddings à sequência</a></li>
+<li><a href="#s-posicao">Posição: senoidal, aprendida e rotativa</a></li>
+<li><a href="#s-pergunta">A pergunta que a atenção responde</a></li>
+<li><a href="#s-qkv">Consulta, chave e valor</a></li>
+<li><a href="#s-exemplo">Exemplo resolvido: três tokens, duas dimensões</a></li>
+<li><a href="#s-softmax">Softmax estável</a></li>
+<li><a href="#s-mascara">Máscara causal: ninguém olha o futuro</a></li>
+<li><a href="#s-cabecas">Várias cabeças</a></li>
+<li><a href="#s-bloco">O bloco do transformer</a></li>
+<li><a href="#s-pilha">A pilha de camadas e a conta dos parâmetros</a></li>
+<li><a href="#s-custo">O custo quadrático, com números</a></li>
+<li><a href="#s-kvcache">Prévia do KV cache</a></li>
+<li><a href="#s-contextuais">Embeddings contextuais, agora por dentro</a></li>
+<li><a href="#s-limites">Armadilhas e limites</a></li>
+<li><a href="#s-agentes">O que isso muda para quem constrói agentes</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-porque">1. Da tabela de embeddings à sequência</h2>
+<p>Nas duas aulas anteriores, você acompanhou o começo do caminho. Na Aula 1.1, o texto virou uma lista de ids. Na Aula 1.2, cada id virou um vetor, lido de uma tabela de embeddings, e você viu que esses vetores carregam significado: tokens usados de forma parecida ficam perto. Uma frase de 5 tokens, num modelo com vetores de 768 números, entra no modelo como uma matriz de 5 linhas e 768 colunas.</p>
+<p>Só que essa matriz tem dois problemas. O primeiro: cada linha foi lida da tabela sem olhar para as vizinhas. O "banco" de "sentei no banco" e o de "paguei o boleto no banco" recebem exatamente o mesmo vetor, uma média dos sentidos. O segundo: a matriz não diz nada sobre a ordem. Se você embaralhar as linhas, nada no conteúdo de cada linha avisa que algo mudou, mas "o cliente processou a loja" e "a loja processou o cliente" não são a mesma frase.</p>
+<p>O <strong>transformer</strong>, a arquitetura apresentada em 2017 no artigo <em>Attention Is All You Need</em> (Vaswani e colegas, Google), resolve os dois problemas com duas peças: uma informação de <strong>posição</strong> somada a cada vetor e um mecanismo de <strong>atenção</strong>, pelo qual cada posição consulta as outras e mistura no seu vetor o que encontrou. Empilhando dezenas dessas camadas, o vetor de cada token deixa de ser "o significado médio da palavra" e vira "o significado desta palavra nesta frase". É dessa representação que o modelo tira a previsão do próximo token, assunto da Aula 1.4.</p>
+<p>O artigo original usava a arquitetura para tradução, com um codificador (que lê a frase de origem) e um decodificador (que escreve a tradução). Os LLMs de hoje que geram texto costumam usar só a parte do decodificador, com a máscara causal da seção 7. A Anthropic não publica a arquitetura do Claude, mas tudo nesta aula vale para a família de modelos à qual ele pertence, e as consequências práticas (contexto longo custa, a ordem importa, o cache de prompt funciona) estão na documentação oficial.</p>
+<div class="box">Ao final, você deve conseguir calcular uma atenção à mão com números pequenos, explicar o papel de cada peça de um bloco de transformer, contar os parâmetros de um modelo pequeno e estimar como o custo cresce com o tamanho do contexto. No lab, você escreve tudo isso em NumPy.</div>
+
+<h2 id="s-posicao">2. Posição: senoidal, aprendida e rotativa</h2>
+<p>A atenção, como você vai ver, compara todos os tokens com todos. Ela não tem noção de "antes" e "depois": se ninguém disser, a posição 3 e a posição 30 são iguais para ela. Por isso, antes da primeira camada, soma-se a cada vetor de token um vetor de posição, do mesmo tamanho. Existem três famílias de solução.</p>
+<h3>A codificação senoidal do artigo original</h3>
+<p>Pense num relógio com muitos ponteiros girando em velocidades diferentes: o dos segundos dá a volta depressa, o dos minutos mais devagar, o das horas mais devagar ainda. Lendo todos os ponteiros juntos, você sabe exatamente que horas são. A codificação senoidal faz isso com pares de colunas: cada par é um "ponteiro" que gira com a posição, e cada par gira numa velocidade diferente.</p>
+<div class="conta"><span class="rot">A conta · a fórmula, para a posição pos e o par de colunas i</span>
+<span>coluna 2i     PE(pos, 2i)     = sin( pos / 10000^(2i/d) )</span>
+<span>coluna 2i+1   PE(pos, 2i+1)   = cos( pos / 10000^(2i/d) )</span>
+<span></span>
+<span>com d = 4:   par 0 gira com pos / 1     (rápido)</span>
+<span>             par 1 gira com pos / 100   (devagar)</span>
+</div>
+<div class="tbl"><table><thead><tr><th class="n">Posição</th><th class="n">col 0 (sin)</th><th class="n">col 1 (cos)</th><th class="n">col 2 (sin)</th><th class="n">col 3 (cos)</th></tr></thead><tbody>
+<tr><td class="n">0</td><td class="n">0,000</td><td class="n">1,000</td><td class="n">0,000</td><td class="n">1,000</td></tr>
+<tr><td class="n">1</td><td class="n">0,841</td><td class="n">0,540</td><td class="n">0,010</td><td class="n">1,000</td></tr>
+<tr><td class="n">2</td><td class="n">0,909</td><td class="n">−0,416</td><td class="n">0,020</td><td class="n">1,000</td></tr>
+<tr><td class="n">3</td><td class="n">0,141</td><td class="n">−0,990</td><td class="n">0,030</td><td class="n">1,000</td></tr>
+</tbody></table></div>
+<p>O primeiro par muda muito a cada posição (distingue vizinhos); o segundo muda pouco (distingue o começo do fim de textos longos). Com d = 512, como no artigo, o par mais rápido dá uma volta a cada 6,3 posições, e o mais lento leva dezenas de milhares de posições. Três propriedades tornam essa escolha boa:</p>
+<ul>
+<li>todos os valores ficam entre −1 e 1, na mesma escala dos embeddings;</li>
+<li>cada posição tem um vetor diferente;</li>
+<li>o produto escalar entre duas posições depende só da distância entre elas: a posição 3 está para a 5 como a 10 está para a 12. O lab confere isso.</li>
+</ul>
+<h3>Posições aprendidas</h3>
+<p>A alternativa mais simples é uma segunda tabela, com uma linha por posição, aprendida no treino como a tabela de tokens. O GPT-2 fazia assim: 1.024 posições × 768 colunas, cerca de 786 mil parâmetros. O defeito é o teto: não existe linha para a posição 1.025, e o modelo não sabe lidar com textos mais longos que o maior visto no treino.</p>
+<h3>Posições rotativas (RoPE)</h3>
+<p>Boa parte dos modelos abertos recentes usa a <strong>RoPE</strong> (<em>Rotary Position Embedding</em>, de Su e colegas, 2021). Em vez de somar um vetor de posição, ela <em>gira</em> os vetores de consulta e de chave (seção 4) por um ângulo proporcional à posição. Como girar dois vetores pelo mesmo ângulo não muda o produto escalar entre eles, o que sobra na conta é só a diferença de posição.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a RoPE em duas dimensões</span>
+<p>Consulta <code>q = [1; 0,5]</code>, chave <code>k = [0,8; 0,2]</code>, ângulo de 30° por posição.</p>
+<div class="conta"><span>q na posição 2 (gira 60°), k na posição 5 (gira 150°)   →  q · k = 0,200</span>
+<span>q na posição 10 (gira 300°), k na posição 13 (gira 390°) →  q · k = 0,200</span>
+<span>q parado, k girado 3 × 30° = 90°                          →  q · k = 0,200</span></div>
+<p>Nos três casos, a distância é 3 posições, e a nota é a mesma. O modelo enxerga "quão longe", e não "onde". Isso ajuda a lidar com textos mais longos que os do treino, com técnicas de extensão que ajustam os ângulos.</p>
+</div>
+
+<h2 id="s-pergunta">3. A pergunta que a atenção responde</h2>
+<p>Leia: "sentei no banco da praça". Para decidir que "banco" é um assento, você olhou para "sentei" e para "praça". Em "o banco aprovou o crédito", olhou para "aprovou" e "crédito". Em "o banco de dados caiu", para "dados". Em cada caso, para entender uma palavra, você buscou na frase as outras palavras que ajudavam a resolvê-la, e ignorou o resto.</p>
+<p>A atenção faz exatamente isso, para todas as posições ao mesmo tempo. Para cada token, ela responde: <strong>quais outros tokens desta sequência são relevantes para mim, e quanto de cada um eu devo trazer para o meu vetor?</strong> A resposta é uma lista de pesos que somam 1 (quanto olhar para cada um) e um novo vetor, a média ponderada do que cada um tem a oferecer.</p>
+<p>Repare na diferença para a Aula 1.2. Lá, a média dos vetores de uma frase dava o mesmo peso a todas as palavras. Aqui, os pesos são calculados a cada vez, dependem do par (quem pergunta e quem responde) e são diferentes para cada posição. É uma média que decide sozinha onde prestar atenção.</p>
+<h3>Antes do transformer: ler em fila</h3>
+<p>Até 2017, o padrão para texto eram as redes recorrentes (RNNs e a variante LSTM). Elas liam um token por vez, da esquerda para a direita, e guardavam tudo o que tinham lido num único vetor de memória, atualizado a cada passo. É como resumir um relatório de 50 páginas lendo uma linha de cada vez e anotando tudo num único post-it: quando você chega à página 50, o que estava na página 2 já foi reescrito dezenas de vezes.</p>
+<p>Isso trazia dois problemas. Dependências longas se perdiam: numa frase como "o pedido que o cliente da filial de Curitiba fez na terça-feira passada <em>chegou</em>", ligar "chegou" a "pedido" exigia que a informação sobrevivesse a uma dúzia de atualizações do post-it. E o treino não podia ser paralelo: para calcular o passo 100, era preciso ter calculado o 99. A atenção troca o post-it por acesso direto. Cada posição consulta qualquer outra numa única operação, a distância entre "pedido" e "chegou" deixa de importar, e todas as posições são calculadas ao mesmo tempo, o que se encaixa nas placas de vídeo, feitas para multiplicar matrizes grandes. O artigo original relata ter chegado ao estado da arte em tradução treinando por 3,5 dias em oito GPUs, uma fração do custo dos modelos anteriores.</p>
+
+<h2 id="s-qkv">4. Consulta, chave e valor</h2>
+<p>A analogia clássica é a biblioteca. Você chega com uma <strong>consulta</strong> (o que procura: "livros sobre assento de praça"). Cada livro tem uma <strong>chave</strong> na ficha do catálogo (o assunto dele). Você compara a sua consulta com todas as chaves, e os livros com chave mais parecida recebem mais atenção. O que você leva para casa é o <strong>valor</strong> de cada livro (o conteúdo), em proporção à atenção que ele recebeu.</p>
+<p>No transformer, cada token faz os três papéis ao mesmo tempo. A partir do vetor <code>x</code> de cada posição, três matrizes de pesos aprendidas produzem três vetores:</p>
+<div class="conta"><span class="rot">A conta · as três projeções de cada token</span>
+<span>q = x · Wq     consulta: o que esta posição procura</span>
+<span>k = x · Wk     chave: o que esta posição oferece para quem procura</span>
+<span>v = x · Wv     valor: o que esta posição entrega para quem a escolhe</span>
+</div>
+<p>Por que três vetores, e não o próprio <code>x</code>? Porque o que um token procura é diferente do que ele anuncia e do que ele entrega. "Banco" procura palavras que resolvam a ambiguidade (verbos, lugares); "sentei" anuncia que é uma ação física; e o que "sentei" entrega para "banco" é a informação de assento, e não a conjugação do verbo. As três matrizes são aprendidas no treino, como a tabela de embeddings.</p>
+<p>Com as linhas de todos os tokens empilhadas em matrizes Q, K e V, a atenção inteira cabe numa linha:</p>
+<div class="conta"><span class="rot">A fórmula · atenção de produto escalar com escala</span>
+<span>Atenção(Q, K, V) = softmax( Q · Kᵀ / √d ) · V</span>
+<span></span>
+<span>Q · Kᵀ   : a nota de cada par (consulta i, chave j), o produto escalar da Aula 1.2</span>
+<span>/ √d     : a escala, com d = número de colunas de Q e K</span>
+<span>softmax  : transforma as notas de cada linha em pesos que somam 1</span>
+<span>· V      : a média ponderada dos valores</span>
+</div>
+<p>Vale fixar os formatos, porque é neles que a maioria dos erros aparece:</p>
+<div class="tbl"><table><thead><tr><th>Matriz</th><th>Formato</th><th>O que cada linha é</th></tr></thead><tbody>
+<tr><td>Q</td><td>(n, d)</td><td>a consulta de cada uma das n posições que perguntam</td></tr>
+<tr><td>K</td><td>(m, d)</td><td>a chave de cada uma das m posições consultadas</td></tr>
+<tr><td>V</td><td>(m, d_v)</td><td>o valor de cada posição consultada</td></tr>
+<tr><td>Q · Kᵀ e os pesos</td><td>(n, m)</td><td>as notas e os pesos de uma consulta contra todas as chaves</td></tr>
+<tr><td>saída = pesos · V</td><td>(n, d_v)</td><td>o novo vetor de cada posição que perguntou</td></tr>
+</tbody></table></div>
+<p>Na <em>autoatenção</em> (<em>self-attention</em>), a de um LLM, Q, K e V vêm da mesma sequência, e <code>n = m</code>. No KV cache da seção 12, uma única consulta nova (<code>n = 1</code>) olha para todas as chaves guardadas (<code>m</code> = o tamanho do contexto). Em código, são três linhas:</p>
+<pre><code>import numpy as np
+
+def atencao_simples(Q, K, V):
+    d = Q.shape[1]
+    notas = Q @ K.T / np.sqrt(d)          # (n, m): cada consulta contra cada chave
+    pesos = np.exp(notas)                 # versão ingênua: a seção 6 conserta
+    pesos = pesos / pesos.sum(axis=1, keepdims=True)   # cada linha soma 1
+    return pesos @ V, pesos               # (n, d_v) e (n, m)</code></pre>
+<h3>Por que dividir por √d</h3>
+<p>O produto escalar soma <code>d</code> parcelas. Com valores aleatórios de variância 1, a soma tem desvio-padrão √d: com d = 64, as notas ficam tipicamente entre −16 e 16. A softmax de números tão espalhados é quase sempre um "tudo ou nada": um peso perto de 1 e o resto perto de 0. Num teste com 8 chaves aleatórias e d = 64, o maior peso deu 0,98 sem a escala e 0,35 com ela. Pesos "tudo ou nada" quase não mudam quando os parâmetros mudam um pouco, o que trava o treino. Dividir por √d (8, no caso) devolve as notas para uma escala em que a softmax ainda distribui atenção. No artigo original, d = 64 em cada cabeça, e a ilustração de Jay Alammar mostra exatamente essa divisão por 8.</p>
+
+<h2 id="s-exemplo">5. Exemplo resolvido: três tokens, duas dimensões</h2>
+<div class="exemplo"><span class="rot">Exemplo resolvido · "sentei no banco"</span>
+<p>Já com as projeções feitas, cada token tem uma consulta, uma chave e um valor de 2 dimensões. Os valores foram escolhidos para ter um sentido: a primeira coordenada do valor é "assento", a segunda é "finanças". "Sentei" entrega assento puro; "no" não entrega nada; "banco", sozinho, é metade de cada.</p>
+<div class="tbl"><table><thead><tr><th>Token</th><th>Consulta q</th><th>Chave k</th><th>Valor v</th></tr></thead><tbody>
+<tr><td>sentei</td><td><code>[1, 0]</code></td><td><code>[1, 1]</code></td><td><code>[1, 0]</code></td></tr>
+<tr><td>no</td><td><code>[0, 1]</code></td><td><code>[0, 1]</code></td><td><code>[0, 0]</code></td></tr>
+<tr><td>banco</td><td><code>[2, 1]</code></td><td><code>[1, 0]</code></td><td><code>[0,5; 0,5]</code></td></tr>
+</tbody></table></div>
+<p><strong>Passo 1, as notas de "banco".</strong> A consulta de banco, <code>[2, 1]</code>, contra cada chave:</p>
+<div class="conta"><span>com sentei  [1, 1]:  2×1 + 1×1 = 3</span>
+<span>com no      [0, 1]:  2×0 + 1×1 = 1</span>
+<span>com banco   [1, 0]:  2×1 + 1×0 = 2</span></div>
+<p><strong>Passo 2, a escala.</strong> d = 2, então divide-se por √2 ≈ 1,414:</p>
+<div class="conta"><span>[3; 1; 2] / 1,414 = [2,121; 0,707; 1,414]</span></div>
+<p><strong>Passo 3, a softmax.</strong> Exponencial de cada nota, dividida pela soma:</p>
+<div class="conta"><span>e^2,121 = 8,342     e^0,707 = 2,028     e^1,414 = 4,113     soma = 14,483</span>
+<span>pesos = [8,342; 2,028; 4,113] / 14,483 = [0,576; 0,140; 0,284]</span></div>
+<p>"Banco" põe 57,6% da atenção em "sentei", 28,4% em si mesmo e 14,0% em "no".</p>
+<p><strong>Passo 4, a média ponderada dos valores.</strong></p>
+<div class="conta"><span>0,576 × [1, 0] + 0,140 × [0, 0] + 0,284 × [0,5; 0,5]</span>
+<span>= [0,576; 0] + [0; 0] + [0,142; 0,142]</span>
+<span>= [0,718; 0,142]</span></div>
+<p>O vetor de "banco" era <code>[0,5; 0,5]</code>, perfeitamente ambíguo. Depois de uma rodada de atenção, ele é <code>[0,718; 0,142]</code>: cinco vezes mais assento que finanças. Foi a frase que decidiu.</p>
+</div>
+<p>As outras linhas seguem a mesma conta. Com a máscara causal (seção 7), "sentei", a primeira posição, só pode olhar para si mesma, e o peso dela é <code>[1, 0, 0]</code>. "No" vê "sentei" e a si mesmo, com notas iguais (1 e 1), e divide meio a meio: <code>[0,5; 0,5; 0]</code>. A matriz de pesos inteira:</p>
+<div class="tbl"><table><thead><tr><th>Quem pergunta \ quem responde</th><th class="n">sentei</th><th class="n">no</th><th class="n">banco</th></tr></thead><tbody>
+<tr><td>sentei</td><td class="n">1,000</td><td class="n">0</td><td class="n">0</td></tr>
+<tr><td>no</td><td class="n">0,500</td><td class="n">0,500</td><td class="n">0</td></tr>
+<tr><td>banco</td><td class="n">0,576</td><td class="n">0,140</td><td class="n">0,284</td></tr>
+</tbody></table></div>
+<p>Esse é o primeiro teste do lab: a sua função <code>atencao</code> tem de reproduzir esses números.</p>
+
+<h2 id="s-softmax">6. Softmax estável</h2>
+<p>A softmax transforma uma lista de notas em pesos positivos que somam 1: exponencial de cada uma, dividida pela soma das exponenciais. Com <code>[1, 2, 3]</code>, dá <code>[0,090; 0,245; 0,665]</code>. A exponencial exagera as diferenças: a nota 3 é só 1 a mais que a 2, mas recebe 2,7 vezes mais peso.</p>
+<p>O problema é numérico. A exponencial cresce depressa demais: <code>e^709</code> ainda cabe num float64 (cerca de 8 × 10³⁰⁷), mas <code>e^710</code> já é infinito. Em float32, o limite chega perto de 89. Notas de 1.000 não são raras em contas intermediárias, e a versão ingênua devolve <code>inf / inf = NaN</code>, que se espalha por todo o modelo.</p>
+<p>A correção usa uma propriedade simples: somar ou subtrair a mesma constante de todas as notas não muda a softmax, porque o fator <code>e^c</code> aparece em cima e embaixo e se cancela.</p>
+<div class="conta"><span class="rot">A conta · por que subtrair o máximo funciona</span>
+<span>softmax(x − c)ᵢ = e^(xᵢ − c) / Σ e^(xⱼ − c) = (e^xᵢ · e^−c) / (e^−c · Σ e^xⱼ) = softmax(x)ᵢ</span>
+<span></span>
+<span>x = [1000, 1001, 1002], c = max(x) = 1002</span>
+<span>x − c = [−2, −1, 0]   →   e^ = [0,135; 0,368; 1]   →   softmax = [0,090; 0,245; 0,665]</span>
+</div>
+<p>Com <code>c</code> igual ao máximo da linha, a maior nota vira 0 (e^0 = 1) e todas as outras ficam negativas: nenhuma exponencial passa de 1, e a soma fica entre 1 e o número de itens. Em pseudocódigo:</p>
+<pre><code>SOFTMAX(x, eixo):
+    m ← máximo de x ao longo do eixo (keepdims)
+    e ← exp(x − m)                 # nada passa de 1
+    devolver e / soma de e ao longo do eixo (keepdims)
+    # uma nota −inf vira exp(−inf) = 0: é assim que a máscara zera um peso</code></pre>
+<p>Dois detalhes. A softmax é aplicada <em>linha por linha</em> (cada consulta tem a sua distribuição), então o máximo e a soma são calculados no último eixo, com <code>keepdims=True</code> para o <em>broadcasting</em> funcionar. E uma nota <code>−inf</code> vira peso exatamente zero, sem aviso, desde que a linha tenha pelo menos uma nota finita, o que a máscara causal garante (a diagonal está sempre liberada).</p>
+
+<h2 id="s-mascara">7. Máscara causal: ninguém olha o futuro</h2>
+<p>Um modelo que gera texto aprende a prever o próximo token. No treino, ele recebe frases inteiras, e cada posição tem de prever a seguinte. Se a posição 3 pudesse olhar a posição 4, a resposta estaria ali, na cara: o modelo aprenderia a copiar, e não a prever. É como fazer uma prova com o gabarito na carteira ao lado.</p>
+<p>A <strong>máscara causal</strong> tapa o gabarito. Antes da softmax, as notas de toda posição <code>j</code> maior que <code>i</code> (o futuro) viram <code>−inf</code>, e a softmax as transforma em peso zero.</p>
+<div class="tbl"><table><thead><tr><th>Máscara para 4 tokens</th><th>pos 0</th><th>pos 1</th><th>pos 2</th><th>pos 3</th></tr></thead><tbody>
+<tr><td>pos 0</td><td>pode</td><td>−inf</td><td>−inf</td><td>−inf</td></tr>
+<tr><td>pos 1</td><td>pode</td><td>pode</td><td>−inf</td><td>−inf</td></tr>
+<tr><td>pos 2</td><td>pode</td><td>pode</td><td>pode</td><td>−inf</td></tr>
+<tr><td>pos 3</td><td>pode</td><td>pode</td><td>pode</td><td>pode</td></tr>
+</tbody></table></div>
+<p>A parte liberada é o triângulo de baixo, com a diagonal: <code>np.tril</code> resolve. São <code>n(n+1)/2</code> pares permitidos: 10 para 4 tokens. Em NumPy:</p>
+<pre><code>n = 4
+mascara = np.tril(np.ones((n, n), dtype=bool))   # True onde j &lt;= i
+notas = np.where(mascara, notas, -np.inf)       # o futuro vira -inf ANTES da softmax
+pesos = softmax(notas)                           # e a softmax o transforma em 0</code></pre>
+<p>Três consequências importantes:</p>
+<ul>
+<li><strong>A máscara entra antes da softmax</strong>, nunca depois. Zerar os pesos depois faz as linhas pararem de somar 1, e as posições do começo ficam com vetores encolhidos. Um teste do lab pega esse erro;</li>
+<li><strong>O treino fica paralelo.</strong> Uma frase de 1.000 tokens vira 1.000 exercícios de "prever o próximo" numa única passada, porque cada posição só vê o próprio passado. Essa é uma das razões de o transformer treinar tão mais rápido que as redes recorrentes, que liam um token de cada vez;</li>
+<li><strong>A ambiguidade é resolvida depois.</strong> Em "o banco da praça", a posição de "banco" não vê "praça". Quem resolve é a própria posição de "praça", que vê "banco", e as camadas seguintes. Num modelo causal, a informação flui sempre para a direita, e o último token é o que viu a frase inteira. É dele que sai a previsão do próximo token.</li>
+</ul>
+<p>Modelos de embedding como os da Aula 1.2 (BERT, Sentence-BERT) usam atenção <em>bidirecional</em>, sem máscara: cada posição vê a frase inteira, porque eles não geram texto, só representam.</p>
+
+<h2 id="s-cabecas">8. Várias cabeças</h2>
+<p>Uma única atenção produz uma única distribuição de pesos por posição. Mas um token tem várias perguntas ao mesmo tempo: "quem é o meu sujeito?", "qual palavra resolve o meu sentido?", "qual foi a palavra anterior?". Uma média só não responde a todas.</p>
+<p>Pense numa reunião de análise com especialistas: a pessoa de finanças lê o relatório procurando margens, a de logística procura prazos, a jurídica procura cláusulas. Cada uma presta atenção em partes diferentes do mesmo documento, e no fim as conclusões são juntadas. A <strong>atenção com várias cabeças</strong> (<em>multi-head attention</em>) faz isso:</p>
+<ol>
+<li>Q, K e V são calculados como antes, com <code>d_model</code> colunas;</li>
+<li>as colunas são divididas em <code>h</code> fatias de <code>d_k = d_model / h</code> colunas cada: cada fatia é uma <strong>cabeça</strong>;</li>
+<li>cada cabeça faz a sua atenção, com as suas fatias de Q, K e V, e produz o seu mapa de pesos;</li>
+<li>as saídas das cabeças são concatenadas (de volta a <code>d_model</code> colunas) e passam por mais uma matriz aprendida, <code>Wo</code>, que mistura o que cada uma encontrou.</li>
+</ol>
+<div class="conta"><span class="rot">A conta · as dimensões do artigo original</span>
+<span>d_model = 512, h = 8 cabeças   →   d_k = 512 / 8 = 64 colunas por cabeça</span>
+<span>custo: 8 atenções de 64 colunas ≈ 1 atenção de 512 colunas</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · fatiar 4 colunas em 2 cabeças</span>
+<p>Com <code>d_model = 4</code> e 2 cabeças, <code>d_k = 2</code>. Se a linha de Q de um token é <code>[0,3; −1,2; 0,8; 0,5]</code>:</p>
+<div class="conta"><span>cabeça 0 usa as colunas 0 e 1:  q = [0,3; −1,2]</span>
+<span>cabeça 1 usa as colunas 2 e 3:  q = [0,8;  0,5]</span>
+<span>o mesmo corte vale para K e V; cada cabeça devolve uma saída de 2 colunas</span>
+<span>concatenar: [saída da cabeça 0 | saída da cabeça 1] → 4 colunas → × Wo (4 × 4)</span></div>
+<p>A escala de cada cabeça usa o tamanho <em>dela</em>: divide-se por √2, e não por √4. Errar o fatiamento (por exemplo, intercalar colunas) não quebra nada com 1 cabeça, e por isso o lab testa com 3.</p>
+</div>
+<p>O detalhe que torna isso barato: dividir em cabeças não aumenta a conta. Oito atenções de 64 dimensões custam o mesmo que uma de 512; você ganha oito mapas de atenção diferentes de graça. Com 1 cabeça, a atenção com várias cabeças é exatamente a atenção simples seguida de <code>Wo</code>, e o lab confere essa equivalência.</p>
+<p>No <code>explorar.py</code> do lab, duas cabeças feitas à mão mostram a divisão de trabalho. Em "paguei o boleto no banco", a cabeça de conteúdo faz "banco" pôr 0,60 do peso em "paguei", enquanto a cabeça de gramática põe 0,40 em "o" e 0,40 em "no". Nos modelos treinados, ninguém projeta as cabeças: elas se especializam sozinhas durante o treino. Pesquisas que inspecionam modelos encontram cabeças que olham para o token anterior, cabeças que ligam pronomes aos nomes a que se referem e cabeças que copiam padrões repetidos, mas a maioria não tem uma função fácil de nomear.</p>
+
+<h2 id="s-bloco">9. O bloco do transformer</h2>
+<p>A atenção é a peça central, mas um bloco (uma camada) do transformer tem mais três peças em volta. Juntas, elas formam uma rotina de duas etapas: <strong>conversar</strong> (atenção: cada token troca informação com os outros) e <strong>pensar</strong> (MLP: cada token processa sozinho o que recebeu).</p>
+<h3>Conexão residual</h3>
+<p>A saída da atenção não substitui o vetor do token: ela é <em>somada</em> a ele. <code>x = x + atencao(x)</code>. A analogia é um documento em revisão com controle de alterações: cada camada acrescenta as suas anotações, mas o texto original continua lá. Isso tem dois efeitos. Cada camada só precisa aprender uma correção, e não refazer o vetor inteiro. E, no treino, o sinal de erro tem um caminho direto da última camada até a primeira, o que torna possível treinar pilhas de dezenas de camadas. O vetor que atravessa a pilha, recebendo as somas de cada camada, costuma ser chamado de <em>fluxo residual</em>. Um teste do lab mostra o efeito de forma extrema: com todos os pesos zerados, o bloco devolve a própria entrada.</p>
+<h3>Normalização de camada</h3>
+<p>Somando correções camada após camada, os vetores podem crescer ou encolher demais. A <strong>normalização de camada</strong> (<em>layer normalization</em>) recentra e reescala cada vetor: subtrai a média das suas coordenadas e divide pelo desvio-padrão, e depois aplica um ganho e um deslocamento aprendidos (o lab usa a versão sem os parâmetros aprendidos).</p>
+<div class="conta"><span class="rot">A conta · normalizar [1, 2, 3]</span>
+<span>média = 2       variância = ((−1)² + 0² + 1²) / 3 = 0,667      desvio = 0,816</span>
+<span>resultado = [−1, 0, 1] / 0,816 = [−1,225; 0; 1,225]</span>
+</div>
+<p>No artigo original, a normalização vinha <em>depois</em> da soma residual. Muitos modelos atuais normalizam <em>antes</em> de cada subcamada (<em>pre-norm</em>), o que deixa o fluxo residual intocado e o treino mais estável; vários usam uma variante mais simples, a RMSNorm, que só divide pela raiz da média dos quadrados. O lab implementa a forma <em>pre-norm</em>.</p>
+<h3>A MLP</h3>
+<p>Depois da atenção, cada posição passa, sozinha, por uma rede de duas camadas (a MLP, ou <em>feed-forward</em>): uma matriz que expande o vetor para 4 vezes o tamanho, uma função não linear (no lab, a ReLU, que troca os negativos por zero) e uma matriz que volta ao tamanho original. No GPT-2 pequeno, 768 → 3.072 → 768. É aqui que está a maior parte dos parâmetros, e estudos de interpretabilidade sugerem que é aqui que fica boa parte do "conhecimento" armazenado pelo modelo.</p>
+<div class="conta"><span class="rot">O bloco inteiro, na forma pre-norm (a do lab)</span>
+<span>a = MultiCabeça( Norm(x) )        conversar</span>
+<span>x = x + a                         1ª conexão residual</span>
+<span>h = W2 · ReLU( W1 · Norm(x) )     pensar, posição por posição</span>
+<span>x = x + h                         2ª conexão residual</span>
+</div>
+
+<h2 id="s-pilha">10. A pilha de camadas e a conta dos parâmetros</h2>
+<p>Um modelo é uma pilha de blocos idênticos na forma, cada um com os seus pesos: 6 no codificador e 6 no decodificador do artigo original, 12 no GPT-2 pequeno, dezenas nos modelos grandes. A saída de um bloco é a entrada do seguinte, sempre com o mesmo formato <code>(n, d)</code>. No fim, o vetor da última posição é comparado com a tabela de tokens para dar as probabilidades do próximo token (Aula 1.4).</p>
+<p>Com as peças da seção anterior, dá para contar os parâmetros de um modelo inteiro, ignorando os vieses e as normalizações (que são poucos):</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · os 124 milhões do GPT-2 pequeno</span>
+<div class="conta"><span>atenção por bloco    Wq, Wk, Wv, Wo: 4 × d²         = 4d²</span>
+<span>MLP por bloco        W1 (d × 4d) + W2 (4d × d)      = 8d²</span>
+<span>total por bloco                                     = 12d²</span>
+<span></span>
+<span>d = 768:   12 × 768²         = 7.077.888 por bloco</span>
+<span>12 blocos: 12 × 7.077.888    = 84.934.656</span>
+<span>tabela de tokens (Aula 1.1)  50.257 × 768 = 38.597.376</span>
+<span>tabela de posições           1.024 × 768  = 786.432</span>
+<span>soma                                      ≈ 124,3 milhões</span></div>
+<p>A conta bate com os cerca de 124 milhões divulgados para o modelo. Repare na divisão: dois terços dos parâmetros de cada bloco estão na MLP, e a atenção, que dá nome à arquitetura, fica com um terço. Num modelo maior, com <code>d</code> e número de blocos maiores, a parte dos blocos cresce com <code>d²</code> e passa a dominar a da tabela de tokens.</p>
+</div>
+<p>O que muda de camada em camada? Estudos que "sondam" os vetores intermediários de modelos treinados encontram uma tendência: as primeiras camadas capturam mais informação local (a forma da palavra, a sintaxe próxima), e as do meio e do fim, relações mais longas e mais abstratas. Não é uma divisão rígida, mas ajuda a entender por que mais camadas permitem raciocínios mais elaborados.</p>
+
+<h2 id="s-custo">11. O custo quadrático, com números</h2>
+<p>A atenção compara cada posição com todas as outras. Com <code>n</code> tokens, são <code>n × n</code> notas, em cada cabeça de cada camada. É a conta de uma reunião em que todo mundo precisa conversar com todo mundo: dobrar o número de participantes quadruplica o número de conversas.</p>
+<div class="tbl"><table><thead><tr><th class="n">Tokens (n)</th><th class="n">Notas por cabeça e camada (n²)</th><th class="n">Matriz de pesos em float32</th></tr></thead><tbody>
+<tr><td class="n">1.000</td><td class="n">1 milhão</td><td class="n">4 MB</td></tr>
+<tr><td class="n">10.000</td><td class="n">100 milhões</td><td class="n">400 MB</td></tr>
+<tr><td class="n">100.000</td><td class="n">10 bilhões</td><td class="n">40 GB</td></tr>
+</tbody></table></div>
+<p>No GPT-2 pequeno, com 12 camadas, 12 cabeças e o contexto cheio de 1.024 tokens, são 12 × 12 × 1.024² ≈ 151 milhões de notas por passada. Com 100 mil tokens, a matriz de uma única cabeça não caberia na memória de muitas placas de vídeo. Por isso as implementações de produção (o FlashAttention é a mais conhecida) calculam a atenção em blocos, sem nunca guardar a matriz inteira: a conta continua quadrática, mas a memória não.</p>
+<h3>Quando o quadrático passa a mandar</h3>
+<p>Nem todo o custo é quadrático. Por token e por camada, as projeções (Wq, Wk, Wv, Wo) e a MLP custam cerca de <code>24d²</code> operações, um valor fixo. A parte da atenção que depende do contexto (comparar com <code>n</code> chaves e somar <code>n</code> valores) custa cerca de <code>4nd</code>.</p>
+<div class="conta"><span class="rot">A conta · onde as duas partes se igualam</span>
+<span>4nd = 24d²   →   n = 6d</span>
+<span>d = 768  (GPT-2 pequeno)   →  n ≈ 4.608 tokens</span>
+<span>d = 4096 (modelo maior)    →  n ≈ 24.576 tokens</span>
+</div>
+<p>Abaixo desse ponto, a maior parte do trabalho é fixa por token, e o custo cresce quase em linha reta com o texto. Acima, a atenção domina e o custo de cada token novo cresce com o tamanho do contexto. Contextos de centenas de milhares de tokens estão bem acima desse ponto.</p>
+<h3>Duas fases: ler o prompt e gerar a resposta</h3>
+<p>Uma chamada a um LLM tem duas fases com perfis de custo diferentes:</p>
+<div class="tbl"><table><thead><tr><th>Fase</th><th>O que acontece</th><th>Como o custo cresce</th></tr></thead><tbody>
+<tr><td>Leitura do prompt (<em>prefill</em>)</td><td>todas as posições do prompt passam pelas camadas de uma vez, em paralelo, e as chaves e valores vão para o KV cache</td><td>a atenção do prompt inteiro é quadrática no tamanho do prompt; define o tempo até o primeiro token</td></tr>
+<tr><td>Geração</td><td>um token por vez; cada token novo faz a atenção da sua consulta contra o cache</td><td>cada token custa proporcional ao contexto acumulado; o total cresce com o tamanho da resposta</td></tr>
+</tbody></table></div>
+<p>Na prática, um prompt enorme deixa a resposta demorar a começar, e uma resposta longa demora porque é gerada em sequência. A Aula 1.4 detalha a geração; a 1.6 mede essas latências com o Claude.</p>
+<p>No lab, o <code>medir_custo.py</code> cronometra a sua atenção. Na máquina em que preparamos a aula, passar de 256 para 2.048 tokens (8 vezes mais) multiplicou as notas por 64 e o tempo por cerca de 81, com a matriz de pesos indo de 0,5 MB para 33,6 MB. O número exato depende da máquina; a curva, não.</p>
+
+<h2 id="s-kvcache">12. Prévia do KV cache</h2>
+<p>Na geração, o modelo produz um token de cada vez (Aula 1.4). Para gerar o token 1.001, ele precisa da atenção do token 1.000 sobre todos os anteriores, ou seja, das chaves e valores das posições 1 a 1.000. Recalcular tudo a cada token seria um desperdício enorme, porque, com a máscara causal, as chaves e os valores do passado <em>não mudam</em> quando chega um token novo: a posição 10 nunca olha para a 1.000.</p>
+<p>A solução é guardar. O <strong>KV cache</strong> é a memória das chaves e valores de todas as posições já processadas, em cada camada. A cada token novo, o modelo calcula só a consulta, a chave e o valor <em>dele</em>, acrescenta a chave e o valor ao cache e faz a atenção da consulta nova contra o cache inteiro. É como um garçom que anota os pedidos à medida que chegam, em vez de perguntar de novo à mesa inteira a cada prato.</p>
+<div class="conta"><span class="rot">A conta · projeções com e sem cache, para gerar 1.000 tokens</span>
+<span>sem cache: recalcular K e V de todo o passado a cada passo  1 + 2 + ... + 1.000 = 500.500</span>
+<span>com cache: uma projeção por token                          1.000</span>
+</div>
+<p>O preço é memória. O cache guarda, por token, uma chave e um valor em cada camada:</p>
+<div class="conta"><span class="rot">A conta · o tamanho do cache num modelo hipotético</span>
+<span>32 camadas, chaves e valores com 4.096 números, 2 bytes por número (16 bits)</span>
+<span>por token     2 (K e V) × 32 × 4.096 × 2 bytes = 524.288 bytes ≈ 0,5 MB</span>
+<span>100 mil tokens                                   ≈ 52 GB</span>
+<span>com 1.024 números por chave (cabeças de consulta compartilhando K e V)  ≈ 13 GB</span>
+</div>
+<p>É por isso que contexto longo pesa na memória do servidor, e por isso que vários modelos fazem grupos de cabeças de consulta compartilharem as mesmas chaves e valores: o cache encolhe na mesma proporção. No lab, a função <code>passo_com_cache</code> implementa um passo de geração com cache, e o teste confere que o resultado token a token é idêntico à atenção causal completa.</p>
+<p>O KV cache também explica o <strong>cache de prompt</strong> da documentação do Claude. Se duas requisições começam com o mesmo prefixo (as mesmas ferramentas, o mesmo prompt de sistema, os mesmos documentos), as chaves e os valores desse prefixo são os mesmos, e podem ser reaproveitados em vez de recalculados. Daí as regras que você viu na Aula 1.1: o acerto exige o prefixo idêntico, e a ordem do prefixo é ferramentas, sistema e mensagens. Mudar um único token no começo muda as chaves e valores de todas as posições depois dele, em todas as camadas, porque cada uma delas olhou para ele.</p>
+
+<h2 id="s-contextuais">13. Embeddings contextuais, agora por dentro</h2>
+<p>Na Aula 1.2, você leu que o vetor de "banco" depende da frase nos LLMs. Agora dá para ver a conta. O <code>explorar.py</code> do lab usa embeddings feitos à mão, em 4 dimensões (assento, finanças, ação e gramática), com "banco" começando exatamente no meio: <code>[0,5; 0,5; 0; 0]</code>. Depois de uma cabeça de atenção e da conexão residual:</p>
+<div class="tbl"><table><thead><tr><th>Frase</th><th class="n">cos(banco, assento)</th><th class="n">cos(banco, dinheiro)</th></tr></thead><tbody>
+<tr><td>vetor da tabela (qualquer frase)</td><td class="n">0,71</td><td class="n">0,71</td></tr>
+<tr><td>"sentei no banco"</td><td class="n">0,82</td><td class="n">0,44</td></tr>
+<tr><td>"paguei o boleto no banco"</td><td class="n">0,42</td><td class="n">0,82</td></tr>
+</tbody></table></div>
+<p>O token é o mesmo, a linha da tabela é a mesma, e o vetor final aponta para lugares diferentes. Repare de onde veio o empurrão em cada frase: na primeira, "banco" pôs 0,46 da atenção em "sentei"; na segunda, os pesos se espalharam entre "paguei" (0,28), "boleto" (0,27) e o próprio "banco" (0,23), e os dois primeiros trazem finanças. A conexão residual somou isso ao vetor original, que continua lá: o resultado é "banco, com tempero de assento" ou "banco, com tempero de finanças".</p>
+<p>Num modelo real, isso acontece em todas as camadas, com milhares de dimensões e pesos aprendidos, e uma camada constrói sobre a anterior. Em "o banco da praça estava molhado", a posição de "banco" não vê "praça" (máscara causal), mas a posição de "praça" vê "banco"; numa camada seguinte, "estava" e "molhado" consultam a posição de "praça", que já carrega a combinação "banco de praça". Assim, a informação de que se trata de um assento chega a quem precisa dela, várias camadas e posições depois. O vetor de uma posição na camada 20 de um modelo grande carrega informação sobre a frase inteira, o parágrafo e o assunto do documento.</p>
+<p>É também o que os modelos de embedding de frase fazem. O Sentence-BERT da Aula 1.2 tira a média dos vetores <em>da última camada</em>, já contextuais, e não dos vetores da tabela. A média de vetores que já conversaram entre si é muito mais informativa que a média de vetores isolados, e por isso esses modelos superam com folga a linha de base do lab da Aula 1.2.</p>
+
+<h2 id="s-limites">14. Armadilhas e limites</h2>
+<h3>Erros comuns de implementação</h3>
+<div class="tbl"><table><thead><tr><th>Erro</th><th>Sintoma</th><th>Correção</th></tr></thead><tbody>
+<tr><td>Esquecer a divisão por √d</td><td>pesos "tudo ou nada"; no treino, aprendizado travado</td><td><code>Q @ K.T / np.sqrt(d)</code></td></tr>
+<tr><td>Softmax sem subtrair o máximo</td><td><code>NaN</code> com notas grandes</td><td><code>exp(x - x.max(axis=-1, keepdims=True))</code></td></tr>
+<tr><td>Softmax no eixo errado</td><td>colunas somam 1, linhas não</td><td>normalizar no último eixo (uma distribuição por consulta)</td></tr>
+<tr><td>Máscara depois da softmax</td><td>linhas que não somam 1; primeiras posições com vetor encolhido</td><td>mascarar as notas com −inf, depois a softmax</td></tr>
+<tr><td>Máscara invertida</td><td>a posição 0 vê tudo e a última só a si mesma</td><td>liberar <code>j ≤ i</code> (<code>np.tril</code>)</td></tr>
+<tr><td>Fatiar as cabeças errado</td><td>com 1 cabeça funciona, com várias não</td><td>cabeça <code>h</code> = colunas <code>h·dk</code> até <code>(h+1)·dk</code></td></tr>
+<tr><td>Esquecer a conexão residual</td><td>o vetor original se perde; pilhas fundas não treinam</td><td><code>x = x + subcamada(x)</code></td></tr>
+</tbody></table></div>
+<h3>Limites do mecanismo</h3>
+<ul>
+<li><strong>A janela é finita.</strong> O modelo só "vê" o que está no contexto. Não existe memória fora dele: o que não foi colocado no prompt, ou já saiu da janela, não participa da atenção;</li>
+<li><strong>O contexto longo não é usado por igual.</strong> O estudo <em>Lost in the Middle</em> (Liu e colegas, 2023) mostrou que modelos de linguagem costumam ter o melhor desempenho quando a informação relevante está no começo ou no fim de um contexto longo, e que o desempenho cai quando ela está no meio. A documentação do Claude fala em <em>context rot</em>: a precisão e a recuperação se degradam conforme o número de tokens cresce;</li>
+<li><strong>Posições além do treino.</strong> Com posições aprendidas, não há como passar do tamanho máximo do treino. Com RoPE, há técnicas de extensão, mas a qualidade em posições muito distantes depende do que o modelo viu no treino;</li>
+<li><strong>Mapa de atenção não é explicação.</strong> É tentador ler um mapa de pesos como "o modelo decidiu por causa desta palavra". Mas há dezenas de camadas e cabeças, a MLP transforma tudo entre elas, e o fluxo residual carrega informação que nenhum mapa mostra. Há pesquisas mostrando que é possível trocar os pesos de atenção sem mudar a previsão. Use os mapas para intuição, não como auditoria;</li>
+<li><strong>O custo cresce mais rápido que o texto.</strong> Acima de alguns milhares de tokens, cada token novo custa mais que o anterior (seção 11).</li>
+</ul>
+
+<h2 id="s-agentes">15. O que isso muda para quem constrói agentes</h2>
+<p>Um agente é um loop: o modelo lê o contexto, decide uma ação, a ferramenta devolve um resultado, o resultado entra no contexto, e o modelo lê tudo de novo. Com o que você viu nesta aula, algumas regras de projeto deixam de ser receita e passam a ter explicação.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o contexto de um agente que cresce</span>
+<p>Um agente de análise faz 20 rodadas. Em cada uma, a ferramenta devolve um resultado de 5.000 tokens, que fica no contexto. Na rodada <code>k</code>, o modelo lê os <code>k</code> resultados acumulados.</p>
+<div class="conta"><span>tokens lidos na rodada k      5.000 × k</span>
+<span>total nas 20 rodadas          5.000 × (1 + 2 + ... + 20) = 5.000 × 210 = 1.050.000 tokens</span>
+<span>só o que entrou de novo       5.000 × 20                               = 100.000 tokens</span></div>
+<p>O agente "leu" mais de um milhão de tokens para processar cem mil tokens de resultados, e a última rodada, com 100 mil tokens no contexto, é a mais lenta e a mais sujeita ao <em>context rot</em>. Com o cache de prompt, a parte repetida de cada rodada é lida do cache, mais barata; mas o contexto continua grande para a atenção da rodada.</p>
+</div>
+<ul>
+<li><strong>Contexto longo custa três vezes:</strong> em dinheiro (cada token de entrada é cobrado), em tempo (a atenção cresce mais que linearmente e o KV cache ocupa memória) e em qualidade (<em>context rot</em> e o meio esquecido). Ferramentas que devolvem resumos e agregados (a regra "agregue na fonte" da Aula 1.1) atacam os três de uma vez;</li>
+<li><strong>A posição importa.</strong> A documentação do Claude recomenda colocar documentos longos no topo do prompt e a pergunta no fim, com melhora de até 30% nos testes citados pela página. A instrução que mais importa não deve ficar perdida no meio de 80 mil tokens de resultados;</li>
+<li><strong>Prefixo estável, variável no fim.</strong> Como o cache de prompt reaproveita as chaves e valores de um prefixo idêntico, monte o prompt com o que é fixo primeiro (ferramentas, instruções, exemplos, documentos de referência) e o que muda por último (a pergunta, o resultado mais recente). Um carimbo de data e hora no começo do prompt de sistema invalida o cache de tudo que vem depois;</li>
+<li><strong>Compactar é um ato de projeto.</strong> Quando o contexto cresce demais, resumir o histórico (a compactação, Aula 1.8) troca detalhe por espaço e qualidade de atenção. Decidir o que sobrevive ao resumo é uma decisão sobre o que o agente precisa lembrar;</li>
+<li><strong>Não confie em mapas de atenção para auditar.</strong> Para saber por que um agente tomou uma decisão, registre as ferramentas chamadas, os resultados e o raciocínio declarado (Aula 5.4), em vez de inspecionar pesos internos que você nem tem.</li>
+</ul>
+
+<h2 id="s-exercicios">16. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · softmax à mão</span>
+<p>Calcule a softmax de <code>[2, 0, −2]</code>. Depois, sem refazer a conta, diga a softmax de <code>[102, 100, 98]</code>.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>e² = 7,389     e⁰ = 1     e⁻² = 0,135     soma = 8,524</span><span>softmax = [0,867; 0,117; 0,016]</span></div>
+<p>A segunda lista é a primeira somada de 100 em cada posição. Somar a mesma constante não muda a softmax: o resultado é o mesmo, <code>[0,867; 0,117; 0,016]</code>. É exatamente a propriedade que a versão estável usa.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · uma atenção à mão</span>
+<p>Uma consulta <code>q = [1, 1]</code> olha para três chaves, <code>[1, 0]</code>, <code>[0, 1]</code> e <code>[1, 1]</code>, com valores <code>[1, 0]</code>, <code>[0, 1]</code> e <code>[2, 2]</code>. Com d = 2 e sem máscara, quais são os pesos e a saída?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>notas     [1; 1; 2] / 1,414 = [0,707; 0,707; 1,414]</span><span>exp       [2,028; 2,028; 4,113]     soma = 8,169</span><span>pesos     [0,248; 0,248; 0,503]</span><span>saída     0,248 × [1, 0] + 0,248 × [0, 1] + 0,503 × [2, 2] = [1,255; 1,255]</span></div>
+<p>A terceira chave, idêntica à consulta, leva metade da atenção, e o seu valor, o maior, puxa a saída para cima.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · a máscara e a ordem</span>
+<p>Numa frase de 6 tokens com máscara causal, quantos pares (consulta, chave) são permitidos? E, se você trocar a máscara pela sua transposta (liberando <code>j ≥ i</code>), o que acontece com a última posição?</p>
+<details><summary>Resposta</summary>
+<p>Pares permitidos: <code>n(n+1)/2 = 6 × 7 / 2 = 21</code>, de 36 possíveis. Com a máscara transposta, cada posição vê só o próprio presente e o <em>futuro</em>: a última posição vê só a si mesma, e a primeira vê a frase inteira. É exatamente o contrário do que se quer: o token que deveria prever o próximo teria a menor visão do texto, e no treino o modelo copiaria o gabarito. O lab tem um teste que pega a máscara invertida.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · contar parâmetros</span>
+<p>Um modelo tem 24 blocos com d = 1.024 e um vocabulário de 50 mil tokens. Quantos parâmetros há nos blocos e na tabela de tokens (ignore vieses, normalizações e posições)?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>por bloco      12 × 1.024²       = 12.582.912</span><span>24 blocos      24 × 12.582.912   = 301.989.888 ≈ 302 milhões</span><span>tabela         50.000 × 1.024    = 51.200.000 ≈ 51 milhões</span><span>total                            ≈ 353 milhões</span></div>
+<p>A tabela de tokens, que era 31% do GPT-2 pequeno, aqui é cerca de 15%. Quanto maior o modelo, menor a fração do vocabulário.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · o contexto quadruplicou</span>
+<p>Um agente passou a trabalhar com 40 mil tokens de contexto em vez de 10 mil. Por quanto se multiplicam as notas de atenção de cada camada? E o tamanho do KV cache?</p>
+<details><summary>Resposta</summary>
+<p>As notas crescem com <code>n²</code>: <code>(40.000 / 10.000)² = 16</code> vezes mais. O KV cache guarda uma chave e um valor por token, então cresce em linha reta: 4 vezes. No modelo hipotético da seção 12 com chaves de 1.024 números, de cerca de 1,3 GB para 5,2 GB. Os dois efeitos aparecem na latência e no custo de servir o modelo, além do risco de <em>context rot</em>.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · montar o prompt de um agente</span>
+<p>Um agente de relatórios recebe, a cada chamada: as definições de 12 ferramentas, um prompt de sistema com regras, um glossário de métricas de 20 mil tokens (igual para todos), a data e hora atual e a pergunta do usuário. Em que ordem montar, e por quê?</p>
+<details><summary>Resposta</summary>
+<p>Ferramentas, prompt de sistema e glossário primeiro, nessa ordem e sem nenhum elemento variável, para formar um prefixo idêntico entre chamadas: as chaves e valores desse prefixo podem ser reaproveitados pelo cache de prompt. A data e hora e a pergunta vão no fim, na mensagem do usuário. Colocar a data no começo do prompt de sistema mudaria o prefixo a cada chamada e invalidaria o cache de tudo que vem depois dela. A pergunta no fim também segue a recomendação da documentação de pôr os documentos longos no topo e a pergunta por último.</p>
+</details></div>
+
+<h2 id="s-resumo">17. Para levar</h2>
+<div class="levar">
+<ul>
+<li>A atenção não sabe a ordem: soma-se uma <strong>posição</strong> a cada vetor (senoidal, aprendida) ou giram-se as consultas e chaves (<strong>RoPE</strong>, que deixa só a distância na conta);</li>
+<li>Cada token produz uma <strong>consulta</strong> (o que procura), uma <strong>chave</strong> (o que anuncia) e um <strong>valor</strong> (o que entrega), por matrizes aprendidas;</li>
+<li><code>Atenção(Q, K, V) = softmax(Q·Kᵀ / √d) · V</code>: notas, escala, pesos que somam 1 e média ponderada dos valores;</li>
+<li>A <strong>escala por √d</strong> evita pesos "tudo ou nada"; a <strong>softmax estável</strong> subtrai o máximo de cada linha;</li>
+<li>A <strong>máscara causal</strong> põe −inf no futuro antes da softmax: o treino fica paralelo e a informação flui para a direita;</li>
+<li><strong>Várias cabeças</strong> dividem as colunas e olham coisas diferentes, pelo mesmo custo de uma;</li>
+<li>Um <strong>bloco</strong> é conversar (atenção) e pensar (MLP), cada etapa com <strong>normalização</strong> e <strong>conexão residual</strong>; cada bloco tem cerca de <code>12d²</code> parâmetros;</li>
+<li>A atenção custa <strong>n²</strong>: 10 vezes mais contexto, 100 vezes mais notas; acima de cerca de <code>6d</code> tokens, essa parte domina;</li>
+<li>O <strong>KV cache</strong> guarda chaves e valores do passado e explica o cache de prompt: prefixo idêntico, reaproveitado;</li>
+<li>Para agentes: contexto longo custa dinheiro, tempo e qualidade; a posição da informação importa; deixe o fixo no começo e o variável no fim.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Transformer</td><td>Arquitetura de rede baseada em atenção, apresentada em 2017</td></tr>
+<tr><td>Codificação posicional</td><td>Vetor somado a cada token para indicar a posição dele</td></tr>
+<tr><td>RoPE</td><td>Posição rotativa: gira consultas e chaves por um ângulo proporcional à posição</td></tr>
+<tr><td>Consulta, chave e valor</td><td>As três projeções de cada token: o que procura, o que anuncia e o que entrega</td></tr>
+<tr><td>Softmax</td><td>Transforma notas em pesos positivos que somam 1</td></tr>
+<tr><td>Máscara causal</td><td>Bloqueio das posições futuras, aplicado antes da softmax</td></tr>
+<tr><td>Cabeça de atenção</td><td>Uma atenção sobre uma fatia das colunas; várias rodam em paralelo</td></tr>
+<tr><td>Conexão residual</td><td>Somar a saída de uma subcamada ao vetor que entrou nela</td></tr>
+<tr><td>Normalização de camada</td><td>Recentrar e reescalar cada vetor (média 0, desvio 1)</td></tr>
+<tr><td>MLP (<em>feed-forward</em>)</td><td>Rede de duas camadas aplicada a cada posição separadamente</td></tr>
+<tr><td>KV cache</td><td>Memória das chaves e valores já calculados, usada na geração</td></tr>
+<tr><td><em>Context rot</em></td><td>Queda de precisão e de recuperação conforme o contexto cresce</td></tr>
+</tbody></table></div>

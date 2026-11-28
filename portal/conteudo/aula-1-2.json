@@ -1,0 +1,636 @@
+{
+  "id": "1-2",
+  "modulo": "1",
+  "titulo": "Embeddings: significado como coordenadas",
+  "horas": 3,
+  "objetivos": [
+    "Calcular norma, produto escalar e cosseno à mão e em NumPy, e explicar por que se normalizam os vetores",
+    "Construir embeddings de palavras por coocorrência, PPMI e SVD, e interpretar os vizinhos que eles produzem",
+    "Montar uma busca semântica em SQL no DuckDB e conferir o resultado com NumPy",
+    "Reconhecer os limites da busca vetorial e onde os embeddings entram num agente de dados"
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "Notebook ou computador portátil?",
+        "beats": [
+          { "fala": "Imagine a central de atendimento de uma loja. O cliente escreve: meu computador portátil não liga mais. Na base de conhecimento existe um artigo: notebook sem energia, o que fazer.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 140, "y": 240, "s": 0.7 },
+              { "t": "texto", "x": 220, "y": 250, "txt": "“meu computador portátil não liga”", "tam": 32 },
+              { "t": "icone", "nome": "documento", "x": 140, "y": 390, "s": 0.7 },
+              { "t": "texto", "x": 220, "y": 400, "txt": "Notebook sem energia: o que fazer", "tam": 32 }
+            ] },
+          { "fala": "Uma busca por palavras não encontra nada. As duas frases não têm nenhuma palavra em comum. Para o computador, são só sequências de caracteres diferentes.",
+            "desenhar": [
+              { "t": "icone", "nome": "xis", "x": 1020, "y": 300, "s": 0.7, "cor": "vermelho" },
+              { "t": "texto", "x": 1020, "y": 410, "txt": "0 palavras em comum", "tam": 30, "anc": "meio", "cor": "vermelho" }
+            ] },
+          { "fala": "A saída é dar a cada texto coordenadas, como um ponto num mapa, de um jeito que textos com significado parecido fiquem perto uns dos outros.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 530, "txt": "significado parecido = pontos próximos", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Esses números são os embeddings. Nesta aula, você vai ver de onde eles vêm, como medir proximidade e como montar uma busca semântica dentro do banco de dados.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "embeddings: significado como coordenadas", "tam": 34, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Coordenadas: o mapa e as cores",
+        "beats": [
+          { "fala": "Um vetor é só uma lista de números. Uma cidade no mapa é um vetor de dois números, latitude e longitude. Cidades vizinhas têm coordenadas parecidas.",
+            "desenhar": [
+              { "t": "caixa", "x": 80, "y": 180, "w": 500, "h": 320 },
+              { "t": "circulo", "x": 200, "y": 250, "d": 16, "preench": true },
+              { "t": "texto", "x": 220, "y": 255, "txt": "Fortaleza", "tam": 26 },
+              { "t": "circulo", "x": 260, "y": 300, "d": 16, "preench": true },
+              { "t": "texto", "x": 280, "y": 310, "txt": "Natal", "tam": 26 },
+              { "t": "circulo", "x": 480, "y": 450, "d": 16, "preench": true },
+              { "t": "texto", "x": 465, "y": 455, "txt": "Porto Alegre", "tam": 26, "anc": "fim" }
+            ] },
+          { "fala": "Nas cores, é igual. O laranja é duzentos e cinquenta e cinco de vermelho, cento e vinte e oito de verde e zero de azul. Três números.",
+            "desenhar": [
+              { "t": "caixa", "x": 680, "y": 180, "w": 120, "h": 80, "preench": true, "cor": "laranja" },
+              { "t": "texto", "x": 830, "y": 232, "txt": "(255, 128, 0)", "tam": 32 }
+            ] },
+          { "fala": "Um laranja escuro é duzentos, cem e zero. A proporção entre os canais é a mesma: é o mesmo matiz, com menos brilho. Já o azul aponta para outro lado.",
+            "desenhar": [
+              { "t": "caixa", "x": 680, "y": 290, "w": 120, "h": 80, "cor": "laranja" },
+              { "t": "texto", "x": 830, "y": 342, "txt": "(200, 100, 0)", "tam": 32 },
+              { "t": "caixa", "x": 680, "y": 400, "w": 120, "h": 80, "preench": true, "cor": "azul" },
+              { "t": "texto", "x": 830, "y": 452, "txt": "(0, 0, 255)", "tam": 32 }
+            ] },
+          { "fala": "Guarde a ideia: a direção do vetor diz que cor é, e o comprimento diz quanta luz ela tem. A medida que os embeddings usam olha só para a direção.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 600, "txt": "direção = matiz · comprimento = brilho", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Três números por palavra",
+        "beats": [
+          { "fala": "Vamos dar coordenadas a três palavras, em três características inventadas: quanto a coisa é doce, quanto usa bateria e quanto cabe na mão.",
+            "desenhar": [
+              { "t": "texto", "x": 430, "y": 205, "txt": "doce", "tam": 28, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 600, "y": 205, "txt": "bateria", "tam": 28, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 790, "y": 205, "txt": "na mão", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Banana fica com quatro, zero e um. Uva, três, zero e dois. Notebook, zero, cinco e um. Cada palavra virou um ponto num espaço de três eixos.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 265, "txt": "banana", "tam": 34, "fonte": "tit" },
+              { "t": "texto", "x": 430, "y": 265, "txt": "4", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 600, "y": 265, "txt": "0", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 790, "y": 265, "txt": "1", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 100, "y": 325, "txt": "uva", "tam": 34, "fonte": "tit" },
+              { "t": "texto", "x": 430, "y": 325, "txt": "3", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 600, "y": 325, "txt": "0", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 790, "y": 325, "txt": "2", "tam": 34, "anc": "meio" },
+              { "t": "texto", "x": 100, "y": 385, "txt": "notebook", "tam": 34, "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 430, "y": 385, "txt": "0", "tam": 34, "anc": "meio", "cor": "azul" },
+              { "t": "texto", "x": 600, "y": 385, "txt": "5", "tam": 34, "anc": "meio", "cor": "azul" },
+              { "t": "texto", "x": 790, "y": 385, "txt": "1", "tam": 34, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "O produto escalar multiplica coordenada por coordenada e soma. Banana com uva: quatro vezes três, mais zero, mais um vezes dois. Catorze.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 480, "txt": "banana · uva = 4×3 + 0×0 + 1×2 = 14", "tam": 32 }
+            ] },
+          { "fala": "A norma é o comprimento: a raiz da soma dos quadrados. A da banana é raiz de dezessete, cerca de quatro vírgula doze. Um embedding real tem mil e vinte e quatro eixos, e as contas são as mesmas, com mais parcelas.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 550, "txt": "|banana| = √(16 + 0 + 1) = √17 ≈ 4,12", "tam": 32 },
+              { "t": "texto", "x": 640, "y": 650, "txt": "1024 eixos: mesmas contas, mais parcelas", "tam": 36, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Régua, produto escalar e cosseno",
+        "beats": [
+          { "fala": "Como medir se dois vetores estão perto? A primeira ideia é a régua, a distância em linha reta. Banana e uva ficam a um vírgula quatro. Banana e notebook, a seis vírgula quatro.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 210, "txt": "régua (distância)", "tam": 34, "fonte": "tit" },
+              { "t": "texto", "x": 90, "y": 260, "txt": "banana-uva 1,41 · banana-notebook 6,40", "tam": 28 }
+            ] },
+          { "fala": "Agora, uma avaliação longa, que fala de banana dez vezes mais. O vetor estica para quarenta, zero e dez. É o mesmo assunto, mas a régua joga a banana para quase trinta e oito de distância da uva. E o produto escalar sobe de catorze para cento e quarenta.",
+            "desenhar": [
+              { "t": "seta", "de": [100, 335], "para": [300, 335], "rotulo": "× 10", "cor": "laranja" },
+              { "t": "texto", "x": 320, "y": 345, "txt": "[40, 0, 10] → distância 37,9", "tam": 30, "cor": "vermelho" },
+              { "t": "texto", "x": 90, "y": 410, "txt": "produto escalar: 14 → 140", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "A saída é dividir pelos comprimentos. Esse é o cosseno: o produto escalar dividido pelo produto das normas. Banana com uva dá zero vírgula noventa e quatro. Banana com notebook, zero vírgula zero cinco.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 510, "txt": "cos = a·b / (|a| × |b|)", "tam": 40, "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 700, "y": 510, "txt": "0,94 · 0,05", "tam": 40, "cor": "azul" }
+            ] },
+          { "fala": "E a banana esticada dez vezes? O cosseno continua zero vírgula noventa e quatro. Ele olha só a direção, como o matiz da cor. Por isso é a medida padrão dos embeddings.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 620, "txt": "cos(10 × banana, uva) = 0,94", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Normalizar: comprimento um",
+        "beats": [
+          { "fala": "Normalizar é dividir o vetor pela sua norma. A direção fica, e o comprimento vira um. A banana vira zero vírgula noventa e sete, zero e zero vírgula vinte e quatro.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "[4, 0, 1] ÷ 4,12 = [0,97; 0; 0,24]", "tam": 32 },
+              { "t": "circulo", "x": 1000, "y": 340, "d": 240, "cor": "cinza" },
+              { "t": "seta", "de": [1000, 340], "para": [1116, 311], "rotulo": "banana", "cor": "azul" }
+            ] },
+          { "fala": "Com vetores de comprimento um, o produto escalar é o próprio cosseno, porque as normas do denominador valem um. E a régua passa a dar a mesma ordem.",
+            "desenhar": [
+              { "t": "seta", "de": [1000, 340], "para": [1100, 274], "cor": "verde" },
+              { "t": "texto", "x": 1080, "y": 250, "txt": "uva", "tam": 26, "anc": "fim", "cor": "verde" },
+              { "t": "texto", "x": 90, "y": 320, "txt": "|a| = |b| = 1  →  a · b = cos", "tam": 34, "cor": "azul" }
+            ] },
+          { "fala": "É por isso que os bancos vetoriais guardam os vetores normalizados e usam o produto escalar, a conta mais barata. A documentação dos modelos da Voyage diz exatamente isso.",
+            "desenhar": [
+              { "t": "icone", "nome": "banco", "x": 140, "y": 450, "s": 0.6 },
+              { "t": "texto", "x": 220, "y": 460, "txt": "guarde normalizado, use o produto escalar", "tam": 30 }
+            ] },
+          { "fala": "Um cuidado: o vetor nulo, só de zeros, não tem direção. O cosseno vira divisão por zero. No seu código, isso tem de dar um valor definido, nunca NaN.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 140, "y": 590, "s": 0.55, "cor": "vermelho" },
+              { "t": "texto", "x": 220, "y": 600, "txt": "vetor nulo → 0,0, nunca NaN", "tam": 34, "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "One-hot: todos igualmente longe",
+        "beats": [
+          { "fala": "A primeira ideia para transformar palavra em vetor é o one-hot: numere o vocabulário, ponha um na posição da palavra e zero no resto.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 220, "txt": "banana", "tam": 32 },
+              { "t": "texto", "x": 300, "y": 220, "txt": "[1, 0, 0, 0, 0]", "tam": 32 },
+              { "t": "texto", "x": 100, "y": 270, "txt": "uva", "tam": 32 },
+              { "t": "texto", "x": 300, "y": 270, "txt": "[0, 1, 0, 0, 0]", "tam": 32 },
+              { "t": "texto", "x": 100, "y": 320, "txt": "notebook", "tam": 32 },
+              { "t": "texto", "x": 300, "y": 320, "txt": "[0, 0, 1, 0, 0]", "tam": 32 }
+            ] },
+          { "fala": "O problema: o produto escalar entre duas palavras diferentes é sempre zero. Banana fica tão longe de uva quanto de notebook. O vetor diz qual é a palavra, e nada sobre o significado.",
+            "desenhar": [
+              { "t": "texto", "x": 760, "y": 275, "txt": "cos = 0 para todos", "tam": 36, "fonte": "tit", "cor": "vermelho" }
+            ] },
+          { "fala": "E, com um vocabulário de cinquenta mil palavras, cada vetor tem cinquenta mil posições, quase todas zero. Somar esses vetores dá a busca por palavras, que não entende sinônimo.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 410, "txt": "50 mil posições, quase todas zero", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "Repare num detalhe que liga com a aula um ponto um: multiplicar um one-hot pela tabela de embeddings devolve uma linha dela. Ler a linha do id é exatamente isso.",
+            "desenhar": [
+              { "t": "texto", "x": 100, "y": 520, "txt": "[0, 1, 0, 0, 0] × E = linha 2 de E", "tam": 34, "cor": "azul" },
+              { "t": "texto", "x": 100, "y": 600, "txt": "o one-hot diz qual linha; a tabela guarda o significado", "tam": 30, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Diga-me com quem andas",
+        "beats": [
+          { "fala": "De onde vêm os números certos? Em mil novecentos e cinquenta e sete, o linguista Firth resumiu a ideia: você conhece uma palavra pela companhia que ela mantém.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 220, "txt": "“You shall know a word by the company it keeps”", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 270, "txt": "J. R. Firth, 1957", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Faça o teste: comprei um quilo de grubano maduro na feira. Você nunca viu essa palavra, porque ela foi inventada agora. Mas já sabe que é uma fruta.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 360, "txt": "comprei um quilo de grubano maduro na feira", "tam": 30 },
+              { "t": "elipse", "x": 443, "y": 350, "w": 140, "h": 52, "cor": "laranja" }
+            ] },
+          { "fala": "O computador faz o mesmo, contando. Para cada palavra, ele conta quem aparece perto dela, numa janela de, por exemplo, duas posições para cada lado, dentro da mesma frase.",
+            "desenhar": [
+              { "t": "caixa", "x": 140, "y": 430, "w": 150, "h": 56, "rot": "comprei", "tam": 26 },
+              { "t": "caixa", "x": 310, "y": 430, "w": 150, "h": 56, "rot": "banana", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 480, "y": 430, "w": 150, "h": 56, "rot": "madura", "tam": 26 },
+              { "t": "caixa", "x": 650, "y": 430, "w": 150, "h": 56, "rot": "feira", "tam": 26 }
+            ] },
+          { "fala": "Na frase comprei banana madura na feira, tirando o na, a banana tem três vizinhos: comprei, madura e feira. Cada par soma um na matriz de coocorrência.",
+            "desenhar": [
+              { "t": "seta", "de": [385, 495], "para": [215, 495], "curva": 30, "cor": "azul" },
+              { "t": "seta", "de": [385, 495], "para": [555, 495], "curva": 30, "cor": "azul" },
+              { "t": "seta", "de": [385, 495], "para": [725, 495], "curva": 50, "cor": "azul" },
+              { "t": "texto", "x": 90, "y": 620, "txt": "banana: comprei 1 · madura 1 · feira 1", "tam": 32, "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A matriz de coocorrência",
+        "beats": [
+          { "fala": "Agora, um corpus de avaliações de clientes. Contamos quatro palavras perto de cinco contextos: madura, doce, bateria, tela e comprei.",
+            "desenhar": [
+              { "t": "texto", "x": 400, "y": 205, "txt": "madura", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 540, "y": 205, "txt": "doce", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 680, "y": 205, "txt": "bateria", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 820, "y": 205, "txt": "tela", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 960, "y": 205, "txt": "comprei", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 110, "y": 260, "txt": "banana", "tam": 30 },
+              { "t": "texto", "x": 110, "y": 310, "txt": "uva", "tam": 30 },
+              { "t": "texto", "x": 110, "y": 360, "txt": "notebook", "tam": 30 },
+              { "t": "texto", "x": 110, "y": 410, "txt": "celular", "tam": 30 }
+            ] },
+          { "fala": "Banana aparece quatro vezes com madura, três com doce e cinco com comprei. Cada linha da matriz já é um vetor: um embedding rudimentar.",
+            "desenhar": [
+              { "t": "texto", "x": 400, "y": 260, "txt": "4", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 540, "y": 260, "txt": "3", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 680, "y": 260, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 820, "y": 260, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 960, "y": 260, "txt": "5", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 400, "y": 310, "txt": "2", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 540, "y": 310, "txt": "4", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 680, "y": 310, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 820, "y": 310, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 960, "y": 310, "txt": "4", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 400, "y": 360, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 540, "y": 360, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 680, "y": 360, "txt": "5", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 820, "y": 360, "txt": "3", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 960, "y": 360, "txt": "6", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 400, "y": 410, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 540, "y": 410, "txt": "0", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 680, "y": 410, "txt": "4", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 820, "y": 410, "txt": "4", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 960, "y": 410, "txt": "5", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "Os cossenos funcionam: banana com uva, zero vírgula noventa e quatro. Notebook com celular, zero vírgula noventa e oito. Mas banana com notebook dá zero vírgula cinquenta e um. Alto demais.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 500, "txt": "banana-uva 0,94 · notebook-celular 0,98", "tam": 30, "cor": "verde" },
+              { "t": "texto", "x": 90, "y": 555, "txt": "banana-notebook 0,51 ?!", "tam": 34, "cor": "vermelho" }
+            ] },
+          { "fala": "O culpado é a coluna comprei. As pessoas compram de tudo, então essa coluna é grande em todas as linhas. Uma palavra que aparece com tudo não diz nada sobre ninguém.",
+            "desenhar": [
+              { "t": "elipse", "x": 960, "y": 310, "w": 130, "h": 250, "cor": "vermelho" },
+              { "t": "texto", "x": 640, "y": 650, "txt": "o que aparece com tudo não diz nada", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "PMI: medir a surpresa",
+        "beats": [
+          { "fala": "A pergunta certa não é quantas vezes, e sim: banana aparece com madura mais do que o acaso explicaria? É comparar o observado com o esperado.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "observado ÷ esperado pelo acaso", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Na prática, a conta é a contagem do par vezes o total, dividida pelo total da linha vezes o total da coluna. Depois, o logaritmo na base dois. Essa é a PMI.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 290, "txt": "PMI = log2( M × total / (linha × coluna) )", "tam": 34, "anc": "meio" }
+            ] },
+          { "fala": "Banana com madura: quatro vezes quarenta e nove, dividido por doze vezes seis. Dá dois vírgula setenta e dois vezes o acaso, e a PMI fica em um vírgula quarenta e cinco.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 380, "txt": "banana + madura: 4×49 / (12×6) = 2,72 → 1,45", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "Banana com comprei: cinco vezes quarenta e nove, dividido por doze vezes vinte. Um vírgula zero dois, praticamente o acaso. A PMI fica em zero vírgula zero três.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 440, "txt": "banana + comprei: 5×49 / (12×20) = 1,02 → 0,03", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "Por fim, a PPMI zera os negativos e as contagens zero. Com ela, o cosseno de banana com notebook cai de zero vírgula cinquenta e um para zero vírgula zero zero um.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 530, "txt": "PPMI = max(0, PMI)", "tam": 36, "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 630, "txt": "banana-notebook: 0,51 → 0,001", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "SVD: resumir em poucos temas",
+        "beats": [
+          { "fala": "A matriz ainda tem uma coluna por contexto. Com cinquenta mil palavras, seriam dois bilhões e meio de células. E madura e doce dizem quase a mesma coisa.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 380, "h": 260 },
+              { "t": "texto", "x": 280, "y": 320, "txt": "50 mil × 50 mil", "tam": 32, "anc": "meio" },
+              { "t": "texto", "x": 280, "y": 370, "txt": "2,5 bilhões de células", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Pense numa planilha de vendas com trezentos produtos. Para comparar lojas, você agrupa em poucas categorias. A SVD faz isso com as colunas: resume tudo em poucos temas.",
+            "desenhar": [
+              { "t": "seta", "de": [490, 320], "para": [690, 320], "rotulo": "SVD", "cor": "azul" },
+              { "t": "caixa", "x": 700, "y": 250, "w": 170, "h": 140, "rot": "k temas", "tam": 30, "cor": "azul" }
+            ] },
+          { "fala": "Na nossa matriz, ela achou sozinha dois temas. Um mistura madura e doce: fruta. O outro mistura bateria e tela: eletrônico. Os dois guardam noventa e dois por cento da energia. Cada palavra vira dois números, e banana e uva ficam com cosseno um.",
+            "desenhar": [
+              { "t": "texto", "x": 900, "y": 280, "txt": "tema 1: madura + doce", "tam": 28, "cor": "verde" },
+              { "t": "texto", "x": 900, "y": 330, "txt": "tema 2: bateria + tela", "tam": 28, "cor": "laranja" },
+              { "t": "texto", "x": 900, "y": 380, "txt": "92,5% da energia", "tam": 28, "cor": "cinza" },
+              { "t": "texto", "x": 90, "y": 530, "txt": "banana (1,58; 0) · uva (1,57; 0) · notebook (0; 1,09)", "tam": 28 }
+            ] },
+          { "fala": "Repare: a diferença entre banana, mais madura, e uva, mais doce, sumiu. Comprimir é generalizar, e generalizar é perder detalhe. Escolher quantos temas é escolher quanto perder.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "comprimir = generalizar = perder detalhe", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "word2vec: aprender prevendo",
+        "beats": [
+          { "fala": "Em dois mil e treze, o word2vec trocou contar por prever. No skip-gram, dada a palavra do centro, o modelo tenta adivinhar as palavras vizinhas.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 160, "h": 60, "rot": "comprei", "tam": 28 },
+              { "t": "seta", "de": [440, 220], "para": [260, 220] },
+              { "t": "caixa", "x": 450, "y": 190, "w": 160, "h": 60, "rot": "banana", "tam": 28, "cor": "azul" },
+              { "t": "seta", "de": [620, 220], "para": [800, 220] },
+              { "t": "caixa", "x": 810, "y": 190, "w": 160, "h": 60, "rot": "madura", "tam": 28 }
+            ] },
+          { "fala": "Cada palavra tem um vetor, e a nota de um par é o produto escalar. O treino ajusta os vetores, aos pouquinhos, para que os pares que existem no texto ganhem nota alta.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 310, "txt": "nota do par = produto escalar → probabilidade", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "O truque que deixou isso barato é a amostragem negativa. Para cada par verdadeiro, sorteie cinco palavras quaisquer, como banana e tomada, e ensine o modelo a dar nota baixa para elas.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 400, "txt": "verdadeiro: banana + madura", "tam": 30, "cor": "verde" },
+              { "t": "texto", "x": 90, "y": 450, "txt": "sorteados: banana + tomada, + voo...", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "Em vez de comparar com cinquenta mil palavras, são seis contas por par, mais de oito mil vezes menos trabalho. E contar e prever são parentes: o skip-gram fatora, implicitamente, uma matriz de PMI.",
+            "desenhar": [
+              { "t": "barras", "x": 800, "y": 380, "w": 380, "h": 190, "valores": [50000, 6], "rotulos": ["softmax", "negativa"], "cor": "laranja" },
+              { "t": "texto", "x": 990, "y": 665, "txt": "50.000 ÷ 6 ≈ 8.333 ×", "tam": 30, "anc": "meio", "cor": "laranja" },
+              { "t": "texto", "x": 90, "y": 560, "txt": "skip-gram ≈ fatorar uma PMI", "tam": 30, "cor": "azul" },
+              { "t": "texto", "x": 90, "y": 610, "txt": "GloVe: conta tudo, depois ajusta", "tam": 30, "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Rei menos homem mais mulher",
+        "beats": [
+          { "fala": "O resultado mais famoso do word2vec foi a aritmética de significados: rei, menos homem, mais mulher, cai perto de rainha.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 210, "txt": "rei − homem + mulher ≈ rainha", "tam": 46, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Com dois eixos inventados, realeza e masculino: rei tem muita realeza e é masculino. Homem é masculino, com pouca realeza. Mulher e rainha ficam do lado de baixo.",
+            "desenhar": [
+              { "t": "linha", "de": [200, 450], "para": [640, 450], "cor": "cinza" },
+              { "t": "linha", "de": [200, 260], "para": [200, 680], "cor": "cinza" },
+              { "t": "texto", "x": 640, "y": 485, "txt": "realeza", "tam": 24, "anc": "fim", "cor": "cinza" },
+              { "t": "circulo", "x": 560, "y": 275, "d": 14, "preench": true },
+              { "t": "texto", "x": 578, "y": 283, "txt": "rei", "tam": 26 },
+              { "t": "circulo", "x": 280, "y": 250, "d": 14, "preench": true },
+              { "t": "texto", "x": 298, "y": 258, "txt": "homem", "tam": 26 },
+              { "t": "circulo", "x": 280, "y": 625, "d": 14, "preench": true },
+              { "t": "texto", "x": 298, "y": 633, "txt": "mulher", "tam": 26 },
+              { "t": "circulo", "x": 560, "y": 600, "d": 14, "preench": true },
+              { "t": "texto", "x": 578, "y": 600, "txt": "rainha", "tam": 26 }
+            ] },
+          { "fala": "A conta dá zero vírgula nove e menos zero vírgula oito. O vizinho mais próximo é rainha, com cosseno zero vírgula noventa e nove. Mulher vem depois, com zero vírgula oitenta e quatro.",
+            "desenhar": [
+              { "t": "circulo", "x": 560, "y": 650, "d": 18, "cor": "verde", "preench": true },
+              { "t": "texto", "x": 578, "y": 665, "txt": "conta", "tam": 26, "cor": "verde" },
+              { "t": "texto", "x": 760, "y": 330, "txt": "cos com rainha   0,99", "tam": 30, "cor": "verde" },
+              { "t": "texto", "x": 760, "y": 380, "txt": "cos com mulher   0,84", "tam": 30 },
+              { "t": "texto", "x": 760, "y": 430, "txt": "cos com rei      0,18", "tam": 30 }
+            ] },
+          { "fala": "Mas cuidado. Os testes clássicos tiram da lista as palavras da pergunta; sem isso, a resposta costuma ser o próprio rei. E a aritmética aprende preconceitos: homem está para programador assim como mulher está para dona de casa.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 790, "y": 540, "s": 0.5, "cor": "laranja" },
+              { "t": "texto", "x": 850, "y": 535, "txt": "exclui as da pergunta", "tam": 28, "cor": "laranja" },
+              { "t": "texto", "x": 850, "y": 585, "txt": "aprende vieses (2016)", "tam": 28, "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O banco da praça e o banco de dados",
+        "beats": [
+          { "fala": "Dentro de um LLM, a tabela de embeddings da aula um ponto um aprende junto com o modelo inteiro. Tokens usados de forma parecida ganham linhas parecidas.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 340, "h": 170, "rot": "tabela V × d", "tam": 30 },
+              { "t": "texto", "x": 260, "y": 405, "txt": "aprende junto com o modelo", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Mas essa tabela tem um vetor por token, e só. E banco pode ser o assento da praça, o banco que aprova o crédito ou o banco de dados que caiu de novo.",
+            "desenhar": [
+              { "t": "texto", "x": 500, "y": 220, "txt": "sentei no banco da praça", "tam": 30 },
+              { "t": "texto", "x": 500, "y": 280, "txt": "o banco aprovou o crédito", "tam": 30 },
+              { "t": "texto", "x": 500, "y": 340, "txt": "o banco de dados caiu", "tam": 30, "cor": "azul" }
+            ] },
+          { "fala": "Nas camadas do transformer, cada vetor se mistura com o das palavras em volta. O banco da praça vira assento; o de dados, sistema. É o embedding contextual, assunto da aula um ponto três.",
+            "desenhar": [
+              { "t": "seta", "de": [875, 212], "para": [1000, 212], "cor": "verde" },
+              { "t": "texto", "x": 1010, "y": 222, "txt": "assento", "tam": 28, "cor": "verde" },
+              { "t": "seta", "de": [890, 272], "para": [1000, 272], "cor": "verde" },
+              { "t": "texto", "x": 1010, "y": 282, "txt": "instituição", "tam": 28, "cor": "verde" },
+              { "t": "seta", "de": [830, 332], "para": [1000, 332], "cor": "verde" },
+              { "t": "texto", "x": 1010, "y": 342, "txt": "sistema", "tam": 28, "cor": "verde" }
+            ] },
+          { "fala": "Para busca, não se usa o LLM, e sim modelos de embedding, treinados para pôr textos parecidos perto. A Anthropic não tem um modelo próprio e indica os da Voyage.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 540, "txt": "busca: modelo de embedding ≠ LLM", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "laranja" },
+              { "t": "texto", "x": 640, "y": 610, "txt": "a Anthropic indica a Voyage AI", "tam": 30, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Frases inteiras",
+        "beats": [
+          { "fala": "Para frases, a linha de base é a média dos vetores das palavras. Mas normalize cada palavra antes: se a banana tem um vetor dez vezes mais longo, ela domina a frase.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "[10, 0] + [0, 1] → [0,99; 0,10]", "tam": 30, "cor": "vermelho" },
+              { "t": "texto", "x": 90, "y": 270, "txt": "normalizando antes → [0,71; 0,71]", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "A média ignora a ordem e a negação. Em dois mil e dezenove, o Sentence-BERT treinou um modelo que gera um vetor por frase. O artigo dá a conta: dez mil frases são cinquenta milhões de pares. Lendo par a par, sessenta e cinco horas. Com um vetor por frase, cerca de cinco segundos.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 360, "txt": "Sentence-BERT (2019): 1 vetor por frase", "tam": 30, "fonte": "tit" },
+              { "t": "texto", "x": 90, "y": 410, "txt": "10.000 frases → 50 milhões de pares", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 460, "txt": "par a par: 65 h · um vetor por frase: 5 s", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "O treino é contrastivo, um jogo de encontre o par. Num lote de trinta e duas perguntas, cada uma tem um trecho certo e trinta e um errados. O treino aproxima o certo e afasta os outros.",
+            "desenhar": [
+              { "t": "icone", "nome": "check", "x": 860, "y": 380, "s": 0.5, "cor": "verde" },
+              { "t": "texto", "x": 860, "y": 470, "txt": "1 certo", "tam": 28, "anc": "meio", "cor": "verde" },
+              { "t": "icone", "nome": "xis", "x": 1060, "y": 380, "s": 0.5, "cor": "vermelho" },
+              { "t": "texto", "x": 1060, "y": 470, "txt": "31 errados", "tam": 28, "anc": "meio", "cor": "vermelho" }
+            ] },
+          { "fala": "Nos modelos atuais, como os da Voyage, você diz se o texto é consulta ou documento, com o parâmetro input type. A pergunta curta e o documento longo ganham tratamentos diferentes.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 610, "txt": "input_type: \"query\" ou \"document\"", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A biblioteca: indexar e consultar",
+        "beats": [
+          { "fala": "Toda busca semântica tem duas fases, como uma biblioteca. Indexar: cortar os documentos, calcular um vetor para cada trecho e guardar, junto com a fonte e as permissões.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 130, "y": 240, "s": 0.55 },
+              { "t": "seta", "de": [180, 240], "para": [280, 240] },
+              { "t": "icone", "nome": "banco", "x": 330, "y": 240, "s": 0.55 },
+              { "t": "texto", "x": 390, "y": 252, "txt": "indexar", "tam": 30 }
+            ] },
+          { "fala": "Consultar: calcular o vetor da pergunta, comparar e ficar com os mais próximos. A forma exata compara com todos: um milhão de vetores de mil e vinte e quatro dimensões dá um bilhão de multiplicações por consulta.",
+            "desenhar": [
+              { "t": "icone", "nome": "lupa", "x": 130, "y": 370, "s": 0.55 },
+              { "t": "seta", "de": [180, 370], "para": [280, 370] },
+              { "t": "texto", "x": 300, "y": 382, "txt": "consultar: top-k", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 470, "txt": "exata: ≈ 1 bilhão de contas", "tam": 28, "cor": "laranja" }
+            ] },
+          { "fala": "Para ir mais rápido, o índice HNSW funciona como a malha viária: rodovias com poucas cidades no topo, avenidas no meio, ruas embaixo. A busca desce de camada em camada. O preço é poder errar um vizinho, o que se mede pelo recall.",
+            "desenhar": [
+              { "t": "texto", "x": 980, "y": 200, "txt": "rodovias", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "linha", "de": [780, 220], "para": [1180, 220] },
+              { "t": "circulo", "x": 800, "y": 220, "d": 14, "preench": true },
+              { "t": "circulo", "x": 1120, "y": 220, "d": 14, "preench": true },
+              { "t": "texto", "x": 980, "y": 300, "txt": "avenidas", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "linha", "de": [780, 320], "para": [1180, 320] },
+              { "t": "circulo", "x": 800, "y": 320, "d": 14, "preench": true },
+              { "t": "circulo", "x": 960, "y": 320, "d": 14, "preench": true },
+              { "t": "circulo", "x": 1120, "y": 320, "d": 14, "preench": true },
+              { "t": "texto", "x": 980, "y": 400, "txt": "ruas", "tam": 24, "anc": "meio", "cor": "cinza" },
+              { "t": "linha", "de": [780, 420], "para": [1180, 420] },
+              { "t": "circulo", "x": 800, "y": 420, "d": 14, "preench": true },
+              { "t": "circulo", "x": 880, "y": 420, "d": 14, "preench": true },
+              { "t": "circulo", "x": 960, "y": 420, "d": 14, "preench": true },
+              { "t": "circulo", "x": 1040, "y": 420, "d": 14, "preench": true },
+              { "t": "circulo", "x": 1120, "y": 420, "d": 14, "preench": true },
+              { "t": "texto", "x": 980, "y": 480, "txt": "recall@10 = 9/10 = 90%", "tam": 28, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "E a memória? Um milhão de vetores de mil e vinte e quatro números em float ocupam quatro vírgula um gigabytes. Em int oito, um gigabyte. Em binário, cento e vinte e oito megabytes.",
+            "desenhar": [
+              { "t": "barras", "x": 90, "y": 520, "w": 500, "h": 120, "valores": [4096, 1024, 128], "rotulos": ["float32", "int8", "binário"], "cor": "laranja" },
+              { "t": "texto", "x": 700, "y": 600, "txt": "4,1 GB · 1,0 GB · 128 MB", "tam": 34, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A busca em SQL, no DuckDB",
+        "beats": [
+          { "fala": "No DuckDB, o vetor é uma coluna de tamanho fixo, e a busca vira uma consulta SQL comum, que pode juntar e filtrar como qualquer outra.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 1100, "h": 230 },
+              { "t": "texto", "x": 120, "y": 240, "txt": "SELECT id, frase,", "tam": 30 },
+              { "t": "texto", "x": 120, "y": 285, "txt": "  array_cosine_similarity(vetor, ?::FLOAT[8]) AS sim", "tam": 30 },
+              { "t": "texto", "x": 120, "y": 330, "txt": "FROM lab.frases_vetores WHERE categoria = 'frutas'", "tam": 30 }
+            ] },
+          { "fala": "O vetor da pergunta entra como parâmetro, o ponto de interrogação, e nunca colado no texto do SQL. O banco calcula o cosseno de cada linha e ordena.",
+            "desenhar": [
+              { "t": "marca", "x": 612, "y": 262, "w": 160, "h": 30 },
+              { "t": "texto", "x": 120, "y": 375, "txt": "ORDER BY sim DESC, id LIMIT 5", "tam": 30, "cor": "azul" }
+            ] },
+          { "fala": "Cuidado com o vetor nulo. No DuckDB que testamos, o cosseno com um vetor só de zeros deu menos um, e não zero. Trate o caso antes de consultar.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 150, "y": 520, "s": 0.5, "cor": "vermelho" },
+              { "t": "texto", "x": 220, "y": 535, "txt": "vetor nulo no DuckDB 1.5.1 → −1", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "Para bases grandes, a extensão vss cria um índice HNSW dentro do DuckDB. Ela é experimental, e a documentação não recomenda o índice persistido em produção.",
+            "desenhar": [
+              { "t": "texto", "x": 220, "y": 630, "txt": "vss: índice HNSW, experimental", "tam": 32, "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Onde a busca engana",
+        "beats": [
+          { "fala": "Embeddings medem parecido, e parecido não é certo. Laranja azeda e laranja não azeda têm quase o mesmo vetor: a negação é uma palavra entre muitas.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "negação: “não azeda” ≈ “azeda”", "tam": 32 }
+            ] },
+          { "fala": "Quente e gelado aparecem com café, copo e bar. Para a distribuição, são parentes. No lab, os dois ficam com cosseno de zero vírgula noventa e oito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 290, "txt": "antônimos: quente ≈ gelado (0,98)", "tam": 32 }
+            ] },
+          { "fala": "Números e datas pesam pouco. Receita de março e receita de maio ficam quase no mesmo ponto. Num cache semântico, a resposta de março responde à pergunta de maio.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 360, "txt": "datas: receita de março ≈ de maio", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "E a correspondência exata se perde: no lab, a frase a bateria do celular acabou fica só em quinto lugar para bateria acabou. A saída é a busca híbrida, por palavras e por vetores.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 430, "txt": "exata: “bateria acabou” em 5º lugar", "tam": 32 },
+              { "t": "texto", "x": 640, "y": 530, "txt": "busca híbrida = lexical + vetorial", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "Por fim, trocar o modelo exige recalcular todos os vetores, porque cada modelo tem o seu espaço. Guarde, com cada vetor, o modelo e a versão que o geraram.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 150, "y": 620, "s": 0.5, "cor": "laranja" },
+              { "t": "texto", "x": 220, "y": 635, "txt": "trocou o modelo? reindexe tudo", "tam": 34, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Embeddings no agente de dados",
+        "beats": [
+          { "fala": "Num agente de dados, os embeddings aparecem em vários lugares. O primeiro é o catálogo semântico: duas mil tabelas com trinta colunas dão sessenta mil descrições.",
+            "desenhar": [
+              { "t": "icone", "nome": "robo", "x": 140, "y": 250, "s": 0.7 },
+              { "t": "texto", "x": 230, "y": 240, "txt": "2.000 tabelas × 30 colunas = 60.000", "tam": 30 }
+            ] },
+          { "fala": "Com quarenta tokens cada, são dois milhões e quatrocentos mil tokens. Não cabe na janela, e nem deveria. A busca entrega as vinte colunas mais próximas, uns oitocentos tokens. E há mais: RAG, deduplicação, agrupamento, roteamento, memória e cache semântico.",
+            "desenhar": [
+              { "t": "texto", "x": 230, "y": 290, "txt": "× 40 tokens = 2,4 milhões → busca → 800", "tam": 30, "cor": "verde" },
+              { "t": "lista", "x": 120, "y": 390, "tam": 28, "itens": ["RAG · deduplicação · agrupamento", "roteamento · memória · cache semântico"] }
+            ] },
+          { "fala": "A regra de projeto: a busca semântica encontra candidatos, e o SQL, os filtros e as validações decidem. Datas, valores e identificadores nunca passam só pela similaridade.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 560, "txt": "embedding encontra · SQL decide", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Agora, mãos à obra. No lab, você constrói as contas com vetores, os embeddings por contagem e uma busca semântica que roda dentro do DuckDB.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "lab: NumPy + DuckDB, do zero", "tam": 36, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "leituras": [
+    { "titulo": "Embeddings (documentação do Claude)", "url": "https://platform.claude.com/docs/pt/build-with-claude/embeddings", "idioma": "pt", "nota": "modelos da Voyage, input_type, normalização, quantização e truncamento Matryoshka" },
+    { "titulo": "Hugging Face, curso de LLM: Busca semântica com o FAISS", "url": "https://huggingface.co/learn/llm-course/pt/chapter5/6", "idioma": "pt", "nota": "embeddings de um modelo de frase e um índice vetorial, em código" },
+    { "titulo": "Busca vetorial no Azure AI Search (visão geral)", "url": "https://learn.microsoft.com/pt-br/azure/search/vector-search-overview", "idioma": "pt", "nota": "indexação, consulta, vizinhos aproximados e busca híbrida num serviço real" },
+    { "titulo": "Jay Alammar: The Illustrated Word2vec", "url": "https://jalammar.github.io/illustrated-word2vec/", "idioma": "en", "nota": "skip-gram e amostragem negativa com figuras; o melhor complemento visual da seção 8" },
+    { "titulo": "Mikolov et al. (2013): Efficient Estimation of Word Representations in Vector Space", "url": "https://arxiv.org/abs/1301.3781", "idioma": "en", "nota": "o artigo do word2vec" },
+    { "titulo": "Reimers e Gurevych (2019): Sentence-BERT", "url": "https://arxiv.org/abs/1908.10084", "idioma": "en", "nota": "de onde vêm a conta das 65 horas contra 5 segundos e o mean pooling" },
+    { "titulo": "DuckDB: funções de ARRAY", "url": "https://duckdb.org/docs/stable/sql/functions/array", "idioma": "en", "nota": "array_cosine_similarity e as outras funções usadas no lab" },
+    { "titulo": "Bolukbasi et al. (2016): Man is to Computer Programmer as Woman is to Homemaker?", "url": "https://arxiv.org/abs/1607.06520", "idioma": "en", "nota": "o artigo clássico sobre viés em embeddings" }
+  ],
+  "quiz": [
+    { "topico": "Cosseno à mão", "secao": "s-proximidade",
+      "pergunta": "Qual é o cosseno entre a = [2, 1] e b = [1, 2]?",
+      "opcoes": ["0,8", "4", "0,5", "1,25"],
+      "correta": 0, "explicacao": "a · b = 2×1 + 1×2 = 4; |a| = |b| = √5; cos = 4 / (√5 × √5) = 4/5 = 0,8." },
+    { "topico": "Por que o cosseno", "secao": "s-proximidade",
+      "pergunta": "Dois documentos tratam do mesmo assunto, mas um é dez vezes mais longo e o vetor de contagens dele é dez vezes mais comprido. Por que o cosseno é a medida certa para compará-los com a pergunta?",
+      "opcoes": ["Porque o cosseno é mais rápido de calcular que a distância", "Porque o cosseno favorece os documentos longos, que têm mais informação", "Porque o cosseno depende só da direção do vetor, e não do comprimento", "Porque a distância euclidiana não funciona com mais de três dimensões"],
+      "correta": 2, "explicacao": "Esticar um vetor não muda o cosseno (10 × banana continua com 0,942 em relação à uva), enquanto a distância e o produto escalar crescem com o comprimento." },
+    { "topico": "One-hot", "secao": "s-onehot",
+      "pergunta": "Num vocabulário com vetores one-hot, quanto vale o cosseno entre \"banana\" e \"uva\"?",
+      "opcoes": ["1, porque as duas são frutas", "0, como entre quaisquer duas palavras diferentes", "0,5, a média entre igual e diferente", "Depende do tamanho do vocabulário"],
+      "correta": 1, "explicacao": "Cada palavra tem o 1 numa posição diferente, então o produto escalar entre duas palavras diferentes é sempre 0. O one-hot não tem nenhuma noção de semelhança." },
+    { "topico": "Janela de coocorrência", "secao": "s-distribucional",
+      "pergunta": "Com as frases \"banana madura\" e \"uva doce\" e janela 2, quanto vale a contagem de madura com uva?",
+      "opcoes": ["1, porque estão a uma posição de distância no texto corrido", "2, porque a janela é 2", "1, porque a matriz é simétrica", "0, porque a janela não atravessa o fim da frase"],
+      "correta": 3, "explicacao": "A contagem é feita frase por frase. \"madura\" termina a primeira frase e \"uva\" começa a segunda: elas nunca estão na mesma janela. Esse é um dos testes do lab." },
+    { "topico": "PMI", "secao": "s-ppmi",
+      "pergunta": "Numa matriz com total 60, um par tem contagem 6, a linha da palavra soma 10 e a coluna do contexto soma 12. Qual é a PMI (log na base 2)?",
+      "opcoes": ["0,5", "Cerca de 1,58", "3", "Cerca de 2,58"],
+      "correta": 1, "explicacao": "Razão = 6 × 60 / (10 × 12) = 360 / 120 = 3, ou seja, três vezes o acaso. PMI = log2(3) ≈ 1,58." },
+    { "topico": "PPMI e palavras comuns", "secao": "s-ppmi",
+      "pergunta": "No exemplo da Loja Aurora, \"comprei\" é o contexto com a maior contagem da banana (5), mas a PPMI dele é só 0,03. Por quê?",
+      "opcoes": ["Porque comprei aparece com todas as palavras, e banana aparece com ele praticamente na proporção do acaso", "Porque a PPMI zera toda contagem maior que 4", "Porque comprei é uma stopword", "Porque a banana deveria aparecer mais com madura"],
+      "correta": 0, "explicacao": "5 × 49 / (12 × 20) ≈ 1,02: quase exatamente o esperado pelo acaso, logo PMI ≈ 0. Uma palavra que aparece com tudo não caracteriza ninguém." },
+    { "topico": "SVD e generalização", "secao": "s-svd",
+      "pergunta": "No lab, com a SVD para 8 dimensões, a busca por \"uva doce\" devolve frases de fruta que não contêm nem \"uva\" nem \"doce\", e a única frase com \"uva\" fica fora do top 5. O que isso mostra?",
+      "opcoes": ["Que a SVD tem um erro de implementação", "Que o cosseno não funciona com vetores de 8 dimensões", "Que a compressão juntou as frutas num mesmo tema: generaliza bem, mas perde a identidade da palavra", "Que a busca precisa de mais frases de treino com a palavra uva"],
+      "correta": 2, "explicacao": "Comprimir é generalizar: com poucos temas, todas as frutas viram quase o mesmo ponto. A busca acha o assunto, mas perde a correspondência exata, o argumento para a busca híbrida." },
+    { "topico": "Amostragem negativa", "secao": "s-word2vec",
+      "pergunta": "Para que serve a amostragem negativa no word2vec?",
+      "opcoes": ["Para remover do corpus as frases com palavras negativas", "Para gerar vetores com valores negativos", "Para treinar só com palavras raras", "Para evitar comparar cada par com o vocabulário inteiro: o modelo aprende a separar o par verdadeiro de alguns pares sorteados"],
+      "correta": 3, "explicacao": "Com 5 negativos, são 6 produtos escalares por par em vez de 50 mil: mais de 8 mil vezes menos conta, com vetores de boa qualidade." },
+    { "topico": "Embeddings contextuais", "secao": "s-llm",
+      "pergunta": "Por que um único vetor estático para \"banco\" é um problema, e como os LLMs resolvem isso?",
+      "opcoes": ["Porque \"banco\" tem muitos tokens; os LLMs usam um vocabulário maior", "Porque o vetor estático mistura os sentidos (assento, instituição, banco de dados); nas camadas de atenção, cada vetor absorve as palavras em volta e vira contextual", "Porque vetores estáticos não podem ser normalizados", "Porque o vetor de \"banco\" é sempre nulo"],
+      "correta": 1, "explicacao": "A tabela dá um vetor por token. As camadas do transformer misturam cada posição com as outras (Aula 1.3), e o mesmo token termina com vetores diferentes em frases diferentes." },
+    { "topico": "input_type", "secao": "s-frases",
+      "pergunta": "Numa base de conhecimento com embeddings da Voyage, como usar o parâmetro input_type?",
+      "opcoes": ["\"document\" para indexar os trechos e \"query\" para a pergunta do usuário", "\"query\" para tudo, porque a busca é feita com perguntas", "Omitir, porque os vetores já saem normalizados", "\"document\" para tudo, para os vetores ficarem comparáveis"],
+      "correta": 0, "explicacao": "A busca é assimétrica: o serviço acrescenta um prefixo diferente para consultas e para documentos, e a documentação pede para não omitir o parâmetro em tarefas de recuperação." },
+    { "topico": "Memória do índice", "secao": "s-busca",
+      "pergunta": "Quanto ocupam 2 milhões de vetores de 1024 dimensões quantizados em int8 (sem contar índice e textos)?",
+      "opcoes": ["Cerca de 8,2 GB", "Cerca de 256 MB", "Cerca de 1 GB", "Cerca de 2 GB"],
+      "correta": 3, "explicacao": "2.000.000 × 1024 × 1 byte = 2.048.000.000 bytes ≈ 2 GB. Em float32 seriam 8,2 GB (4 vezes mais); em binário, 256 MB." },
+    { "topico": "Cache semântico", "secao": "s-agentes",
+      "pergunta": "Um cache semântico de um agente devolveu a receita de março para a pergunta \"receita de maio na loja Centro\". Qual é a correção certa?",
+      "opcoes": ["Subir o limiar de cosseno de 0,95 para 0,99", "Trocar para um modelo de embedding com mais dimensões", "Extrair os parâmetros (métrica, período, loja) e usá-los como parte exata da chave; o embedding só compara perguntas com os mesmos parâmetros", "Desligar o cache para perguntas em português"],
+      "correta": 2, "explicacao": "Datas e números pesam pouco no vetor, e nenhum limiar resolve isso com segurança. O que precisa ser exato vira chave ou filtro, e a similaridade decide só o resto." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-1-2",
+    "comando": "corrige a aula 1.2",
+    "missao": [
+      { "titulo": "As contas com vetores", "html": "<p>Abra <code>labs/aula-1-2/vetores.py</code> e implemente <code>norma</code>, <code>normalizar</code>, <code>cosseno</code>, <code>matriz_cosseno</code> e <code>top_k</code>, seguindo as seções 2 e 3 do texto. Use o Claude Code como par, mas entenda cada linha: a análise do Claude na correção olha o seu código.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-2 -k vetores</pre><p>Os testes usam o exemplo da aula (cosseno de banana e uva = 0,9417) e pegam os erros mais comuns: NaN com vetor nulo e <code>argsort</code> na ordem errada.</p>" },
+      { "titulo": "Embeddings por contagem", "html": "<p>Em <code>labs/aula-1-2/embeddings.py</code>, implemente <code>coocorrencia</code>, <code>ppmi</code>, <code>reduzir</code>, <code>vizinhos</code> e <code>vetor_frase</code> (seções 5 a 7 e 10). A <code>tokenizar</code> já vem pronta.</p><pre>uv run pytest aula-1-2 -k embeddings</pre><p>Os testes conferem a matriz 4 × 5 da seção 6 (PPMI de banana com madura = 1,445), a fronteira entre frases, a SVD sem depender de sinais e a média normalizada. No fim, treinam no corpus de 2.000 frases e exigem que os 5 vizinhos de banana sejam as outras frutas.</p>" },
+      { "titulo": "Treine e grave no DuckDB", "html": "<pre>uv run aula-1-2/gravar_duckdb.py</pre><p>O script gera o corpus sintético, chama as suas funções (janela 2, k = 8) e grava <code>lab.palavras_vetores</code> e <code>lab.frases_vetores</code>, com a coluna <code>vetor FLOAT[8]</code>. Leia a saída: quanto da energia os 8 temas guardam? Quem são os vizinhos de <code>doce</code> e de <code>quente</code>?</p>" },
+      { "titulo": "A busca em SQL", "html": "<p>Implemente <code>carregar_palavras</code> e <code>buscar_sql</code> em <code>labs/aula-1-2/buscar.py</code>, com <code>array_cosine_similarity</code> e o vetor como parâmetro (seção 12). Depois, teste consultas suas:</p><pre>uv run aula-1-2/buscar.py \"uva doce\"\nuv run aula-1-2/buscar.py \"bateria acabou\"\nuv run aula-1-2/buscar.py \"café quente\"\nuv run aula-1-2/buscar.py \"pitaya\"</pre><p>Os testes conferem que o top 5 do SQL é igual ao do NumPy, que uma consulta sem palavra conhecida devolve lista vazia e que \"uva doce\" traz só frases de fruta, com pelo menos uma sem nenhuma das duas palavras.</p>" },
+      { "titulo": "Relatório e entrega", "html": "<p>Escreva <code>labs/aula-1-2/RELATORIO.md</code> com as seções <code>## Vizinhos</code>, <code>## Busca</code> e <code>## Limites</code>. Na última, mostre pelo menos dois casos concretos que você testou e que falharam ou enganaram (negação, antônimos, palavra fora do vocabulário, números, correspondência exata), com a explicação pela seção 13.</p><pre>uv run pytest aula-1-2</pre><p>Depois, no Claude Code: <strong>corrige a aula 1.2</strong>.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "contas com vetores, coocorrência, PPMI, SVD, vizinhos, vetor de frase, tabelas gravadas, busca em SQL igual à do NumPy e relatório com as três seções"],
+      ["Análise do Claude", "30%", "código vetorizado e seguro (vetor nulo, SQL com parâmetro), leitura dos resultados ligada à hipótese distribucional, à PPMI e à SVD, e limites com evidência e proposta de solução"]
+    ]
+  }
+}

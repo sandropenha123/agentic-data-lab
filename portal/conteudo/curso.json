@@ -76,12 +76,14 @@
         {
           "id": "1-2",
           "titulo": "Embeddings: significado como coordenadas",
-          "resumo": "Vetores, tabela de embeddings, similaridade de cosseno com números, analogias, embeddings de frase e busca semântica. Lab: busca vetorial com NumPy e DuckDB."
+          "resumo": "Vetores, tabela de embeddings, similaridade de cosseno com números, analogias, embeddings de frase e busca semântica. Lab: busca vetorial com NumPy e DuckDB.",
+          "liberada": true
         },
         {
           "id": "1-3",
           "titulo": "Dentro do transformer: atenção",
-          "resumo": "Posição, consultas, chaves e valores com números pequenos, softmax, máscara causal, múltiplas cabeças, camadas e conexões residuais. Lab: atenção em NumPy."
+          "resumo": "Posição, consultas, chaves e valores com números pequenos, softmax, máscara causal, múltiplas cabeças, camadas e conexões residuais. Lab: atenção em NumPy.",
+          "liberada": true
         },
         {
           "id": "1-4",

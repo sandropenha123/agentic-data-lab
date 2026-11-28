@@ -1,0 +1,559 @@
+{
+  "id": "1-3",
+  "modulo": "1",
+  "titulo": "Dentro do transformer: atenção",
+  "horas": 3,
+  "objetivos": [
+    "Calcular uma atenção à mão (notas, escala, softmax e média ponderada) e explicar os papéis de consulta, chave e valor",
+    "Implementar em NumPy a softmax estável, a máscara causal, a atenção, a codificação posicional, várias cabeças, o KV cache e um bloco com conexões residuais",
+    "Contar os parâmetros de um transformer pequeno e estimar como o custo cresce com o tamanho do contexto",
+    "Traduzir o funcionamento da atenção em regras de projeto para agentes: tamanho e ordem do contexto e cache de prompt"
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "Da tabela à frase",
+        "beats": [
+          { "fala": "Nas duas últimas aulas, o texto virou ids, e cada id virou um vetor da tabela de embeddings. Uma frase de cinco tokens entra no modelo como uma matriz de cinco linhas.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 170, "h": 56, "rot": "sentei", "tam": 26 },
+              { "t": "caixa", "x": 280, "y": 190, "w": 170, "h": 56, "rot": "no", "tam": 26 },
+              { "t": "caixa", "x": 470, "y": 190, "w": 170, "h": 56, "rot": "banco", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 660, "y": 190, "w": 170, "h": 56, "rot": "da", "tam": 26 },
+              { "t": "caixa", "x": 850, "y": 190, "w": 170, "h": 56, "rot": "praça", "tam": 26 },
+              { "t": "seta", "de": [555, 260], "para": [555, 330], "rotulo": "tabela" },
+              { "t": "caixa", "x": 255, "y": 340, "w": 600, "h": 130, "rot": "matriz 5 × 768", "tam": 32 }
+            ] },
+          { "fala": "O primeiro problema: cada linha foi lida sem olhar as vizinhas. O banco de sentei no banco e o de paguei o boleto no banco recebem exatamente o mesmo vetor.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 540, "txt": "1. banco = o mesmo vetor em qualquer frase", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "O segundo: a matriz não diz nada sobre a ordem. O cliente processou a loja e a loja processou o cliente teriam as mesmas linhas, só embaralhadas.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 595, "txt": "2. a ordem não aparece em lugar nenhum", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "Em dois mil e dezessete, o transformer resolveu os dois com duas peças: uma informação de posição, somada a cada vetor, e a atenção, em que cada token consulta os outros.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 670, "txt": "transformer (2017): posição + atenção", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Antes: ler em fila",
+        "beats": [
+          { "fala": "Antes, o padrão eram as redes recorrentes. Elas liam um token por vez e guardavam tudo num único vetor de memória, como resumir um relatório de cinquenta páginas num post-it.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 110, "h": 50, "rot": "o", "tam": 26 },
+              { "t": "caixa", "x": 215, "y": 190, "w": 150, "h": 50, "rot": "pedido", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 380, "y": 190, "w": 110, "h": 50, "rot": "que", "tam": 26 },
+              { "t": "caixa", "x": 505, "y": 190, "w": 110, "h": 50, "rot": "…", "tam": 26 },
+              { "t": "caixa", "x": 630, "y": 190, "w": 150, "h": 50, "rot": "chegou", "tam": 26, "cor": "azul" },
+              { "t": "caixa", "x": 920, "y": 180, "w": 220, "h": 110, "rot": "memória", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "Numa frase como o pedido que o cliente de Curitiba fez na terça passada chegou, ligar chegou a pedido exige que a informação sobreviva a uma dúzia de reescritas do post-it.",
+            "desenhar": [
+              { "t": "seta", "de": [705, 250], "para": [290, 250], "curva": 60, "cor": "vermelho" },
+              { "t": "texto", "x": 90, "y": 390, "txt": "uma dúzia de reescritas no caminho", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "E o treino não paralelizava: para calcular o passo cem, era preciso ter calculado o noventa e nove.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 460, "txt": "o passo 100 espera o 99", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "A atenção troca o post-it por acesso direto. Cada posição consulta qualquer outra numa única operação, e todas são calculadas ao mesmo tempo, do jeito que as placas de vídeo gostam.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 600, "txt": "atenção = acesso direto, tudo em paralelo", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Posição: os ponteiros do relógio",
+        "beats": [
+          { "fala": "A atenção compara todos com todos e não sabe o que vem antes. Por isso, soma-se a cada token um vetor de posição, do mesmo tamanho.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 210, "txt": "token + posição", "tam": 40, "fonte": "tit" }
+            ] },
+          { "fala": "O artigo original usa senos e cossenos, como um relógio com vários ponteiros: cada par de colunas gira numa velocidade. Lendo todos os ponteiros juntos, você sabe a posição.",
+            "desenhar": [
+              { "t": "circulo", "x": 200, "y": 370, "d": 150 },
+              { "t": "seta", "de": [200, 370], "para": [255, 320], "cor": "azul" },
+              { "t": "texto", "x": 200, "y": 485, "txt": "rápido", "tam": 26, "anc": "meio" },
+              { "t": "circulo", "x": 410, "y": 370, "d": 150 },
+              { "t": "seta", "de": [410, 370], "para": [410, 300], "cor": "verde" },
+              { "t": "texto", "x": 410, "y": 485, "txt": "médio", "tam": 26, "anc": "meio" },
+              { "t": "circulo", "x": 620, "y": 370, "d": 150 },
+              { "t": "seta", "de": [620, 370], "para": [690, 375], "cor": "laranja" },
+              { "t": "texto", "x": 620, "y": 485, "txt": "lento", "tam": 26, "anc": "meio" }
+            ] },
+          { "fala": "Com quatro colunas, a posição um vale zero vírgula oitenta e quatro, zero vírgula cinquenta e quatro, zero vírgula zero um e um. O primeiro ponteiro corre; o segundo quase não sai do lugar.",
+            "desenhar": [
+              { "t": "texto", "x": 760, "y": 340, "txt": "pos 1: [0,84; 0,54; 0,01; 1,00]", "tam": 26 },
+              { "t": "texto", "x": 760, "y": 390, "txt": "pos 2: [0,91; −0,42; 0,02; 1,00]", "tam": 26 }
+            ] },
+          { "fala": "Outra opção é aprender uma tabela de posições. O GPT-2 tinha mil e vinte e quatro linhas, e por isso não conseguia ler textos mais longos que isso.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 580, "txt": "aprendida: 1.024 posições, e acabou", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "Muitos modelos recentes usam a RoPE, que gira a consulta e a chave pela posição. Girar os dois pelo mesmo ângulo não muda o produto escalar, então sobra só a distância entre eles.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 650, "txt": "RoPE: posições (2, 5) e (10, 13) dão a mesma nota", "tam": 28, "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A pergunta da atenção",
+        "beats": [
+          { "fala": "Leia: sentei no banco da praça. Para entender banco, você olhou para sentei e para praça. Em o banco aprovou o crédito, olhou para aprovou e crédito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "sentei no banco da praça", "tam": 34 },
+              { "t": "texto", "x": 90, "y": 280, "txt": "o banco aprovou o crédito", "tam": 34 },
+              { "t": "texto", "x": 90, "y": 340, "txt": "o banco de dados caiu", "tam": 34, "cor": "azul" }
+            ] },
+          { "fala": "A atenção faz isso para todas as posições ao mesmo tempo. Para cada token, ela responde: quais outros tokens importam para mim, e quanto de cada um eu trago?",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 435, "txt": "quem importa para mim, e quanto?", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "A resposta é uma lista de pesos que somam um, e um vetor novo: a média ponderada do que cada token tem a oferecer.",
+            "desenhar": [
+              { "t": "barras", "x": 180, "y": 480, "w": 420, "h": 150, "valores": [0.58, 0.14, 0.28], "rotulos": ["sentei", "no", "banco"], "cor": "azul" },
+              { "t": "texto", "x": 700, "y": 560, "txt": "pesos que somam 1", "tam": 32 }
+            ] },
+          { "fala": "Na média da aula um ponto dois, todas as palavras pesavam igual. Aqui, os pesos mudam a cada par: é uma média que decide sozinha onde prestar atenção.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 620, "txt": "uma média que escolhe os pesos", "tam": 32, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A biblioteca: consulta, chave e valor",
+        "beats": [
+          { "fala": "Pense numa biblioteca. Você chega com uma consulta. Cada livro tem uma chave na ficha do catálogo. Os livros com chave parecida com a consulta recebem mais atenção.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 140, "y": 250, "s": 0.7 },
+              { "t": "texto", "x": 220, "y": 230, "txt": "consulta", "tam": 30, "cor": "azul" },
+              { "t": "icone", "nome": "documento", "x": 640, "y": 250, "s": 0.6 },
+              { "t": "texto", "x": 700, "y": 230, "txt": "chave (a ficha)", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "E o que você leva para casa é o valor de cada livro, o conteúdo, na proporção da atenção que ele recebeu.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 280, "txt": "valor (o conteúdo)", "tam": 30, "cor": "verde" },
+              { "t": "seta", "de": [600, 330], "para": [220, 330], "rotulo": "valor × peso", "cor": "verde" }
+            ] },
+          { "fala": "No transformer, cada token faz os três papéis. Três matrizes aprendidas transformam o vetor x de cada posição em consulta, chave e valor.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 430, "txt": "q = x · Wq     k = x · Wk     v = x · Wv", "tam": 32 }
+            ] },
+          { "fala": "Por que três? Porque banco procura quem resolva o seu sentido, sentei anuncia que é uma ação física, e o que sentei entrega é a ideia de assento.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 490, "txt": "procura ≠ anuncia ≠ entrega", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "Junte as consultas, chaves e valores em matrizes, e a atenção inteira cabe numa linha: softmax de Q vezes K transposta, dividido por raiz de d, vezes V.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 610, "txt": "softmax( Q·Kᵀ / √d ) · V", "tam": 48, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Por que dividir por raiz de d",
+        "beats": [
+          { "fala": "O produto escalar soma d parcelas. Com valores aleatórios, as notas se espalham com desvio de raiz de d. Com d igual a sessenta e quatro, oito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "d = 64  →  notas com desvio ≈ √64 = 8", "tam": 34 }
+            ] },
+          { "fala": "Notas tão espalhadas deixam a softmax no tudo ou nada. Num teste, o maior peso deu zero vírgula noventa e oito sem a escala, e zero vírgula trinta e cinco com ela.",
+            "desenhar": [
+              { "t": "barras", "x": 120, "y": 290, "w": 420, "h": 200, "valores": [0.98, 0.35], "rotulos": ["sem escala", "com escala"], "cor": "laranja" },
+              { "t": "texto", "x": 680, "y": 400, "txt": "maior peso: 0,98 → 0,35", "tam": 34, "cor": "laranja" }
+            ] },
+          { "fala": "Peso tudo ou nada quase não muda quando os parâmetros mudam um pouco, e o treino trava. Dividir por oito devolve as notas a uma escala em que a softmax ainda distribui atenção.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "dividir por √d mantém a atenção distribuída", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Conta à mão: sentei no banco",
+        "beats": [
+          { "fala": "Vamos fazer uma atenção à mão, com três tokens e duas dimensões. A consulta de banco é dois e um. As chaves: sentei, um e um. No, zero e um. Banco, um e zero.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 210, "txt": "q(banco) = [2, 1]", "tam": 32, "cor": "azul" },
+              { "t": "texto", "x": 90, "y": 260, "txt": "k: sentei [1, 1] · no [0, 1] · banco [1, 0]", "tam": 30 }
+            ] },
+          { "fala": "As notas: dois mais um, três. Zero mais um, um. Dois mais zero, dois. Divididas por raiz de dois, ficam dois vírgula doze, zero vírgula setenta e um e um vírgula quarenta e um.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 330, "txt": "notas: [3; 1; 2] ÷ 1,414 = [2,12; 0,71; 1,41]", "tam": 30 }
+            ] },
+          { "fala": "A softmax: a exponencial de cada uma, dividida pela soma. Dá zero vírgula cinquenta e oito para sentei, zero vírgula catorze para no e zero vírgula vinte e oito para o próprio banco.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 400, "txt": "pesos: [0,576; 0,140; 0,284]", "tam": 34, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Os valores: sentei entrega assento, um e zero. No não entrega nada. Banco, sozinho, é meio a meio. A média ponderada dá zero vírgula setenta e dois de assento e zero vírgula catorze de finanças.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 470, "txt": "v: sentei [1, 0] · no [0, 0] · banco [0,5; 0,5]", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 530, "txt": "saída = [0,718; 0,142]", "tam": 38, "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "O banco era perfeitamente ambíguo. Depois de uma rodada de atenção, tem cinco vezes mais assento que finanças. Foi a frase que decidiu. Esse é o primeiro teste do lab.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "[0,5; 0,5]  →  [0,72; 0,14]", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Softmax estável",
+        "beats": [
+          { "fala": "A softmax transforma notas em pesos. Um, dois e três viram zero vírgula zero nove, zero vírgula vinte e quatro e zero vírgula sessenta e sete. A exponencial exagera as diferenças.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "softmax([1, 2, 3]) = [0,09; 0,24; 0,67]", "tam": 34 }
+            ] },
+          { "fala": "O perigo é numérico. A exponencial de setecentos e dez já é infinito no computador. Com notas de mil, a versão ingênua dá infinito dividido por infinito: NaN.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 300, "txt": "e^710 = ∞   →   ∞ / ∞ = NaN", "tam": 36, "cor": "vermelho" }
+            ] },
+          { "fala": "A saída: subtrair a mesma constante de todas as notas não muda a softmax, porque o fator aparece em cima e embaixo e se cancela.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 380, "txt": "softmax(x − c) = softmax(x)", "tam": 38, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Use o máximo da linha. Mil, mil e um e mil e dois viram menos dois, menos um e zero. Nenhuma exponencial passa de um, e o resultado é o mesmo de antes.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 460, "txt": "[1000, 1001, 1002] − 1002 = [−2, −1, 0]", "tam": 32 },
+              { "t": "texto", "x": 90, "y": 530, "txt": "= [0,09; 0,24; 0,67], sem overflow", "tam": 32, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Máscara causal: ninguém olha o futuro",
+        "beats": [
+          { "fala": "O modelo aprende a prever o próximo token. Se a posição três pudesse ver a quatro, seria uma prova com o gabarito na carteira ao lado.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 140, "y": 230, "s": 0.6 },
+              { "t": "texto", "x": 220, "y": 245, "txt": "prova com o gabarito ao lado", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "A máscara causal tapa o gabarito. Antes da softmax, as notas do futuro viram menos infinito, e a softmax as transforma em zero. Sobra o triângulo de baixo.",
+            "desenhar": [
+              { "t": "caixa", "x": 480, "y": 300, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 560, "y": 300, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 640, "y": 300, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 720, "y": 300, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 480, "y": 360, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 560, "y": 360, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 640, "y": 360, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 720, "y": 360, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 480, "y": 420, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 560, "y": 420, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 640, "y": 420, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 720, "y": 420, "w": 70, "h": 50, "rot": "−∞", "tam": 22, "cor": "cinza" },
+              { "t": "caixa", "x": 480, "y": 480, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 560, "y": 480, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 640, "y": 480, "w": 70, "h": 50, "preench": true, "cor": "verde" },
+              { "t": "caixa", "x": 720, "y": 480, "w": 70, "h": 50, "preench": true, "cor": "verde" }
+            ] },
+          { "fala": "Atenção a um detalhe: a máscara entra antes da softmax, nunca depois. Zerar os pesos depois faz as linhas pararem de somar um.",
+            "desenhar": [
+              { "t": "texto", "x": 840, "y": 380, "txt": "máscara ANTES", "tam": 32, "fonte": "tit", "cor": "laranja" },
+              { "t": "texto", "x": 840, "y": 430, "txt": "da softmax", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "Com a máscara, uma frase de mil tokens vira mil exercícios de prever o próximo numa passada só. E a informação flui sempre para a direita: o último token é o que viu tudo.",
+            "desenhar": [
+              { "t": "seta", "de": [380, 600], "para": [900, 600], "rotulo": "a informação flui para a direita", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 670, "txt": "1.000 tokens = 1.000 exercícios por passada", "tam": 30, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Várias cabeças",
+        "beats": [
+          { "fala": "Um token tem várias perguntas ao mesmo tempo. É como uma reunião de especialistas: finanças procura margens, logística procura prazos, o jurídico procura cláusulas.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 200, "y": 240, "s": 0.6, "cor": "azul" },
+              { "t": "texto", "x": 200, "y": 335, "txt": "finanças", "tam": 26, "anc": "meio" },
+              { "t": "icone", "nome": "pessoa", "x": 420, "y": 240, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 420, "y": 335, "txt": "logística", "tam": 26, "anc": "meio" },
+              { "t": "icone", "nome": "pessoa", "x": 640, "y": 240, "s": 0.6, "cor": "laranja" },
+              { "t": "texto", "x": 640, "y": 335, "txt": "jurídico", "tam": 26, "anc": "meio" }
+            ] },
+          { "fala": "A atenção com várias cabeças divide as colunas em fatias. No artigo original, quinhentas e doze colunas viram oito cabeças de sessenta e quatro, cada uma com o seu mapa.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 430, "txt": "512 colunas = 8 cabeças × 64", "tam": 34, "fonte": "tit" }
+            ] },
+          { "fala": "O custo não aumenta: oito atenções de sessenta e quatro custam o mesmo que uma de quinhentas e doze. No fim, as saídas são concatenadas e misturadas por mais uma matriz.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 490, "txt": "mesmo custo · concatena · × Wo", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "No lab, duas cabeças feitas à mão mostram isso. Em paguei o boleto no banco, a cabeça de conteúdo põe zero vírgula sessenta em paguei. A de gramática põe zero vírgula quarenta em o, e quarenta em no.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 580, "txt": "conteúdo: banco → paguei 0,60", "tam": 30, "cor": "azul" },
+              { "t": "texto", "x": 90, "y": 630, "txt": "gramática: banco → o 0,40 · no 0,40", "tam": 30, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O bloco: conversar e pensar",
+        "beats": [
+          { "fala": "Um bloco do transformer tem duas etapas: conversar, que é a atenção, e pensar, que é uma rede pequena aplicada a cada token, sozinho.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 320, "h": 80, "rot": "conversar (atenção)", "tam": 26, "cor": "azul" },
+              { "t": "seta", "de": [410, 230], "para": [490, 230] },
+              { "t": "caixa", "x": 500, "y": 190, "w": 300, "h": 80, "rot": "pensar (MLP)", "tam": 26, "cor": "verde" }
+            ] },
+          { "fala": "Em volta de cada etapa, uma conexão residual: a saída é somada ao vetor, e não colocada no lugar dele. É como revisar um documento com controle de alterações: o original continua lá.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 350, "txt": "x = x + atenção(x)", "tam": 36, "fonte": "tit" },
+              { "t": "icone", "nome": "documento", "x": 1000, "y": 330, "s": 0.6 }
+            ] },
+          { "fala": "E uma normalização de camada, que recentra e reescala cada vetor. Um, dois e três viram menos um vírgula vinte e dois, zero e um vírgula vinte e dois.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 430, "txt": "norm([1, 2, 3]) = [−1,22; 0; 1,22]", "tam": 32 }
+            ] },
+          { "fala": "A rede de pensar expande o vetor para quatro vezes o tamanho e volta. No GPT-2 pequeno, setecentos e sessenta e oito, três mil e setenta e dois, setecentos e sessenta e oito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 510, "txt": "MLP: 768 → 3.072 → 768", "tam": 32, "cor": "verde" }
+            ] },
+          { "fala": "No lab, um teste mostra a força da conexão residual: com todos os pesos zerados, o bloco devolve a própria entrada. Nada se perde no caminho.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "pesos zerados → bloco(x) = x", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A pilha e os 124 milhões",
+        "beats": [
+          { "fala": "Um modelo é uma pilha desses blocos. O GPT-2 pequeno tem doze; os grandes têm dezenas. A saída de um é a entrada do próximo, sempre com o mesmo formato.",
+            "desenhar": [
+              { "t": "caixa", "x": 120, "y": 190, "w": 260, "h": 50, "rot": "bloco 12", "tam": 24 },
+              { "t": "caixa", "x": 120, "y": 250, "w": 260, "h": 50, "rot": "bloco 11", "tam": 24 },
+              { "t": "caixa", "x": 120, "y": 310, "w": 260, "h": 50, "rot": "…", "tam": 24 },
+              { "t": "caixa", "x": 120, "y": 370, "w": 260, "h": 50, "rot": "bloco 2", "tam": 24 },
+              { "t": "caixa", "x": 120, "y": 430, "w": 260, "h": 50, "rot": "bloco 1", "tam": 24 }
+            ] },
+          { "fala": "Dá para contar os parâmetros. Por bloco, a atenção tem quatro matrizes de d por d. A rede de pensar tem duas, de d por quatro d. São doze d ao quadrado.",
+            "desenhar": [
+              { "t": "texto", "x": 480, "y": 230, "txt": "atenção: 4d²", "tam": 32 },
+              { "t": "texto", "x": 480, "y": 280, "txt": "MLP: 8d²", "tam": 32 },
+              { "t": "texto", "x": 480, "y": 335, "txt": "bloco: 12d²", "tam": 36, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Com d igual a setecentos e sessenta e oito, são sete milhões por bloco e oitenta e cinco milhões nos doze. Somando a tabela de tokens e a de posições, cento e vinte e quatro milhões.",
+            "desenhar": [
+              { "t": "texto", "x": 480, "y": 410, "txt": "12 × 768² × 12 = 84,9 milhões", "tam": 30 },
+              { "t": "texto", "x": 480, "y": 460, "txt": "+ 38,6 (tokens) + 0,8 (posições)", "tam": 30 },
+              { "t": "texto", "x": 480, "y": 520, "txt": "≈ 124,3 milhões", "tam": 38, "fonte": "tit", "cor": "verde" }
+            ] },
+          { "fala": "Repare: dois terços de cada bloco estão na rede de pensar. A atenção, que dá nome à arquitetura, fica com um terço.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "MLP = 2/3 dos parâmetros do bloco", "tam": 38, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Todo mundo conversa com todo mundo",
+        "beats": [
+          { "fala": "A atenção compara cada posição com todas as outras. É uma reunião em que todo mundo conversa com todo mundo: dobrar as pessoas quadruplica as conversas.",
+            "desenhar": [
+              { "t": "linha", "de": [200, 280], "para": [320, 210] },
+              { "t": "linha", "de": [200, 280], "para": [440, 280] },
+              { "t": "linha", "de": [200, 280], "para": [320, 350] },
+              { "t": "linha", "de": [320, 210], "para": [440, 280] },
+              { "t": "linha", "de": [320, 210], "para": [320, 350] },
+              { "t": "linha", "de": [440, 280], "para": [320, 350] },
+              { "t": "circulo", "x": 200, "y": 280, "d": 30, "preench": true },
+              { "t": "circulo", "x": 320, "y": 210, "d": 30, "preench": true },
+              { "t": "circulo", "x": 440, "y": 280, "d": 30, "preench": true },
+              { "t": "circulo", "x": 320, "y": 350, "d": 30, "preench": true }
+            ] },
+          { "fala": "Mil tokens dão um milhão de notas por cabeça e camada. Dez mil, cem milhões. Cem mil tokens, dez bilhões: só a matriz de uma cabeça ocuparia quarenta gigabytes.",
+            "desenhar": [
+              { "t": "barras", "x": 600, "y": 190, "w": 520, "h": 200, "valores": [1, 100, 10000], "rotulos": ["1 mil", "10 mil", "100 mil"], "cor": "vermelho" },
+              { "t": "texto", "x": 600, "y": 470, "txt": "1 milhão · 100 milhões · 10 bilhões de notas", "tam": 26 }
+            ] },
+          { "fala": "Por isso, as implementações de produção calculam a atenção em blocos, sem guardar a matriz inteira. A conta continua quadrática; a memória, não.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 550, "txt": "em blocos: a conta é n², a memória não", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "Nem todo custo é quadrático. A parte fixa por token se iguala à da atenção quando o contexto chega a umas seis vezes d. No GPT-2 pequeno, uns quatro mil e seiscentos tokens.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 610, "txt": "a atenção domina acima de n ≈ 6d (≈ 4.608 no GPT-2)", "tam": 28, "cor": "azul" }
+            ] },
+          { "fala": "No lab, você cronometra a sua atenção. Na máquina em que preparamos a aula, oito vezes mais tokens deram sessenta e quatro vezes mais notas, e oitenta e uma vezes mais tempo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 680, "txt": "8× tokens → 64× notas → ≈ 81× tempo", "tam": 34, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O garçom que anota: KV cache",
+        "beats": [
+          { "fala": "Na geração, o modelo produz um token por vez. E, com a máscara causal, as chaves e os valores do passado não mudam quando chega um token novo.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 190, "w": 130, "h": 50, "rot": "o", "tam": 26 },
+              { "t": "caixa", "x": 235, "y": 190, "w": 130, "h": 50, "rot": "banco", "tam": 26 },
+              { "t": "caixa", "x": 380, "y": 190, "w": 130, "h": 50, "rot": "aprovou", "tam": 26 },
+              { "t": "caixa", "x": 525, "y": 190, "w": 130, "h": 50, "rot": "o", "tam": 26 },
+              { "t": "caixa", "x": 670, "y": 190, "w": 130, "h": 50, "rot": "?", "tam": 26, "cor": "azul" }
+            ] },
+          { "fala": "Então não é preciso recalcular. O KV cache guarda as chaves e os valores de cada posição, como um garçom que anota os pedidos em vez de perguntar de novo à mesa inteira.",
+            "desenhar": [
+              { "t": "icone", "nome": "pessoa", "x": 1000, "y": 230, "s": 0.6 },
+              { "t": "icone", "nome": "documento", "x": 1100, "y": 240, "s": 0.5 },
+              { "t": "texto", "x": 1000, "y": 330, "txt": "anota, não pergunta de novo", "tam": 26, "anc": "meio" }
+            ] },
+          { "fala": "Para gerar mil tokens, sem cache seriam cerca de quinhentas mil projeções de chaves e valores. Com cache, mil.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 330, "txt": "sem cache: 500.500 · com cache: 1.000", "tam": 32, "cor": "verde" }
+            ] },
+          { "fala": "O preço é memória. Num modelo hipotético de trinta e duas camadas, cada token ocupa meio megabyte de cache. Cem mil tokens, cinquenta e dois gigabytes.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 420, "txt": "0,5 MB por token × 100 mil ≈ 52 GB", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "E é isso que o cache de prompt reaproveita: se o prefixo é idêntico, as chaves e os valores também são. Mude um token no começo, e tudo depois dele muda.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 560, "txt": "cache de prompt = KV de um prefixo idêntico", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 630, "txt": "mudou o começo? recalcula tudo depois", "tam": 30, "anc": "meio", "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Banco, agora por dentro",
+        "beats": [
+          { "fala": "No lab, banco começa no meio: cosseno zero vírgula setenta e um com assento e com dinheiro. Depois da atenção, em sentei no banco, vai para zero vírgula oitenta e dois com assento.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 230, "txt": "tabela: assento 0,71 · dinheiro 0,71", "tam": 32 },
+              { "t": "texto", "x": 90, "y": 290, "txt": "sentei no banco: assento 0,82 · dinheiro 0,44", "tam": 30, "cor": "verde" }
+            ] },
+          { "fala": "Em paguei o boleto no banco, inverte: zero vírgula oitenta e dois com dinheiro. Mesmo token, mesma linha da tabela, vetores diferentes.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 350, "txt": "paguei o boleto no banco: assento 0,42 · dinheiro 0,82", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "Num modelo real, isso se repete em dezenas de camadas, e uma constrói sobre a outra. É por isso que os modelos de frase tiram a média da última camada, e não da tabela.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 520, "txt": "mesmo token, vetores diferentes", "tam": 42, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 590, "txt": "modelos de frase usam a última camada", "tam": 30, "anc": "meio", "cor": "cinza" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Onde a atenção falha",
+        "beats": [
+          { "fala": "Contexto longo não é usado por igual. O estudo Lost in the Middle mostrou que os modelos acertam mais quando a informação está no começo ou no fim, e menos quando está no meio.",
+            "desenhar": [
+              { "t": "barras", "x": 120, "y": 200, "w": 480, "h": 200, "valores": [0.9, 0.6, 0.85], "rotulos": ["começo", "meio", "fim"], "cor": "laranja" },
+              { "t": "texto", "x": 360, "y": 480, "txt": "(forma da curva, ilustrativa)", "tam": 24, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "A documentação do Claude chama um fenômeno vizinho de context rot: a precisão e a recuperação caem conforme os tokens crescem.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 300, "txt": "context rot", "tam": 40, "fonte": "tit", "cor": "vermelho" }
+            ] },
+          { "fala": "E um mapa de atenção não é uma explicação. Há dezenas de camadas, a rede de pensar mexe em tudo, e há pesquisas que trocam os pesos sem mudar a resposta.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 380, "txt": "mapa ≠ explicação", "tam": 36, "cor": "laranja" }
+            ] },
+          { "fala": "Na implementação, os erros clássicos são esquecer a raiz de d, a softmax sem o máximo, a máscara depois da softmax e a falta da conexão residual. O lab tem um teste para cada um.",
+            "desenhar": [
+              { "t": "lista", "x": 120, "y": 560, "tam": 26, "itens": ["sem √d · softmax sem o máximo", "máscara depois da softmax · sem residual"], "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O agente que relê tudo",
+        "beats": [
+          { "fala": "Um agente é um loop: a cada rodada, o resultado da ferramenta entra no contexto, e o modelo lê tudo de novo. Imagine vinte rodadas de cinco mil tokens cada.",
+            "desenhar": [
+              { "t": "icone", "nome": "robo", "x": 140, "y": 250, "s": 0.7 },
+              { "t": "seta", "de": [210, 230], "para": [340, 230], "curva": -30 },
+              { "t": "icone", "nome": "terminal", "x": 400, "y": 250, "s": 0.6 },
+              { "t": "seta", "de": [340, 280], "para": [210, 280], "curva": -30 },
+              { "t": "texto", "x": 500, "y": 260, "txt": "20 rodadas × 5.000 tokens", "tam": 30 }
+            ] },
+          { "fala": "Na rodada k, ele lê k resultados. No total, cinco mil vezes duzentos e dez: mais de um milhão de tokens lidos para cem mil tokens de resultados.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 380, "txt": "5.000 × (1 + 2 + … + 20) = 1.050.000 tokens lidos", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "Contexto longo custa três vezes: em dinheiro, em tempo, porque a atenção cresce mais que o texto, e em qualidade. Ferramentas que devolvem agregados atacam os três.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 450, "txt": "custa dinheiro · tempo · qualidade", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "A ordem importa. Documentos longos no topo e a pergunta no fim, como recomenda a documentação. E o que é fixo vem primeiro, para o cache de prompt reaproveitar o prefixo.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 520, "txt": "fixo no começo · pergunta no fim", "tam": 34, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "Agora, mãos à obra. No lab, você escreve em NumPy a softmax, a máscara, a atenção, as cabeças, o KV cache e o bloco, e mede o custo quadrático com as suas próprias funções.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "lab: um bloco de transformer em NumPy", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "leituras": [
+    { "titulo": "Hugging Face, curso de LLM: Como os Transformers trabalham?", "url": "https://huggingface.co/learn/llm-course/pt/chapter1/4", "idioma": "pt", "nota": "a arquitetura, as camadas de atenção, codificador e decodificador" },
+    { "titulo": "Microsoft Learn: Fundamentos da IA generativa", "url": "https://learn.microsoft.com/pt-br/training/modules/fundamentals-generative-ai/", "idioma": "pt", "nota": "visão geral de modelos de linguagem e transformers, em português" },
+    { "titulo": "Janelas de contexto (documentação do Claude)", "url": "https://platform.claude.com/docs/pt/build-with-claude/context-windows", "idioma": "pt", "nota": "o que entra na janela e o context rot" },
+    { "titulo": "Cache de prompt (documentação do Claude)", "url": "https://platform.claude.com/docs/pt/build-with-claude/prompt-caching", "idioma": "pt", "nota": "prefixo idêntico, ordem do prefixo e preços: a seção 12 explica por quê" },
+    { "titulo": "Vaswani et al. (2017): Attention Is All You Need", "url": "https://arxiv.org/abs/1706.03762", "idioma": "en", "nota": "o artigo original do transformer" },
+    { "titulo": "Jay Alammar: The Illustrated Transformer", "url": "https://jalammar.github.io/illustrated-transformer/", "idioma": "en", "nota": "consultas, chaves e valores, a divisão por 8 e as 8 cabeças, com figuras" },
+    { "titulo": "Su et al. (2021): RoFormer, Rotary Position Embedding", "url": "https://arxiv.org/abs/2104.09864", "idioma": "en", "nota": "o artigo da RoPE, a posição por rotação" },
+    { "titulo": "Liu et al. (2023): Lost in the Middle", "url": "https://arxiv.org/abs/2307.03172", "idioma": "en", "nota": "por que a posição da informação num contexto longo importa" }
+  ],
+  "quiz": [
+    { "topico": "Consulta, chave e valor", "secao": "s-qkv",
+      "pergunta": "Na atenção, qual é o papel da chave de um token?",
+      "opcoes": ["É o conteúdo que o token entrega para quem o escolhe", "É o que o token anuncia, comparado com as consultas para decidir quanta atenção ele recebe", "É a posição do token na frase", "É o id do token no vocabulário"],
+      "correta": 1, "explicacao": "A consulta diz o que uma posição procura, a chave o que ela anuncia e o valor o que ela entrega. As notas vêm de consulta · chave; a saída é a média ponderada dos valores." },
+    { "topico": "Atenção à mão", "secao": "s-exemplo",
+      "pergunta": "Uma consulta tem notas Q·K = [2, 0, 0] contra três chaves, com d = 4. Qual é, aproximadamente, o peso da primeira chave?",
+      "opcoes": ["1,00", "0,33", "0,88", "0,58"],
+      "correta": 3, "explicacao": "Dividindo por √4 = 2: [1, 0, 0]. Softmax: e / (e + 1 + 1) = 2,718 / 4,718 ≈ 0,58; as outras duas ficam com 0,21 cada." },
+    { "topico": "Escala por √d", "secao": "s-qkv",
+      "pergunta": "Por que as notas são divididas por √d antes da softmax?",
+      "opcoes": ["Porque o produto escalar de d parcelas espalha as notas com desvio de cerca de √d, e a softmax de notas muito espalhadas vira tudo ou nada, o que trava o treino", "Para que os pesos somem 1", "Para economizar memória", "Para impedir que a atenção olhe o futuro"],
+      "correta": 0, "explicacao": "Com d = 64, as notas têm desvio de cerca de 8. No teste da aula, o maior peso foi 0,98 sem a escala e 0,35 com ela. Quem faz os pesos somarem 1 é a softmax." },
+    { "topico": "Softmax estável", "secao": "s-softmax",
+      "pergunta": "Quanto vale softmax([1001, 1002])?",
+      "opcoes": ["[NaN, NaN], porque e^1002 estoura", "[0,5; 0,5], porque os números são quase iguais", "[0,269; 0,731], o mesmo que softmax([1, 2])", "[1001/2003; 1002/2003]"],
+      "correta": 2, "explicacao": "Subtrair a mesma constante não muda a softmax. A versão estável subtrai o máximo (1002): [−1, 0], e o resultado é [1/(1+e); e/(1+e)] ≈ [0,269; 0,731]." },
+    { "topico": "Máscara causal: pares", "secao": "s-mascara",
+      "pergunta": "Numa frase de 5 tokens com máscara causal, quantos pares (consulta, chave) são permitidos?",
+      "opcoes": ["25", "15", "10", "5"],
+      "correta": 1, "explicacao": "Cada posição i vê as posições 0 a i: 1 + 2 + 3 + 4 + 5 = n(n+1)/2 = 15, de 25 possíveis." },
+    { "topico": "Máscara causal: por quê", "secao": "s-mascara",
+      "pergunta": "Por que um modelo que gera texto usa a máscara causal no treino?",
+      "opcoes": ["Porque cada posição aprende a prever a seguinte; se pudesse ver o futuro, copiaria a resposta em vez de aprender a prever", "Para reduzir o custo da atenção pela metade", "Porque o futuro de uma frase é sempre irrelevante para o seu significado", "Para que as linhas de pesos somem 1"],
+      "correta": 0, "explicacao": "É a prova com o gabarito ao lado. A máscara também deixa o treino paralelo: uma frase de 1.000 tokens vira 1.000 exercícios numa passada." },
+    { "topico": "Várias cabeças", "secao": "s-cabecas",
+      "pergunta": "Um modelo tem d_model = 768 e 12 cabeças. Quantas colunas tem cada cabeça, e como o custo se compara ao de uma única cabeça de 768?",
+      "opcoes": ["768 colunas; 12 vezes mais caro", "12 colunas; 64 vezes mais barato", "64 colunas; 12 vezes mais caro", "64 colunas; praticamente o mesmo custo"],
+      "correta": 3, "explicacao": "768 / 12 = 64. Dividir as colunas em cabeças não aumenta a conta: 12 atenções de 64 colunas custam o mesmo que uma de 768, e cada cabeça ganha o seu mapa." },
+    { "topico": "Conexão residual", "secao": "s-bloco",
+      "pergunta": "No lab, com todos os pesos zerados, o bloco devolve a própria entrada. O que isso mostra?",
+      "opcoes": ["Que a normalização de camada apaga os vetores", "Que a MLP não tem parâmetros", "Que as conexões residuais somam a saída de cada etapa ao vetor original, que continua passando", "Que a máscara causal está desligada"],
+      "correta": 2, "explicacao": "x = x + subcamada(x). Com a subcamada zerada, sobra x. Cada camada só precisa aprender uma correção, e o sinal de treino tem um caminho direto pela pilha." },
+    { "topico": "Contar parâmetros", "secao": "s-pilha",
+      "pergunta": "Quantos parâmetros tem um bloco de transformer com d = 512 (ignorando vieses e normalizações)?",
+      "opcoes": ["Cerca de 1 milhão", "Cerca de 3,1 milhões", "Cerca de 6,3 milhões", "Cerca de 262 mil"],
+      "correta": 1, "explicacao": "Atenção 4d² + MLP 8d² = 12d² = 12 × 512² = 3.145.728. Dois terços estão na MLP." },
+    { "topico": "Custo quadrático", "secao": "s-custo",
+      "pergunta": "O contexto de um agente triplicou. Por quanto se multiplicam as notas de atenção de cada cabeça em cada camada?",
+      "opcoes": ["9", "3", "6", "27"],
+      "correta": 0, "explicacao": "As notas são n × n: com 3n tokens, (3n)² = 9n². O KV cache, que guarda um vetor por token, cresce só 3 vezes." },
+    { "topico": "KV cache e cache de prompt", "secao": "s-kvcache",
+      "pergunta": "Por que o cache de prompt exige um prefixo idêntico?",
+      "opcoes": ["Porque o servidor compara os textos letra por letra por segurança", "Porque só prompts em inglês são cacheados", "Porque o cache guarda as respostas, e não as entradas", "Porque as chaves e os valores de cada posição dependem de todos os tokens anteriores; mudar um token muda tudo o que vem depois dele"],
+      "correta": 3, "explicacao": "O que se reaproveita são as chaves e os valores já calculados. Cada posição olhou para as anteriores, em todas as camadas; um token diferente no começo muda todas as posições seguintes." },
+    { "topico": "Ordem do prompt de um agente", "secao": "s-agentes",
+      "pergunta": "Um agente põe a data e hora atual na primeira linha do prompt de sistema, antes de um glossário fixo de 20 mil tokens. Qual é o efeito?",
+      "opcoes": ["Nenhum: o cache ignora datas", "Melhora a precisão, porque a informação mais nova fica no começo", "O prefixo muda a cada chamada e o cache de prompt deixa de valer para o glossário; a data deveria ir no fim", "O modelo passa a ignorar o glossário"],
+      "correta": 2, "explicacao": "Tudo o que vem depois de um token diferente tem chaves e valores diferentes. O que é fixo vai primeiro (ferramentas, sistema, documentos) e o que muda, no fim." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-1-3",
+    "comando": "corrige a aula 1.3",
+    "missao": [
+      { "titulo": "Softmax e máscara", "html": "<p>Abra <code>labs/aula-1-3/atencao.py</code>: as oito funções estão definidas, com o contrato no docstring, mas vazias. Comece por <code>softmax</code> (estável, seção 6) e <code>mascara_causal</code> (seção 7). Use o Claude Code como par, mas entenda cada linha: a análise do Claude na correção olha o seu código.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-3 -k \"softmax or mascara\"</pre>" },
+      { "titulo": "A atenção", "html": "<p>Implemente <code>atencao(Q, K, V, mascara)</code> (seções 4 e 5). O primeiro teste é o exemplo resolvido da aula: os pesos de \"banco\" têm de dar 0,576, 0,140 e 0,284.</p><pre>uv run pytest aula-1-3 -k atencao</pre><p>Os outros testes pegam a falta da divisão por √d, a máscara aplicada depois da softmax e o vazamento do futuro.</p>" },
+      { "titulo": "Posição e várias cabeças", "html": "<p>Implemente <code>codificacao_posicional</code> (seção 2) e <code>multi_cabeca</code> (seção 8), reaproveitando a sua <code>atencao</code>.</p><pre>uv run pytest aula-1-3 -k \"posicional or cabecas\"</pre><p>Com 1 cabeça, o resultado tem de ser idêntico à atenção simples seguida de <code>Wo</code>; com 3, cada cabeça usa as suas 2 colunas.</p>" },
+      { "titulo": "KV cache e o bloco", "html": "<p>Implemente <code>passo_com_cache</code> (seção 12), <code>normalizar_camada</code> e <code>bloco</code> (seção 9).</p><pre>uv run pytest aula-1-3 -k \"cache or bloco\"</pre><p>Gerar token a token com o cache tem de dar exatamente a atenção causal completa, e o bloco com os pesos zerados devolve a própria entrada.</p>" },
+      { "titulo": "Explore, meça e entregue", "html": "<pre>uv run aula-1-3/explorar.py\nuv run aula-1-3/medir_custo.py</pre><p>O primeiro mostra, com as suas funções, os mapas de atenção de \"sentei no banco\" e \"paguei o boleto no banco\" e como o vetor de \"banco\" muda com o contexto. O segundo cronometra a sua atenção de 256 a 2.048 tokens. Depois, escreva <code>labs/aula-1-3/RELATORIO.md</code> com as seções <code>## Mapa de atenção</code>, <code>## Contexto</code> e <code>## Custo</code>, com os números que você viu.</p><pre>uv run pytest aula-1-3</pre><p>No Claude Code: <strong>corrige a aula 1.3</strong>.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "softmax estável, máscara, atenção do exemplo da aula, codificação posicional, várias cabeças, KV cache, bloco com residual, mapas e custo gravados e relatório com as três seções"],
+      ["Análise do Claude", "30%", "código vetorizado e fiel à fórmula, leitura dos mapas e do vetor contextual de \"banco\" com os números, e custo comparado com a conta quadrática, com uma consequência para agentes"]
+    ]
+  }
+}
