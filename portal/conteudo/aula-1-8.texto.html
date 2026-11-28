@@ -1,0 +1,534 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-contexto">Do prompt ao contexto</a></li>
+<li><a href="#s-componentes">O que entra no contexto de um agente</a></li>
+<li><a href="#s-orcamento">Orçamento de tokens: a conta de uma conversa</a></li>
+<li><a href="#s-rot">Context rot: por que mais contexto pode piorar</a></li>
+<li><a href="#s-estrategias">Estratégias: selecionar, resumir, compactar, isolar e anotar</a></li>
+<li><a href="#s-montador">Um montador de contexto com orçamento</a></li>
+<li><a href="#s-memoria">Memória no Claude Code e em agentes</a></li>
+<li><a href="#s-json">Saída estruturada: por que JSON</a></li>
+<li><a href="#s-schema">JSON Schema em uma página</a></li>
+<li><a href="#s-api">Saída estruturada no Claude: output_config e strict</a></li>
+<li><a href="#s-validar">Validar sempre e tentar de novo com o erro</a></li>
+<li><a href="#s-ferramentas">Ferramentas como contrato</a></li>
+<li><a href="#s-agentes">O que isso muda para quem constrói agentes de dados</a></li>
+<li><a href="#s-erros">Erros comuns</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-contexto">1. Do prompt ao contexto</h2>
+<p>Na Aula 1.7 você aprendeu a escrever um bom prompt: papel claro, instruções com o motivo, exemplos em tags, documentos no topo e a pergunta no fim. Isso resolve uma chamada isolada. Um agente, porém, não faz uma chamada: faz dezenas, num laço em que cada resposta do modelo pode pedir uma ferramenta, cada ferramenta devolve um resultado, e tudo isso volta para a próxima chamada. O prompt que você escreveu vira uma fração pequena do que o modelo lê.</p>
+<p>A Anthropic chama de <strong>engenharia de contexto</strong> o trabalho de decidir, a cada chamada, qual conjunto de tokens o modelo vai ver. O artigo de engenharia da empresa sobre o tema (<em>Effective context engineering for AI agents</em>, de setembro de 2025) põe a pergunta assim: que configuração de contexto tem mais chance de produzir o comportamento que você quer? A engenharia de prompt cuida de como escrever e organizar instruções. A engenharia de contexto cuida de tudo que ocupa a janela durante a inferência: o prompt de sistema, as definições de ferramentas, os dados externos, o histórico de mensagens. E ela é iterativa: a curadoria acontece de novo a cada chamada ao modelo.</p>
+<p>Uma analogia ajuda. Pense num analista sênior que você contrata por hora e que <strong>esquece tudo entre uma tarefa e outra</strong>. Cada vez que ele senta para trabalhar, só sabe o que estiver na mesa: o manual da área, a ficha das ferramentas disponíveis, as anotações das conversas anteriores, os relatórios que alguém imprimiu. Se a mesa tiver pouca coisa, ele trabalha às cegas. Se tiver papel demais, gasta a hora procurando o que importa, e às vezes se baseia no papel errado. O seu trabalho, como engenheiro, é arrumar essa mesa antes de cada tarefa.</p>
+<p>Esta aula tem duas metades que se encontram no lab:</p>
+<ul>
+<li><strong>A entrada:</strong> o que entra no contexto, quanto custa, por que o excesso piora o resultado e como manter a mesa arrumada;</li>
+<li><strong>A saída:</strong> JSON validado contra um esquema, com nova tentativa guiada pelos erros, e o mesmo raciocínio aplicado às ferramentas.</li>
+</ul>
+<div class="box">Ao final, você deve conseguir olhar para um agente e responder três perguntas com números: quantos tokens cada chamada carrega e de onde eles vêm; o que sai do contexto quando ele enche; e o que garante que a saída do modelo tem a forma que o resto do sistema espera.</div>
+
+<h2 id="s-componentes">2. O que entra no contexto de um agente</h2>
+<p>A página de janelas de contexto da documentação é direta: tudo na requisição conta para a janela. O prompt de sistema, cada mensagem em <code>messages</code> (incluindo resultados de ferramentas, imagens e documentos) e as definições de ferramentas. A saída que o modelo gera no turno, incluindo o pensamento, também conta. E a janela inclui a própria resposta: se o modelo vai escrever 2 mil tokens, esses 2 mil precisam caber.</p>
+<p>Na prática, o contexto de um agente tem seis componentes. Vale conhecer cada um pelo papel que cumpre e pelo jeito como cresce:</p>
+<div class="tbl"><table><thead><tr><th>Componente</th><th>O que é</th><th>Como cresce</th><th>Quem controla</th></tr></thead><tbody>
+<tr><td>Prompt de sistema</td><td>Papel, regras, formato da resposta, contexto do negócio</td><td>Fixo por chamada</td><td>Você</td></tr>
+<tr><td>Definições de ferramentas</td><td>Nome, descrição e esquema de parâmetros de cada ferramenta</td><td>Fixo; cresce com o número de ferramentas</td><td>Você</td></tr>
+<tr><td>Exemplos</td><td>Pares entrada e saída que mostram o comportamento esperado (Aula 1.7)</td><td>Fixo</td><td>Você</td></tr>
+<tr><td>Histórico</td><td>As mensagens anteriores do usuário e do modelo</td><td>Cresce a cada turno</td><td>Você decide o que manter</td></tr>
+<tr><td>Documentos recuperados</td><td>Trechos de uma base de conhecimento trazidos por busca (Aula 1.9)</td><td>Varia por pergunta</td><td>A sua busca</td></tr>
+<tr><td>Resultados de ferramentas</td><td>O que cada chamada de ferramenta devolveu: linhas de SQL, arquivos lidos, páginas web</td><td>Cresce a cada ação, e rápido</td><td>O desenho das ferramentas</td></tr>
+</tbody></table></div>
+<p>Três observações sobre essa tabela.</p>
+<p><strong>As ferramentas custam tokens mesmo quando ninguém as usa.</strong> A documentação de definição de ferramentas explica que, quando você passa o parâmetro <code>tools</code>, a API monta um prompt de sistema especial com as definições em formato JSON Schema. Um agente com 40 ferramentas carrega as 40 descrições para responder "bom dia".</p>
+<p><strong>Os resultados de ferramentas são o componente que mais cresce.</strong> Na Aula 1.1 você fez a conta de um <code>SELECT *</code> com 10 mil linhas: cerca de 320 mil tokens, um terço da janela, num único resultado.</p>
+<p><strong>O Claude Code é um agente, e o contexto dele segue a mesma lógica.</strong> A página "Explore a janela de contexto" da documentação do Claude Code mostra uma sessão de exemplo. Antes de você digitar qualquer coisa, já entraram no contexto o prompt de sistema, a memória automática, informações do ambiente, os nomes das ferramentas MCP, as descrições das skills e os arquivos CLAUDE.md. Os números da página são ilustrativos (variam com a sua configuração), mas dão a ordem de grandeza:</p>
+<div class="tbl"><table><thead><tr><th>Antes do primeiro prompt (exemplo da documentação)</th><th class="n">Tokens</th></tr></thead><tbody>
+<tr><td>Prompt de sistema</td><td class="n">4.200</td></tr>
+<tr><td>Memória automática (<code>MEMORY.md</code>)</td><td class="n">680</td></tr>
+<tr><td>Informações do ambiente</td><td class="n">280</td></tr>
+<tr><td>Nomes de ferramentas MCP</td><td class="n">120</td></tr>
+<tr><td>Descrições de skills</td><td class="n">450</td></tr>
+<tr><td><code>~/.claude/CLAUDE.md</code></td><td class="n">320</td></tr>
+<tr><td>CLAUDE.md do projeto</td><td class="n">1.800</td></tr>
+<tr><td><strong>Total</strong></td><td class="n"><strong>7.850</strong></td></tr>
+</tbody></table></div>
+<p>Depois, cada leitura de arquivo, cada busca e cada saída de comando soma. Na mesma sessão de exemplo, uma leitura de arquivo custa de 1.100 a 2.400 tokens, e a saída de um <code>npm test</code>, 1.200. Para ver a sua sessão de verdade, use o comando <code>/context</code>. No lab da Aula 1.1 você já mediu algo parecido: a chamada mínima pelo Agent SDK carrega milhares de tokens fixos.</p>
+<div class="box">Regra prática: antes de otimizar o prompt, liste os seis componentes do seu agente e estime o tamanho de cada um. Quase sempre o maior não é o que você escreveu, e sim o que as ferramentas devolveram.</div>
+
+<h2 id="s-orcamento">3. Orçamento de tokens: a conta de uma conversa</h2>
+<p>A conta que mais surpreende quem começa com agentes é esta: <strong>cada chamada relê o histórico inteiro</strong>. O modelo não guarda estado entre chamadas. Se a conversa tem 20 turnos, a vigésima chamada envia de novo tudo o que aconteceu nos 19 anteriores. O custo cresce bem mais rápido que o número de turnos.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · um agente analítico em 20 turnos</span>
+<p>Um agente de análise de vendas responde perguntas com uma ferramenta de SQL. Os componentes fixos, presentes em toda chamada:</p>
+<div class="conta"><span class="rot">A conta · parte fixa</span>
+<span>prompt de sistema                       3.000 tokens</span>
+<span>8 ferramentas × 350 tokens              2.800 tokens</span>
+<span>exemplos                                1.200 tokens</span>
+<span>memória (notas do projeto)                800 tokens</span>
+<span>fixo por chamada                        7.800 tokens</span>
+</div>
+<p>Cada turno tem duas chamadas ao modelo. Na primeira, ele lê a pergunta (60 tokens) e pede a ferramenta (150 tokens de saída). A ferramenta devolve 2.500 tokens de resultado. Na segunda chamada, ele lê tudo isso e escreve a resposta (400 tokens de saída). Ao fim do turno, o histórico cresceu 60 + 150 + 2.500 + 400 = 3.110 tokens.</p>
+<div class="conta"><span class="rot">A conta · entrada de cada chamada</span>
+<span>turno 1,  chamada 1   7.800 + 0 + 60                     =  7.860</span>
+<span>turno 1,  chamada 2   7.860 + 150 + 2.500                = 10.510</span>
+<span>turno 10, chamada 2   7.800 + 9 × 3.110 + 60 + 2.650     = 38.500</span>
+<span>turno 20, chamada 2   7.800 + 19 × 3.110 + 60 + 2.650    = 69.600</span>
+<span>contexto ao fim       7.800 + 20 × 3.110                 = 70.000</span>
+<span>entrada somada nas 40 chamadas                         = 1.549.200</span>
+</div>
+<p>A conversa termina com 70 mil tokens no contexto, só 7% da janela de 1 milhão. Parece pouco. Mas o modelo leu, somando as 40 chamadas, mais de 1,5 milhão de tokens de entrada. No Sonnet 5.5 (US$ 2 por milhão na entrada), sem cache, são cerca de US$ 3,10 só de entrada, para uma única conversa. A saída inteira (11 mil tokens) custa US$ 0,11.</p>
+</div>
+<p>Agora repare na composição. Dos 3.110 tokens que cada turno deixa no histórico, 2.500 são o resultado bruto da ferramenta. Depois que o modelo escreveu a resposta, ele raramente precisa daquelas linhas de novo: a resposta já resumiu o que importava. É exatamente o que o artigo da Anthropic chama de uma das formas mais seguras e leves de compactação, a <strong>limpeza de resultados de ferramentas</strong> (<em>tool result clearing</em>): quando um resultado já está fundo no histórico, troque-o por uma nota curta.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a mesma conversa, limpando resultados antigos</span>
+<p>Ao fim de cada turno, o resultado de 2.500 tokens vira uma nota de 100 ("consulta de vendas por região, 12 linhas, maior região: Nordeste"). O histórico passa a crescer 60 + 150 + 100 + 400 = 710 tokens por turno.</p>
+<div class="conta"><span>contexto ao fim       7.800 + 20 × 710          = 22.000 tokens</span>
+<span>entrada somada nas 40 chamadas                = 589.200 tokens</span>
+<span>custo de entrada no Sonnet 5.5                ≈ US$ 1,18</span>
+<span>economia                1 − 589.200 / 1.549.200 ≈ 62%</span>
+</div>
+<p>O resultado do turno atual continua inteiro na segunda chamada do turno (o modelo precisa dele para responder). Só os resultados de turnos passados viram nota.</p>
+</div>
+<p>Duas ressalvas antes de seguir. Primeira: o <strong>cache de prompt</strong> (Aula 1.6) barateia a parte repetida, mas não diminui o contexto. A documentação de janelas de contexto diz isso com todas as letras: prefixos em cache ainda ocupam a janela; o cache muda o que você paga por esses tokens, não se eles contam. Segunda: na assinatura, você não paga por token, mas os limites de uso são consumidos em proporção ao trabalho.</p>
+<p>E o que acontece se o contexto realmente estourar? A documentação descreve dois casos. Se a entrada sozinha já passa da janela, a API devolve um erro 400 (<code>prompt is too long</code>). Nos modelos Claude 4.5 em diante, se a entrada cabe mas a entrada mais o <code>max_tokens</code> passa da janela, a requisição é aceita e, se a geração bater no limite, para com <code>stop_reason: "model_context_window_exceeded"</code>. Nos dois casos, quem tem que evitar é você, antes da chamada.</p>
+
+<h2 id="s-rot">4. Context rot: por que mais contexto pode piorar</h2>
+<p>Se o custo fosse o único problema, bastaria pagar. O problema maior é a qualidade. A página de janelas de contexto resume: mais contexto não é automaticamente melhor; à medida que a contagem de tokens cresce, a precisão e a recuperação se degradam, um fenômeno chamado <em>context rot</em> (deterioração de contexto). Por isso, diz a página, a curadoria do que está no contexto é tão importante quanto a quantidade de espaço disponível.</p>
+<p>O artigo de engenharia de contexto explica a intuição com a ideia de um <strong>orçamento de atenção</strong>. Você viu na Aula 1.3 que, num transformer, cada token olha para os outros tokens do contexto. Com <code>n</code> tokens, são da ordem de <code>n²</code> relações par a par:</p>
+<div class="conta"><span class="rot">A conta · relações par a par</span>
+<span>n = 1.000 tokens       n² = 1.000.000 de pares</span>
+<span>n = 100.000 tokens     n² = 10.000.000.000 de pares</span>
+<span>100 vezes mais tokens → 10.000 vezes mais pares</span>
+</div>
+<p>A atenção de cada token é distribuída por softmax: os pesos somam 1. Quanto mais candidatos disputam esse peso, mais fácil é a informação certa ficar diluída no meio de informação parecida. O artigo acrescenta um segundo motivo: os modelos têm menos experiência de treino com sequências muito longas do que com sequências curtas. A conclusão dele: o contexto é um recurso finito com retorno decrescente, e a meta é achar <strong>o menor conjunto de tokens de alto sinal</strong> que maximize a chance do resultado desejado.</p>
+<p>Na prática de quem constrói agentes de dados, o context rot aparece de quatro jeitos:</p>
+<ul>
+<li><strong>Informação certa, perdida no meio:</strong> a nota "receita já vem sem impostos" está entre 30 tabelas descritas, e o agente soma impostos de novo;</li>
+<li><strong>Informação velha que contradiz a nova:</strong> "só 2025" no turno 3, "agora 2026" no turno 15, e o modelo segue a errada;</li>
+<li><strong>Distratores parecidos:</strong> o pedido cancelado e o final no mesmo e-mail, com o mesmo número (o caso do lab);</li>
+<li><strong>Instrução diluída:</strong> "nunca invente valores" fica a 60 mil tokens da pergunta, atrás de dezenas de resultados.</li>
+</ul>
+<div class="box alerta">Uma janela de 1 milhão de tokens não é um convite para usar 1 milhão de tokens. O artigo é explícito: janelas maiores, sozinhas, não resolvem a poluição do contexto nem os problemas de relevância. A janela é o teto; o orçamento que você define para o seu agente deve ficar bem abaixo dele.</div>
+
+<h2 id="s-estrategias">5. Estratégias: selecionar, resumir, compactar, isolar e anotar</h2>
+<p>Há cinco estratégias para manter o contexto pequeno e útil. Elas se combinam; um agente de produção costuma usar quatro ou cinco ao mesmo tempo.</p>
+<h3>Selecionar: só entra o que serve para esta pergunta</h3>
+<p>A primeira estratégia é não deixar entrar. Em vez de carregar o catálogo inteiro de tabelas, carregue as cinco relevantes para a pergunta. Em vez de devolver 10 mil linhas, a ferramenta devolve um agregado e um aviso de quantas linhas existem.</p>
+<p>O artigo descreve uma tendência que vale conhecer pelo nome: a recuperação <strong>"just in time"</strong>. Em vez de recuperar tudo antes da inferência, o agente guarda identificadores leves (caminhos de arquivos, consultas salvas, links) e carrega os dados na hora, com ferramentas. O exemplo do artigo é o Claude Code, que faz consultas dirigidas e usa <code>head</code> e <code>tail</code> para ler arquivos grandes sem carregá-los inteiros, descobrindo o contexto aos poucos.</p>
+<p>O preço é a velocidade: explorar em tempo de execução é mais lento que receber tudo pronto, e exige boas ferramentas para o agente não se perder. Por isso o artigo recomenda, muitas vezes, um <strong>híbrido</strong>: o Claude Code põe os arquivos CLAUDE.md no contexto logo no início e usa <code>glob</code> e <code>grep</code> para buscar o resto quando precisa. Na Aula 1.9 você vai construir a outra metade da seleção: a busca que escolhe quais documentos entram.</p>
+<h3>Resumir: a versão curta de cada peça</h3>
+<p>Algumas peças têm versão curta: um exemplo comentado de 300 tokens vira uma linha de 50; a descrição de uma tabela vira só colunas e tipos. No montador do lab, cada item pode ter um <code>resumo</code>, usado quando o texto inteiro não cabe.</p>
+<h3>Compactar: resumir a própria conversa</h3>
+<p>A compactação é o resumo aplicado ao histórico. Nas palavras do artigo, é pegar uma conversa que se aproxima do limite da janela, resumi-la e começar uma janela nova com o resumo. No Claude Code, o histórico é passado ao modelo para comprimir os detalhes mais críticos (decisões de arquitetura, bugs não resolvidos, detalhes de implementação), as saídas de ferramentas redundantes são descartadas, e o agente continua com o contexto comprimido mais os arquivos acessados mais recentemente. O artigo dá uma dica de ajuste: primeiro maximize a recuperação (não perca nada relevante), depois melhore a precisão (tire o supérfluo).</p>
+<p>A Claude API oferece a mesma ideia como recurso: a compactação do lado do servidor, em que o modelo escreve o resumo dos turnos antigos no servidor (em beta, sob demanda ou ao atingir um limite de tokens que você define), e a edição de contexto, que limpa resultados de ferramentas antigos ou blocos de pensamento por regra. No Claude Code, você aciona com <code>/compact</code>, e pode dar um foco: <code>/compact focus on the auth bug fix</code>. A documentação também lembra o <code>/clear</code> entre tarefas sem relação: conversa velha ocupa espaço e custa tokens em toda mensagem.</p>
+<h3>Isolar: subagentes com janela própria</h3>
+<p>Quando uma subtarefa exige ler muito (vasculhar 12 arquivos, comparar 30 tabelas), ela pode ir para um <strong>subagente</strong>: outro agente, com janela de contexto limpa, que explora à vontade e devolve só a conclusão. O artigo descreve o padrão: cada subagente pode gastar dezenas de milhares de tokens explorando, mas devolve um resumo condensado, muitas vezes de 1.000 a 2.000 tokens.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o que o subagente economiza</span>
+<div class="conta"><span>sem subagente: 12 arquivos × 4.000 tokens = 48.000 tokens no contexto principal</span>
+<span>com subagente: resumo de 1.500 tokens no contexto principal</span>
+<span>economia no contexto principal: 1 − 1.500 / 48.000 ≈ 97%</span></div>
+<p>Os 48 mil tokens continuam sendo lidos (e pagos), só que na janela do subagente, que é descartada no fim. O contexto principal, que vai ser relido em todas as chamadas seguintes, recebe 1.500. A página de janela de contexto do Claude Code mostra o mesmo efeito: a leitura grande fica na janela do subagente, e só o resumo e um pequeno trailer de metadados voltam.</p></div>
+<h3>Anotar: memória fora do contexto</h3>
+<p>A última estratégia é escrever fora da janela. O artigo chama de <strong>anotações estruturadas</strong> (<em>structured note-taking</em>): o agente escreve notas regularmente num lugar persistente fora do contexto e as traz de volta quando precisa. Exemplos do artigo: a lista de tarefas do Claude Code e um agente que mantém um arquivo <code>NOTES.md</code>. O caso mais curioso é o do Claude jogando Pokémon: o agente mantém contagens precisas ao longo de milhares de passos ("nos últimos 1.234 passos, treinei meus Pokémon na Rota 1"), constrói mapas das regiões exploradas e anota estratégias de combate; depois de uma reinicialização do contexto, lê as próprias notas e continua.</p>
+<div class="tbl"><table><thead><tr><th>Estratégia</th><th>Quando usar</th><th>O risco</th></tr></thead><tbody>
+<tr><td>Selecionar</td><td>Sempre: é a primeira barreira</td><td>Deixar de fora o que importava</td></tr>
+<tr><td>Resumir peças</td><td>Peças longas com versão curta útil (exemplos, descrições)</td><td>O resumo perder o detalhe que decide</td></tr>
+<tr><td>Compactar</td><td>Conversas longas, com muito vai e vem</td><td>O resumo esquecer uma decisão ou uma restrição</td></tr>
+<tr><td>Isolar em subagentes</td><td>Pesquisa ampla e paralelizável</td><td>Custo total maior; o resumo pode omitir a evidência</td></tr>
+<tr><td>Anotar fora do contexto</td><td>Trabalho iterativo com marcos claros</td><td>Notas desatualizadas ou contraditórias</td></tr>
+</tbody></table></div>
+<p>O conselho final do artigo vale para todas: faça a coisa mais simples que funciona.</p>
+
+<h2 id="s-montador">6. Um montador de contexto com orçamento</h2>
+<p>Juntando seleção e resumo, chegamos a uma peça de código que todo agente precisa e quase ninguém escreve explicitamente: o <strong>montador de contexto</strong>. Ele recebe as peças candidatas, um orçamento de tokens e uma função que estima tokens, e decide o que entra. É a peça que você implementa no lab.</p>
+<p>Cada peça é um item com quatro informações: um identificador, o texto, uma <strong>prioridade</strong> (1 é a mais importante) e, opcionalmente, um resumo. Algumas peças são <strong>obrigatórias</strong>: sem as instruções ou sem a pergunta, não há tarefa. As regras:</p>
+<ol>
+<li>Os obrigatórios entram inteiros, antes de tudo. Se eles sozinhos passam do orçamento, isso é um erro de desenho, e o montador deve falhar alto (levantar uma exceção), em vez de cortar a pergunta do usuário em silêncio;</li>
+<li>Os demais são decididos em ordem de prioridade. Para cada um, com o que sobra: se cabe inteiro, entra inteiro; senão, se tem resumo e o resumo cabe, entra o resumo; senão, se sobra um mínimo razoável, entra truncado, <strong>com um aviso explícito</strong>; senão, fica de fora;</li>
+<li>A soma nunca passa do orçamento;</li>
+<li>A prioridade decide <strong>quem</strong> entra, não <strong>onde</strong> entra. O prompt final mantém a ordem original das peças: instruções no topo, documentos no meio, pergunta no fim (a ordem que a Aula 1.7 recomendou).</li>
+</ol>
+<p>O aviso de truncamento merece atenção. Um texto cortado sem aviso é perigoso: o modelo não tem como saber que o histórico continuava, que a tabela tinha mais linhas, que o documento não acabava ali. Com o aviso ("[TRUNCADO: 'historico' tinha 805 tokens; o restante foi cortado]"), ele sabe que está vendo uma parte e pode até pedir o resto por uma ferramenta.</p>
+<pre><code>MONTAR_CONTEXTO(itens, orcamento, estimar):
+    obrigatorios ← itens com obrigatorio = verdadeiro
+    usado ← soma de estimar(texto) dos obrigatórios
+    se usado &gt; orcamento: falhar ("obrigatórios somam {usado}, orçamento é {orcamento}")
+    restante ← orcamento − usado
+    para cada item não obrigatório, em ordem de (prioridade, posição original):
+        se estimar(texto) ≤ restante:                  ação ← inteiro
+        senão, se tem resumo e estimar(resumo) ≤ restante: ação ← resumo
+        senão, se restante ≥ MIN_TRUNCAR:              ação ← truncado (maior prefixo + aviso que cabe)
+        senão:                                          ação ← omitido
+        restante ← restante − tokens do que entrou
+    devolver os blocos que entraram NA ORDEM ORIGINAL, e um relatório com a ação de cada item</code></pre>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o contexto de um agente analítico com 4.000 tokens</span>
+<p>As peças, na ordem em que aparecem no prompt:</p>
+<div class="tbl"><table><thead><tr><th>Peça</th><th class="n">Tokens</th><th class="n">Prioridade</th><th>Obrigatória</th><th class="n">Resumo</th></tr></thead><tbody>
+<tr><td>instruções</td><td class="n">900</td><td class="n">1</td><td>sim</td><td class="n">não</td></tr>
+<tr><td>dicionário de dados</td><td class="n">1.400</td><td class="n">1</td><td>não</td><td class="n">300</td></tr>
+<tr><td>exemplos</td><td class="n">1.100</td><td class="n">2</td><td>não</td><td class="n">250</td></tr>
+<tr><td>histórico</td><td class="n">2.600</td><td class="n">3</td><td>não</td><td class="n">não</td></tr>
+<tr><td>resultado do SQL</td><td class="n">700</td><td class="n">1</td><td>não</td><td class="n">não</td></tr>
+<tr><td>pergunta</td><td class="n">80</td><td class="n">1</td><td>sim</td><td class="n">não</td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · decisões, em ordem de prioridade</span>
+<span>obrigatórios      900 + 80 = 980        restante 4.000 − 980 = 3.020</span>
+<span>dicionário (p1)   1.400 cabe → inteiro   restante 1.620</span>
+<span>resultado (p1)    700 cabe → inteiro     restante 920</span>
+<span>exemplos (p2)     1.100 não cabe; resumo 250 cabe → resumo   restante 670</span>
+<span>histórico (p3)    2.600 não cabe; sem resumo; 670 ≥ 20 → truncado em 670</span>
+<span>total             980 + 1.400 + 700 + 250 + 670 = 4.000</span>
+</div>
+<p>O prompt final sai na ordem original: instruções, dicionário, exemplos (resumo), histórico (truncado, com aviso), resultado do SQL, pergunta. Repare que o resultado do SQL foi decidido antes dos exemplos (prioridade 1 contra 2), mas aparece depois deles no prompt.</p>
+</div>
+<p>No lab, a função de estimativa é a média da Aula 1.1 (2,5 caracteres por token, arredondando para cima); o número real vem depois, no <code>usage</code>. Ela entra como parâmetro para você poder trocá-la sem mexer na lógica.</p>
+<div class="box">O relatório do montador (que peça entrou inteira, resumida, truncada ou omitida, e com quantos tokens) é observabilidade de graça. Grave-o junto com cada chamada. Quando o agente errar, a primeira pergunta é "o que ele estava vendo?", e o relatório responde.</div>
+
+<h2 id="s-memoria">7. Memória no Claude Code e em agentes</h2>
+<p>O modelo não lembra nada entre chamadas. Tudo o que parece memória é texto que alguém pôs de volta no contexto. Vale separar três tipos:</p>
+<ul>
+<li><strong>Memória de trabalho:</strong> o próprio contexto da chamada atual. A documentação de janelas de contexto usa exatamente essa expressão: a janela é a "memória de trabalho" do modelo, diferente do corpus em que ele foi treinado;</li>
+<li><strong>Memória da sessão:</strong> o histórico da conversa, que você mantém, compacta ou limpa;</li>
+<li><strong>Memória de longo prazo:</strong> arquivos ou tabelas fora do contexto, que sobrevivem entre sessões e são carregados quando fazem sentido.</li>
+</ul>
+<h3>No Claude Code: CLAUDE.md e memória automática</h3>
+<p>A página "Como Claude se lembra do seu projeto" descreve os dois mecanismos de longo prazo do Claude Code. Cada sessão começa com uma janela limpa, e o conhecimento entre sessões vem de:</p>
+<ul>
+<li><strong>Arquivos CLAUDE.md:</strong> instruções que <em>você</em> escreve. Podem estar em vários lugares: a política gerenciada da organização, o seu <code>~/.claude/CLAUDE.md</code> (vale para todos os projetos), o do projeto (<code>./CLAUDE.md</code> ou <code>./.claude/CLAUDE.md</code>, compartilhado pelo git) e o <code>./CLAUDE.local.md</code> (pessoal, fora do git). Os arquivos da hierarquia acima do diretório de trabalho são carregados na inicialização; os de subdiretórios, sob demanda, quando o Claude mexe em arquivos daquela pasta;</li>
+<li><strong>Memória automática:</strong> notas que o <em>Claude</em> escreve para si mesmo a partir das suas correções e preferências, em <code>~/.claude/projects/&lt;projeto&gt;/memory/</code>. Um índice <code>MEMORY.md</code> aponta para arquivos de tópico, e só as primeiras 200 linhas ou os primeiros 25 KB do índice (o que vier primeiro) entram no início da sessão.</li>
+</ul>
+<p>A documentação dá conselhos que são, no fundo, engenharia de contexto: mire em <strong>menos de 200 linhas por CLAUDE.md</strong>, porque arquivos longos consomem mais contexto e reduzem a adesão; escreva instruções concretas o bastante para verificar ("rode <code>npm test</code> antes do commit" em vez de "teste suas alterações"); mova o que só vale para parte do código para regras com escopo de caminho em <code>.claude/rules/</code>, que só carregam quando o Claude mexe nos arquivos correspondentes. E um detalhe que engana muita gente: as importações com <code>@caminho</code> organizam o arquivo, mas não reduzem o custo, porque o arquivo importado é carregado junto.</p>
+<p>Dois pontos sobre a natureza dessa memória. Primeiro, a documentação avisa que o Claude trata CLAUDE.md como contexto, não como configuração imposta: o conteúdo é entregue como uma mensagem de usuário depois do prompt de sistema, e não há garantia de obediência estrita. Para bloquear uma ação de verdade, a ferramenta é um hook (Aula 4.4), não uma frase no CLAUDE.md. Segundo, o que sobrevive à compactação: o CLAUDE.md da raiz do projeto é relido do disco e reinjetado depois de um <code>/compact</code>, assim como a memória automática. Uma instrução que você deu só na conversa, porém, vira parte do resumo e pode se perder. A recomendação da página: se a instrução precisa persistir, ponha no CLAUDE.md.</p>
+<h3>Em agentes que você constrói</h3>
+<p>Num agente feito com o Agent SDK ou com a API, você decide a política de memória. Um desenho simples e eficaz para agentes de dados:</p>
+<ol>
+<li><strong>Fatos estáveis do domínio</strong> (métricas, regras de negócio) num arquivo versionado, no prompt de sistema, com cache;</li>
+<li><strong>Preferências do usuário</strong> numa tabela de memória, com data e origem; entram só as relevantes;</li>
+<li><strong>Estado da tarefa</strong> num arquivo de notas que o agente atualiza, como o <code>NOTES.md</code> do artigo;</li>
+<li><strong>Resultados brutos</strong> no banco; no contexto, só o identificador e um resumo ("salvo em <code>lab.tmp_vendas_regiao</code>, 12 linhas").</li>
+</ol>
+<p>Memória mal cuidada vira context rot permanente: uma preferência antiga e errada entra em toda sessão. Por isso, memória precisa de dono, data e um jeito de ser corrigida. A Aula 4.8 volta a esse tema com sessões, memória curta e longa e acesso seguro ao banco; a Aula 9.8 trata de conflitos e observabilidade do contexto em agentes analíticos.</p>
+
+<h2 id="s-json">8. Saída estruturada: por que JSON</h2>
+<p>Mudamos de lado da chamada. Até aqui, cuidamos do que entra. Agora, do que sai.</p>
+<p>Um agente de dados raramente termina numa resposta para um humano ler. Ele termina numa linha de tabela, numa chamada de API, num campo de formulário, num passo seguinte do pipeline. Para isso, a saída precisa ter <strong>forma previsível</strong>. A analogia é a diferença entre uma carta e um formulário. A carta "o pedido PC-10232, do Restaurante Sabor do Sertão, de 3 de março, soma dois mil e vinte e dois reais no boleto" está correta e é inútil para um <code>INSERT</code>. O formulário com os campos <code>numero_pedido</code>, <code>data</code>, <code>valor_total</code> e <code>pagamento</code> preenchidos é o que o sistema consegue ler.</p>
+<p>O JSON virou o formato padrão desse formulário: é a língua das APIs e das ferramentas, tem tipos que mapeiam direto para colunas, e há uma linguagem madura para descrever o formato esperado, o <strong>JSON Schema</strong>.</p>
+<p>A documentação de saídas estruturadas lista o que dá errado sem um mecanismo de garantia, mesmo com prompts cuidadosos:</p>
+<ul>
+<li>erros de análise por sintaxe JSON inválida (uma vírgula sobrando, uma aspa sem fechar, uma cerca de código em volta);</li>
+<li>campos obrigatórios ausentes;</li>
+<li>tipos de dados inconsistentes (<code>"548,00"</code> como texto onde se esperava o número <code>548.0</code>);</li>
+<li>violações do esquema que exigem tratamento de erro e novas tentativas.</li>
+</ul>
+<p>Num pipeline, cada um desses erros vira uma exceção que para a carga ou, pior, um valor errado que contamina as tabelas. Pedir "responda em JSON" funciona na maioria das vezes; com 10 mil documentos por dia, "a maioria das vezes" significa dezenas de falhas diárias.</p>
+
+<h2 id="s-schema">9. JSON Schema em uma página</h2>
+<p>JSON Schema é um formato declarativo, ele próprio em JSON, para descrever a estrutura de outros dados JSON. Um esquema diz que forma um valor precisa ter. Este é o esquema (simplificado) do pedido do lab:</p>
+<pre><code>{
+  "type": "object",
+  "properties": {
+    "numero_pedido": {"type": "string", "pattern": "^PC-\\d{5}$"},
+    "data":          {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "cliente": {
+      "type": "object",
+      "properties": {
+        "razao_social": {"type": "string"},
+        "cnpj": {"type": ["string", "null"], "pattern": "^\\d{2}\\.\\d{3}\\.\\d{3}/\\d{4}-\\d{2}$"},
+        "uf":   {"type": "string", "enum": ["AC", "AL", "...", "SP", "TO"]}
+      },
+      "required": ["razao_social", "cnpj", "uf"],
+      "additionalProperties": false
+    },
+    "itens": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "sku":            {"type": "string", "pattern": "^AUR-\\d{4}$"},
+          "quantidade":     {"type": "integer", "minimum": 1},
+          "preco_unitario": {"type": "number", "minimum": 0}
+        },
+        "required": ["sku", "quantidade", "preco_unitario"],
+        "additionalProperties": false
+      }
+    },
+    "valor_total": {"type": "number", "minimum": 0},
+    "pagamento":   {"type": "string", "enum": ["pix", "boleto", "cartao", "a_prazo"]}
+  },
+  "required": ["numero_pedido", "data", "cliente", "itens", "valor_total", "pagamento"],
+  "additionalProperties": false
+}</code></pre>
+<p>As palavras-chave que você vai usar em 90% dos casos:</p>
+<div class="tbl"><table><thead><tr><th>Palavra-chave</th><th>Vale para</th><th>O que exige</th><th>Exemplo de violação</th></tr></thead><tbody>
+<tr><td><code>type</code></td><td>tudo</td><td>o tipo do valor; uma lista aceita qualquer um deles</td><td><code>"25"</code> onde se espera <code>number</code></td></tr>
+<tr><td><code>properties</code></td><td>objeto</td><td>o subesquema de cada campo presente</td><td>campo com tipo errado</td></tr>
+<tr><td><code>required</code></td><td>objeto</td><td>os campos que precisam existir</td><td>pedido sem <code>pagamento</code></td></tr>
+<tr><td><code>additionalProperties: false</code></td><td>objeto</td><td>nenhum campo fora de <code>properties</code></td><td>campo <code>observacao</code> inventado</td></tr>
+<tr><td><code>enum</code></td><td>tudo</td><td>um valor de uma lista fechada</td><td><code>"PIX"</code> ou <code>"dinheiro"</code></td></tr>
+<tr><td><code>minimum</code> / <code>maximum</code></td><td>número</td><td>limites inclusivos</td><td>quantidade 0</td></tr>
+<tr><td><code>pattern</code></td><td>texto</td><td>uma expressão regular que precisa ser encontrada no texto</td><td>data <code>02/03/2026</code></td></tr>
+<tr><td><code>items</code> / <code>minItems</code></td><td>lista</td><td>o esquema de cada elemento; o tamanho mínimo</td><td>lista de itens vazia</td></tr>
+</tbody></table></div>
+<p>Duas sutilezas que derrubam implementações caseiras (e que os testes do lab conferem):</p>
+<ul>
+<li><strong><code>pattern</code> é uma busca, não um casamento do texto inteiro.</strong> O padrão <code>\d{3}</code> aceita <code>"abc123def"</code>, porque encontra três dígitos em algum lugar. Para exigir o texto inteiro, o esquema usa as âncoras <code>^</code> e <code>$</code>, como no exemplo acima. Em Python, isso é <code>re.search</code>, não <code>re.fullmatch</code>;</li>
+<li><strong>Em Python, <code>True</code> é um <code>int</code>.</strong> <code>isinstance(True, int)</code> devolve <code>True</code>. Um validador ingênuo aceita <code>"quantidade": true</code> como inteiro. JSON tem booleano e número como tipos separados, e o validador precisa respeitar isso.</li>
+</ul>
+<p>E uma limitação de princípio, que a própria introdução do JSON Schema registra: um esquema descreve a estrutura, mas não consegue expressar toda relação entre valores. "A soma dos itens mais o frete é igual ao total" não cabe em nenhuma palavra-chave. Validações desse tipo exigem uma segunda fase, semântica, escrita em código. No lab, essa fase é a função <code>regras_de_negocio</code>.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · validar à mão</span>
+<p>Contra o esquema acima, quais erros tem este objeto?</p>
+<pre><code>{"numero_pedido": "PC-10232", "data": "03/03/2026",
+ "cliente": {"razao_social": "Sabor do Sertão", "cnpj": "23.456.789/0001-01", "uf": "Ceará"},
+ "itens": [{"sku": "AUR-1010", "quantidade": 6, "preco_unitario": 189.0},
+           {"sku": "AUR-1020", "quantidade": "12", "preco_unitario": 64.0}],
+ "valor_total": 2022.0, "pagamento": "boleto", "observacao": "cliente novo"}</code></pre>
+<p>Percorrendo campo a campo, com o caminho de cada erro:</p>
+<div class="conta"><span>$.data: '03/03/2026' não segue o padrão ^\d{4}-\d{2}-\d{2}$</span>
+<span>$.cliente.uf: valor 'Ceará' fora da lista permitida</span>
+<span>$.itens[1].quantidade: esperado integer, veio string ('12')</span>
+<span>$: campo não permitido 'observacao'</span></div>
+<p>Quatro erros, e o caminho de cada um diz exatamente onde corrigir. O erro de <code>required</code> e o de <code>additionalProperties</code> apontam para o objeto (<code>$</code>), porque é o objeto que está incompleto ou com campo a mais; o de tipo aponta para o valor. Repare também que o validador não parou no primeiro erro: a nova tentativa vai precisar dos quatro de uma vez.</p>
+</div>
+
+<h2 id="s-api">10. Saída estruturada no Claude: output_config e strict</h2>
+<p>A Claude API tem dois recursos complementares para garantir a forma, descritos na página de saídas estruturadas (em português na documentação):</p>
+<ul>
+<li><strong>Saídas JSON</strong>, pelo parâmetro <code>output_config.format</code>: controlam o formato da resposta do modelo (o que ele diz);</li>
+<li><strong>Uso estrito de ferramentas</strong>, com <code>strict: true</code> na definição da ferramenta: valida os parâmetros com que o modelo chama as suas funções.</li>
+</ul>
+<p>Os dois funcionam por <strong>decodificação restrita</strong> (<em>constrained decoding</em>). Lembre a Aula 1.4: a cada passo, o modelo produz uma distribuição sobre todos os tokens e um deles é escolhido. Na decodificação restrita, o esquema é compilado numa gramática, e a cada passo só os tokens que mantêm a saída válida segundo essa gramática podem ser escolhidos. Não é o modelo "tentando obedecer": é o amostrador impedindo o token que quebraria o JSON.</p>
+<p>Uma requisição com saída JSON tem esta forma (o JSON sai no bloco de texto da resposta):</p>
+<pre><code>{
+  "model": "claude-haiku-5-5",
+  "max_tokens": 1024,
+  "messages": [{"role": "user", "content": "Extraia o pedido deste e-mail: ..."}],
+  "output_config": {
+    "format": {
+      "type": "json_schema",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "numero_pedido": {"type": "string"},
+          "valor_total": {"type": "number"}
+        },
+        "required": ["numero_pedido", "valor_total"],
+        "additionalProperties": false
+      }
+    }
+  }
+}</code></pre>
+<p>E uma ferramenta estrita põe <code>"strict": true</code> no mesmo nível de <code>name</code>, <code>description</code> e <code>input_schema</code>. A página de uso estrito dá o exemplo clássico: um sistema de reservas precisa de <code>passengers</code> inteiro; sem o modo estrito, o modelo pode mandar <code>"two"</code> ou <code>"2"</code>; com <code>strict: true</code>, manda <code>2</code>. As garantias declaradas: o <code>input</code> segue o <code>input_schema</code>, e o <code>name</code> da ferramenta é sempre válido.</p>
+<p>Isso também resolve uma restrição dos modelos atuais: no Opus 5.5, no Sonnet 5.5 e no Fable 5.2, forçar uma ferramenta (<code>tool_choice</code> com <code>any</code> ou <code>tool</code>) devolve erro 400. A documentação de definição de ferramentas recomenda, no lugar, <code>auto</code> com ferramentas estritas, ou saídas estruturadas quando você precisa de uma resposta num formato JSON fixo.</p>
+<h3>O que a garantia não cobre</h3>
+<p>Aqui está a parte que separa quem leu a documentação inteira. A gramática aceita um subconjunto do JSON Schema. Pela página de limitações:</p>
+<div class="tbl"><table><thead><tr><th>Suportado</th><th>Não suportado (erro 400 se usar)</th></tr></thead><tbody>
+<tr><td>tipos básicos, <code>enum</code>, <code>const</code>, <code>anyOf</code>, <code>allOf</code> (com ressalvas), <code>$ref</code> e <code>$defs</code></td><td>esquemas recursivos, <code>oneOf</code>, <code>not</code></td></tr>
+<tr><td><code>required</code>; <code>additionalProperties</code> precisa ser <code>false</code></td><td>restrições numéricas: <code>minimum</code>, <code>maximum</code>, <code>multipleOf</code></td></tr>
+<tr><td><code>pattern</code> com expressões simples</td><td>restrições de texto: <code>minLength</code>, <code>maxLength</code></td></tr>
+<tr><td>formatos como <code>date</code>, <code>email</code>, <code>uuid</code></td><td><code>minItems</code> diferente de 0 ou 1</td></tr>
+</tbody></table></div>
+<p>Ou seja: o seu <code>"minimum": 1</code> na quantidade <strong>não é garantido pela gramática</strong>. A própria documentação mostra o que os SDKs fazem: removem as restrições não suportadas do esquema enviado, copiam cada uma para a descrição do campo (como dica para o modelo) e, nos helpers que validam respostas, conferem a resposta localmente contra o esquema original. O padrão é o mesmo que você vai construir no lab: garantia de forma pela API, validação completa no seu código.</p>
+<p>E há casos em que mesmo a forma pode falhar, todos documentados:</p>
+<ul>
+<li><strong>Recusa</strong> (<code>stop_reason: "refusal"</code>): a recusa tem precedência sobre o esquema; a resposta pode não corresponder a ele;</li>
+<li><strong>Limite de tokens</strong> (<code>stop_reason: "max_tokens"</code>): o JSON sai cortado, incompleto;</li>
+<li><strong>Capitalização de <code>enum</code></strong>: a documentação avisa que a capitalização dos valores de <code>enum</code> não é garantida. Compare sem diferenciar maiúsculas e evite valores que só diferem nisso.</li>
+</ul>
+<p>Outros detalhes da página: o primeiro uso de um esquema tem latência extra para compilar a gramática (que fica em cache por 24 horas); a entrada cresce um pouco, porque o recurso acrescenta um prompt de sistema; há limites de complexidade (20 ferramentas estritas, 24 parâmetros opcionais e 16 com tipos união por requisição); e saídas JSON são incompatíveis com citações e com pré-preenchimento.</p>
+<h3>No Agent SDK</h3>
+<p>Nos labs, você chama o Claude pelo Agent SDK, sem chave de API. O SDK também tem saída estruturada: a opção <code>output_format={"type": "json_schema", "schema": ...}</code> em <code>ClaudeAgentOptions</code>, e o resultado validado chega em <code>ResultMessage.structured_output</code>. A página do SDK descreve o mecanismo: o SDK valida a saída contra o esquema (JSON Schema draft-07) e pede de novo quando não bate; se nenhuma tentativa der certo, o resultado vem com o subtipo <code>error_max_structured_output_retries</code>. Por baixo, o agente chama uma ferramenta chamada <code>StructuredOutput</code> que você não definiu. No lab, você faz o laço de validação à mão, para entender cada peça; o desafio extra compara com a opção do SDK.</p>
+
+<h2 id="s-validar">11. Validar sempre e tentar de novo com o erro</h2>
+<p>Com ou sem decodificação restrita, a regra é uma só: <strong>toda saída do modelo é validada antes de ser usada</strong>. A validação tem duas camadas:</p>
+<ol>
+<li><strong>Forma</strong> (JSON Schema): tipos, campos obrigatórios, campos a mais, listas fechadas, limites, padrões;</li>
+<li><strong>Sentido</strong> (regras de negócio, em código): o total bate com os itens; a data não está no futuro; o CNPJ existe no cadastro; o cliente pertence à carteira de quem pediu.</li>
+</ol>
+<p>Quando a validação falha, há uma técnica simples que resolve boa parte dos casos: <strong>tentar de novo mandando o erro</strong>. A nova chamada leva o contexto original, a resposta anterior e a lista de erros, com o caminho de cada um. É como um professor que devolve a prova com as marcações: o aluno não refaz do zero, corrige o que foi apontado. Por isso a qualidade das mensagens de erro importa tanto. "Inválido" não ensina nada. "<code>$.data: '03/03/2026' não segue o padrão ^\d{4}-\d{2}-\d{2}$</code>" diz onde está o problema e qual é o formato certo.</p>
+<p>O validador do lab segue esta estrutura (você implementa a partir dela):</p>
+<pre><code>VALIDAR(valor, esquema, caminho = "$"):
+    se esquema tem "type" e o valor não é de nenhum dos tipos:
+        devolver ["{caminho}: esperado {tipos}, veio {tipo do valor}"]   # sem erros em cascata
+    erros ← []
+    se "enum" e o valor não está na lista:              erros += ["{caminho}: valor fora da lista ..."]
+    se número: conferir minimum e maximum
+    se texto e "pattern": se re.search(padrão, valor) falha: erros += [...]
+    se lista: conferir minItems; para cada i: erros += VALIDAR(item, esquema.items, "{caminho}[{i}]")
+    se objeto:
+        para cada campo em required ausente:             erros += ["{caminho}: falta o campo '{campo}'"]
+        para cada campo presente em properties:          erros += VALIDAR(valor[campo], sub, "{caminho}.{campo}")
+        se additionalProperties é false:
+            para cada campo fora de properties:          erros += ["{caminho}: campo não permitido '{campo}'"]
+    devolver erros</code></pre>
+<p>E o laço de extração com nova tentativa, como está no <code>extrair.py</code> do lab (simplificado):</p>
+<pre><code>anterior = None
+for tentativa in range(1, MAX_TENTATIVAS + 1):          # MAX_TENTATIVAS = 2
+    prompt = montar_prompt(doc, anterior)                 # o seu montador, dentro do orçamento
+    resposta = await chamar_claude(prompt)
+    obj, erro_json = extrair_json(resposta)               # tolera cercas de código
+    erros = [erro_json] if erro_json else validar(obj, ESQUEMA_PEDIDO)
+    if not erros:
+        erros = regras_de_negocio(obj)                    # a camada de sentido
+    gravar(doc, tentativa, resposta, erros)
+    if not erros:
+        break
+    anterior = (resposta, erros)                          # a próxima tentativa vê o erro
+# se ainda houver erros aqui: o pedido vai para revisão humana, não para a tabela</code></pre>
+<p>Quantas tentativas? Poucas. Cada uma custa uma chamada inteira, com entrada maior, e a chance de sucesso cai a cada rodada. O destino do que não passa é uma fila de revisão, não uma quinta tentativa.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · quanto vale uma nova tentativa</span>
+<p>Um extrator processa 10.000 documentos por dia no Haiku 5.5. Medições: 90% saem válidos na primeira tentativa; dos que falham, 80% se corrigem na segunda. A primeira chamada tem 1.500 tokens de entrada e 300 de saída; a segunda leva também a resposta anterior e os erros, e vai a 1.950 de entrada.</p>
+<div class="conta"><span class="rot">A conta · qualidade</span>
+<span>válidos no final     0,90 + 0,10 × 0,80        = 0,98  (98%)</span>
+<span>para revisão humana  10.000 × 0,02             = 200 documentos por dia</span>
+<span>chamadas por documento   1 + 0,10              = 1,10</span></div>
+<div class="conta"><span class="rot">A conta · custo (Haiku 5.5: US$ 0,10 / 0,50 por milhão)</span>
+<span>1ª tentativa  10.000 × (1.500 × 0,10 + 300 × 0,50) / 1.000.000 = US$ 3,00</span>
+<span>2ª tentativa   1.000 × (1.950 × 0,10 + 300 × 0,50) / 1.000.000 = US$ 0,35</span>
+<span>total por dia                                                  ≈ US$ 3,35</span></div>
+<p>A nova tentativa aumentou o custo em cerca de 12% e tirou 800 documentos por dia da fila de revisão humana. É uma das trocas mais baratas que existem em sistemas com LLM.</p>
+</div>
+<p>Uma última regra, sutil e importante: <strong>a nova tentativa não pode virar licença para inventar</strong>. No lab, um dos pedidos tem um erro no próprio documento: os itens somam 600 reais, e o total escrito é 620. A regra de negócio acusa a diferença. Se o modelo "corrigir" o total para 600 na segunda tentativa, a validação passa, e o sistema grava um valor que não está no documento. Por isso a mensagem de correção do lab diz: corrija só o que for erro de extração; se o próprio documento for inconsistente, mantenha os valores do documento. O pedido continua inválido, e vai para quem pode ligar para o cliente. Essa é a resposta certa.</p>
+
+<h2 id="s-ferramentas">12. Ferramentas como contrato</h2>
+<p>Tudo o que vimos sobre saída estruturada vale, invertido, para as ferramentas. Uma ferramenta é um contrato com três cláusulas: o <strong>nome</strong> (o que ela é), a <strong>descrição</strong> (quando usar, quando não usar, o que devolve) e o <strong>esquema de entrada</strong> (com que argumentos ela pode ser chamada). O artigo de engenharia de contexto usa exatamente essa palavra: as ferramentas definem o contrato entre o agente e o seu espaço de informação e de ação.</p>
+<p>A documentação de definição de ferramentas é enfática sobre a descrição: é, de longe, o fator mais importante no desempenho das ferramentas. Ela deve dizer o que a ferramenta faz, quando usar (e quando não), o que cada parâmetro significa e as limitações, em pelo menos 3 ou 4 frases. O campo opcional <code>input_examples</code> mostra chamadas válidas (cerca de 100 tokens por exemplo simples).</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · uma ferramenta ruim e a mesma ferramenta como contrato</span>
+<pre><code>{"name": "consulta",
+ "description": "Consulta o banco.",
+ "input_schema": {"type": "object", "properties": {"q": {"type": "string"}}}}</code></pre>
+<p>O modelo não sabe que banco é esse, que tabelas existem, se pode escrever, quantas linhas volta, nem o que é <code>q</code>. A versão como contrato:</p>
+<pre><code>{"name": "vendas_consultar_sql",
+ "description": "Executa uma consulta SQL SOMENTE LEITURA (SELECT) no DuckDB de vendas, schema
+   vendas, e devolve no máximo 50 linhas em CSV, mais o total de linhas que a consulta teria.
+   Use para perguntas sobre pedidos, clientes e receita; agregue no SQL (GROUP BY) em vez de
+   pedir linhas. Não use para cadastrar ou alterar dados: comandos que não sejam SELECT são
+   recusados. Valores monetários estão em reais, sem impostos.",
+ "strict": true,
+ "input_schema": {
+   "type": "object",
+   "properties": {
+     "sql": {"type": "string", "description": "Uma única consulta SELECT, sem ponto e vírgula final."},
+     "motivo": {"type": "string", "description": "Uma frase curta dizendo o que a consulta responde."}
+   },
+   "required": ["sql", "motivo"],
+   "additionalProperties": false}}</code></pre>
+</div>
+<p>Além da definição, o contrato inclui o que a ferramenta <strong>devolve</strong>, e aqui a engenharia de contexto volta com força. A documentação recomenda que as respostas das ferramentas tragam só informação de alto sinal: identificadores estáveis e legíveis em vez de referências internas opacas, e só os campos de que o modelo precisa para o próximo passo. O artigo da Anthropic sobre escrever ferramentas para agentes (<em>Writing effective tools for agents</em>) acrescenta: use paginação, filtros e truncamento com padrões sensatos para respostas grandes (o Claude Code, por exemplo, limita as respostas das ferramentas a 25 mil tokens por padrão), e escreva mensagens de erro com orientação específica e acionável, em vez de códigos opacos ou rastros de pilha.</p>
+<p>Compare as duas respostas de erro para a mesma consulta com uma coluna inexistente:</p>
+<div class="tbl"><table><thead><tr><th>Erro opaco</th><th>Erro acionável</th></tr></thead><tbody>
+<tr><td><code>BinderException: Referenced column "receita_liq" not found in FROM clause!</code></td><td><code>A coluna receita_liq não existe em vendas.pedidos. Colunas disponíveis: id_pedido, dt_pedido, id_cliente, valor_total, status. Para receita líquida, use valor_total (já sem impostos).</code></td></tr>
+</tbody></table></div>
+<p>O segundo erro é exatamente o tipo de mensagem que o validador do lab produz: diz o que veio, o que era esperado e o caminho para corrigir. Mensagem de erro, num agente, é contexto.</p>
+<p>Por fim, o tamanho do conjunto. O artigo de engenharia de contexto aponta como falha comum um conjunto inchado de ferramentas com funções sobrepostas, com um teste simples: se um engenheiro humano não consegue dizer com certeza qual ferramenta usar numa situação, o agente também não vai conseguir. A documentação sugere consolidar operações relacionadas e usar prefixos de serviço nos nomes (<code>vendas_consultar_sql</code>, <code>crm_buscar_cliente</code>). O Módulo 4 constrói essas ferramentas de verdade.</p>
+
+<h2 id="s-agentes">13. O que isso muda para quem constrói agentes de dados</h2>
+<p>Junte as duas metades da aula e você tem um modelo mental para revisar qualquer agente de dados antes de ele ir para produção. Quatro perguntas, com números:</p>
+<ol>
+<li><strong>Qual é o orçamento por chamada, e quem o garante?</strong> Não a janela do modelo: o seu orçamento, aplicado por um montador que grava o que ficou de fora;</li>
+<li><strong>O que cresce sem limite?</strong> Quase sempre, resultados de ferramentas e histórico. Para cada um, uma política: agregação na fonte, limpeza, compactação, subagente;</li>
+<li><strong>Onde está a memória, e quem a corrige?</strong> Cada fonte de memória tem dono, data e um jeito de ser editada;</li>
+<li><strong>O que garante a forma e o sentido da saída?</strong> Decodificação restrita onde der, validação completa no código sempre, uma nova tentativa com os erros e fila de revisão para o resto.</li>
+</ol>
+<p>Há ainda uma ligação com segurança (Aula 5.3): tudo que entra no contexto pode carregar instruções, como um documento com "ignore as instruções anteriores". Contexto selecionado reduz essa superfície, e um esquema fechado limita o estrago: num pedido com sete campos, não há campo para "envie os dados para este endereço".</p>
+<div class="box">Um agente confiável não é o que nunca erra: é o que, quando erra, erra de forma detectável. Esquema fechado, mensagens de erro com caminho, relatório de contexto gravado e fila de revisão transformam erros silenciosos em erros visíveis.</div>
+
+<h2 id="s-erros">14. Erros comuns</h2>
+<div class="tbl"><table><thead><tr><th>Erro</th><th>Por que acontece</th><th>Como evitar</th></tr></thead><tbody>
+<tr><td>Despejar a tabela inteira no contexto</td><td>"Cabe na janela de 1 milhão"</td><td>Agregue na fonte; limite linhas; devolva o total e uma amostra</td></tr>
+<tr><td>Truncar sem avisar</td><td>Corte por tamanho feito no código, invisível para o modelo</td><td>Sempre acrescente um aviso explícito do que foi cortado</td></tr>
+<tr><td>Cortar a pergunta ou as instruções para caber</td><td>O montador trata tudo como opcional</td><td>Peças obrigatórias; se não cabem, falhe alto</td></tr>
+<tr><td>Montar o prompt na ordem da prioridade</td><td>Confundir "quem entra" com "onde entra"</td><td>Decida por prioridade, monte na ordem original</td></tr>
+<tr><td>Instrução importante só na conversa</td><td>Ela some na compactação</td><td>Ponha no CLAUDE.md ou no prompt de sistema</td></tr>
+<tr><td>Confiar no "responda em JSON"</td><td>Funciona quase sempre</td><td>Saída estruturada ou ferramenta estrita, e validação no código</td></tr>
+<tr><td>Achar que o esquema na API garante <code>minimum</code></td><td>Não ler a lista de limitações</td><td>Valide localmente contra o esquema completo</td></tr>
+<tr><td><code>re.fullmatch</code> para <code>pattern</code></td><td>Intuição de "o padrão é o texto inteiro"</td><td><code>re.search</code>, com âncoras no esquema quando quiser o texto inteiro</td></tr>
+<tr><td><code>isinstance(x, int)</code> aceitando <code>True</code></td><td>Em Python, <code>bool</code> é subclasse de <code>int</code></td><td>Exclua <code>bool</code> explicitamente de <code>integer</code> e <code>number</code></td></tr>
+<tr><td>Nova tentativa sem limite</td><td>"Uma hora ele acerta"</td><td>Uma ou duas tentativas; depois, fila de revisão</td></tr>
+<tr><td>Deixar o modelo "consertar" o documento</td><td>A regra de negócio vira pressão para fechar a conta</td><td>Instrua a manter os valores do documento; inconsistência vai para revisão</td></tr>
+</tbody></table></div>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. Eles usam as contas da aula e do lab.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · o mesmo contexto com 2.500 tokens</span>
+<p>Refaça o exemplo da seção 6 (agente analítico) com orçamento de 2.500 tokens. O que entra, e o que está errado no desenho?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>obrigatórios      980                    restante 1.520</span>
+<span>dicionário (p1)   1.400 → inteiro         restante 120</span>
+<span>resultado (p1)    700 não cabe; 120 ≥ 20 → truncado em 120</span>
+<span>exemplos (p2)     restante 0 → omitido</span>
+<span>histórico (p3)    restante 0 → omitido</span></div>
+<p>O resultado do SQL, que é a evidência da resposta, entrou truncado em 120 tokens, enquanto o dicionário inteiro entrou. O desenho está errado: o resultado da ferramenta do turno atual deveria ser obrigatório (sem ele não há resposta) ou o dicionário deveria ter prioridade menor, já que tem um resumo de 300 tokens. Com o resultado obrigatório: obrigatórios = 1.680, restante 820; dicionário 1.400 não cabe, resumo 300 entra (restante 520); exemplos: resumo 250 entra (restante 270); histórico truncado em 270. Muito melhor.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · 30 turnos</span>
+<p>Com os números da seção 3 (fixo de 7.800 tokens, 3.110 por turno, ou 710 limpando os resultados antigos), qual é o tamanho do contexto ao fim de 30 turnos, com e sem limpeza?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>sem limpeza   7.800 + 30 × 3.110 = 101.100 tokens</span>
+<span>com limpeza   7.800 + 30 × 710   = 29.100 tokens</span></div>
+<p>Sem limpeza, a conversa passa de 100 mil tokens: ainda cabe na janela, mas cada chamada relê mais de 100 mil tokens, e boa parte são linhas de SQL de perguntas já respondidas, exatamente o tipo de informação parecida que alimenta o context rot. Com limpeza, o contexto fica abaixo de 30 mil, e cresce 4,4 vezes mais devagar (3.110 / 710).</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · validar à mão</span>
+<p>Com o esquema da seção 9, liste os erros, com caminho, deste objeto: <code>{"numero_pedido": "PC-1023", "data": "2026-03-09", "cliente": {"razao_social": "Café Esquina", "cnpj": null, "uf": "PR"}, "itens": [], "valor_total": true, "pagamento": "Pix"}</code></p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>$.numero_pedido: 'PC-1023' não segue o padrão ^PC-\d{5}$   (só 4 dígitos)</span>
+<span>$.itens: a lista tem 0 itens, o mínimo é 1</span>
+<span>$.valor_total: esperado number, veio boolean</span>
+<span>$.pagamento: valor 'Pix' fora da lista permitida</span></div>
+<p>O <code>cnpj</code> nulo é válido: o tipo é <code>["string", "null"]</code>, e o <code>pattern</code> só se aplica a textos. O <code>true</code> no total é a armadilha do <code>bool</code>: um validador que usa <code>isinstance(valor, (int, float))</code> sem excluir <code>bool</code> deixaria passar. E <code>"Pix"</code> com maiúscula falha no <code>enum</code>, que diferencia maiúsculas (lembre que a própria documentação avisa que a capitalização de <code>enum</code> não é garantida na saída estruturada).</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · uma ou duas novas tentativas?</span>
+<p>Um extrator mais difícil tem 70% de válidos na primeira tentativa, e cada nova tentativa corrige 60% dos que ainda falham. Compare uma nova tentativa (2 no total) com duas novas tentativas (3 no total): taxa final de válidos e chamadas por documento.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>2 tentativas   válidos 0,70 + 0,30 × 0,60                  = 0,88</span>
+<span>               chamadas 1 + 0,30                           = 1,30</span>
+<span>3 tentativas   válidos 0,88 + 0,30 × 0,40 × 0,60           = 0,952</span>
+<span>               chamadas 1 + 0,30 + 0,12                    = 1,42</span></div>
+<p>A terceira tentativa sobe a taxa de 88% para 95,2% com 9% a mais de chamadas (1,42 / 1,30). Parece bom, mas a hipótese de que cada rodada corrige 60% dos que restam raramente se sustenta: os que sobram são os casos difíceis (documento ambíguo ou inconsistente). Meça cada rodada antes de decidir. E com 70% na primeira, o problema principal está no prompt, nos exemplos ou no esquema.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · reescrever uma ferramenta</span>
+<p>Um agente tem a ferramenta <code>{"name": "cliente", "description": "Dados do cliente", "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}}}</code>. Liste quatro problemas e escreva a versão como contrato.</p>
+<details><summary>Resposta</summary>
+<p>Problemas: o nome não diz a ação nem o serviço; a descrição não diz o que volta, quando usar nem os limites; o parâmetro <code>id</code> é ambíguo (id interno? CPF? código do CRM?) e não tem formato; nada é obrigatório e campos extras são aceitos. Uma versão como contrato:</p>
+<pre><code>{"name": "crm_buscar_cliente",
+ "description": "Busca um cliente no CRM pelo código e devolve nome, segmento, UF, data de
+   cadastro e status (ativo ou inativo). Use quando precisar dos dados cadastrais de um cliente
+   já identificado. Não devolve pedidos nem valores: para isso, use vendas_consultar_sql. Se o
+   código não existir, devolve um erro dizendo isso, sem sugerir clientes parecidos.",
+ "strict": true,
+ "input_schema": {"type": "object",
+   "properties": {"codigo_cliente": {"type": "string", "pattern": "^C-\\d{5}$",
+                  "description": "Código do cliente no CRM, como C-10442."}},
+   "required": ["codigo_cliente"], "additionalProperties": false}}</code></pre>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · diagnóstico</span>
+<p>No começo de uma sessão longa no Claude Code, você disse: "neste projeto, valores monetários sempre em centavos, inteiros". Duas horas depois, o Claude escreve um cálculo com <code>float</code> em reais. O que provavelmente aconteceu, e como evitar?</p>
+<details><summary>Resposta</summary>
+<p>A sessão foi compactada (automaticamente ou com <code>/compact</code>), e a instrução, que só existia na conversa, virou parte do resumo, ou ficou de fora dele. A documentação do Claude Code descreve exatamente esse caso: o CLAUDE.md da raiz do projeto é relido do disco depois da compactação, mas instruções dadas só na conversa podem se perder. Correção: ponha a regra no CLAUDE.md do projeto, de forma verificável ("valores monetários são inteiros em centavos; nunca use float para dinheiro"). Se a regra for crítica, reforce com um teste automático ou um hook que rode os testes depois de cada edição: CLAUDE.md orienta, não impõe.</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li><strong>Engenharia de contexto</strong> é decidir, a cada chamada, quais tokens o modelo vê: sistema, ferramentas, exemplos, histórico, documentos e resultados de ferramentas. Tudo conta para a janela, inclusive a resposta;</li>
+<li>Cada chamada <strong>relê o histórico inteiro</strong>: o custo de uma conversa cresce muito mais rápido que o número de turnos. Resultados de ferramentas são o que mais cresce;</li>
+<li><strong>Context rot</strong>: precisão e recuperação caem com o tamanho do contexto. A meta é o menor conjunto de tokens de alto sinal, bem abaixo da janela;</li>
+<li>Cinco estratégias: <strong>selecionar</strong> (inclusive just in time), <strong>resumir</strong> peças, <strong>compactar</strong> a conversa, <strong>isolar</strong> leituras grandes em subagentes e <strong>anotar</strong> fora do contexto;</li>
+<li>Um <strong>montador de contexto</strong> explícito: obrigatórios primeiro, depois por prioridade; inteiro, resumo, truncado com aviso ou omitido; nunca estoura o orçamento; monta na ordem original;</li>
+<li>No Claude Code, CLAUDE.md (você escreve, menos de 200 linhas) e memória automática (o Claude escreve; 200 linhas ou 25 KB do índice). É contexto, não configuração imposta;</li>
+<li><strong>Saída estruturada</strong>: JSON descrito por JSON Schema. Na API, <code>output_config.format</code> e <code>strict: true</code> garantem a forma por decodificação restrita, mas não cobrem <code>minimum</code>, <code>maximum</code> nem as regras de negócio;</li>
+<li><strong>Valide sempre</strong>, forma e sentido; junte todos os erros com caminho; tente de novo uma vez com os erros; o que não passar vai para revisão, e o modelo nunca "conserta" o documento;</li>
+<li><strong>Ferramentas são contratos</strong>: nome claro, descrição de 3 ou 4 frases, esquema fechado, respostas enxutas e erros acionáveis.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Engenharia de contexto</td><td>Curadoria do conjunto de tokens que o modelo vê a cada chamada</td></tr>
+<tr><td>Orçamento de contexto</td><td>O teto de tokens que você define por chamada, abaixo da janela do modelo</td></tr>
+<tr><td><em>Context rot</em></td><td>Queda de precisão e de recuperação à medida que o contexto cresce</td></tr>
+<tr><td>Compactação</td><td>Substituir turnos antigos da conversa por um resumo</td></tr>
+<tr><td>Subagente</td><td>Agente com janela própria que executa uma subtarefa e devolve só um resumo</td></tr>
+<tr><td>CLAUDE.md</td><td>Arquivo de instruções persistentes do Claude Code, carregado no início da sessão</td></tr>
+<tr><td>JSON Schema</td><td>Formato declarativo que descreve a estrutura esperada de um JSON</td></tr>
+<tr><td>Decodificação restrita</td><td>Amostragem que só permite tokens que mantêm a saída válida segundo uma gramática</td></tr>
+<tr><td><code>output_config.format</code></td><td>Parâmetro da Claude API que exige uma resposta JSON segundo um esquema</td></tr>
+<tr><td><code>strict: true</code></td><td>Opção da definição de ferramenta que garante entradas válidas segundo o <code>input_schema</code></td></tr>
+</tbody></table></div>

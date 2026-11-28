@@ -92,7 +92,8 @@
         {
           "id": "1-5",
           "titulo": "Como um LLM é treinado e por que ele alucina",
-          "resumo": "Pré-treino, dados e escala, ajuste por instruções, preferências humanas e IA constitucional, raciocínio, corte de conhecimento e as origens da alucinação. Lab: medir e reduzir alucinação."
+          "resumo": "Pré-treino, dados e escala, ajuste por instruções, preferências humanas e IA constitucional, raciocínio, corte de conhecimento e as origens da alucinação. Lab: medir e reduzir alucinação.",
+          "liberada": true
         },
         {
           "id": "1-6",
@@ -107,12 +108,14 @@
         {
           "id": "1-8",
           "titulo": "Engenharia de contexto e saída estruturada",
-          "resumo": "O que entra no contexto de um agente, orçamento, compactação e memória; saída em JSON validada por esquema e ferramentas como contrato. Lab: extração validada."
+          "resumo": "O que entra no contexto de um agente, orçamento, compactação e memória; saída em JSON validada por esquema e ferramentas como contrato. Lab: extração validada.",
+          "liberada": true
         },
         {
           "id": "1-9",
           "titulo": "Busca e RAG: fundamentos",
-          "resumo": "Busca lexical, semântica e híbrida, chunking, recuperação, geração com citação e quando usar RAG, contexto longo ou SQL. Lab: mini-RAG com a sua própria busca."
+          "resumo": "Busca lexical, semântica e híbrida, chunking, recuperação, geração com citação e quando usar RAG, contexto longo ou SQL. Lab: mini-RAG com a sua própria busca.",
+          "liberada": true
         }
       ]
     },

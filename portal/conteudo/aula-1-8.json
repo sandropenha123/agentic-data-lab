@@ -1,0 +1,2139 @@
+{
+ "id": "1-8",
+ "modulo": "1",
+ "titulo": "Engenharia de contexto e saída estruturada",
+ "horas": 3,
+ "objetivos": [
+  "Listar o que entra no contexto de um agente e calcular, em tokens, o custo de uma conversa",
+  "Explicar o context rot e escolher entre selecionar, resumir, compactar, isolar e anotar",
+  "Construir um montador de contexto que respeita orçamento, prioridades e a ordem do prompt",
+  "Validar saídas JSON contra um esquema e corrigir com uma nova tentativa guiada pelos erros",
+  "Desenhar ferramentas como contratos: nome, descrição, esquema e erros acionáveis"
+ ],
+ "video": {
+  "cenas": [
+   {
+    "titulo": "A mesa do analista",
+    "beats": [
+     {
+      "fala": "Imagine contratar um analista brilhante que esquece tudo entre uma tarefa e outra. Cada vez que ele senta para trabalhar, só sabe o que estiver em cima da mesa.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 240,
+        "y": 320,
+        "s": 1.1
+       },
+       {
+        "t": "texto",
+        "x": 240,
+        "y": 440,
+        "txt": "esquece tudo entre tarefas",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "linha",
+        "de": [
+         90,
+         480
+        ],
+        "para": [
+         1190,
+         480
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Um modelo de linguagem é esse analista. Ele não guarda nada de uma chamada para outra. Tudo o que ele sabe naquele instante é o que você colocou no contexto.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 440,
+        "y": 345,
+        "txt": "=",
+        "tam": 72,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 600,
+        "y": 320,
+        "s": 1.1,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 600,
+        "y": 440,
+        "txt": "não guarda estado",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Se a mesa tiver pouca coisa, ele trabalha às cegas. Se tiver papel demais, gasta o tempo procurando, e às vezes se baseia no papel errado.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 820,
+        "y": 420,
+        "s": 0.45
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 900,
+        "y": 420,
+        "s": 0.45
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 980,
+        "y": 420,
+        "s": 0.45,
+        "cor": "vermelho"
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 1060,
+        "y": 420,
+        "s": 0.45
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 250,
+        "txt": "pouco: trabalha às cegas",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 300,
+        "txt": "demais: usa o papel errado",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Engenharia de contexto é o trabalho de arrumar essa mesa antes de cada chamada: decidir o que entra, o que fica de fora e em que ordem.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 600,
+        "txt": "engenharia de contexto = arrumar a mesa",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O que vai para a mesa",
+    "beats": [
+     {
+      "fala": "No contexto de um agente entram seis coisas. Três você escreve uma vez: o prompt de sistema, as definições das ferramentas e os exemplos.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 190,
+        "w": 330,
+        "h": 70,
+        "rot": "prompt de sistema",
+        "tam": 28,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 280,
+        "w": 330,
+        "h": 70,
+        "rot": "ferramentas",
+        "tam": 28,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 370,
+        "w": 330,
+        "h": 70,
+        "rot": "exemplos",
+        "tam": 28,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 255,
+        "y": 490,
+        "txt": "fixos",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "As outras três crescem com o trabalho: o histórico da conversa, os documentos recuperados por busca e os resultados das ferramentas.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 840,
+        "y": 190,
+        "w": 360,
+        "h": 70,
+        "rot": "histórico",
+        "tam": 28,
+        "cor": "laranja"
+       },
+       {
+        "t": "caixa",
+        "x": 840,
+        "y": 280,
+        "w": 360,
+        "h": 70,
+        "rot": "documentos",
+        "tam": 28,
+        "cor": "laranja"
+       },
+       {
+        "t": "caixa",
+        "x": 840,
+        "y": 370,
+        "w": 360,
+        "h": 70,
+        "rot": "resultados de ferramentas",
+        "tam": 26,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1020,
+        "y": 490,
+        "txt": "crescem",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Tudo conta para a janela de contexto, inclusive a resposta que o modelo vai escrever. E as ferramentas custam tokens em toda chamada, mesmo quando ninguém as usa.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 480,
+        "y": 190,
+        "w": 320,
+        "h": 250
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 240,
+        "txt": "janela",
+        "tam": 32,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 410,
+        "txt": "+ a resposta",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         430,
+         315
+        ],
+        "para": [
+         478,
+         315
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         835,
+         315
+        ],
+        "para": [
+         802,
+         315
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "No próprio Claude Code, antes do seu primeiro prompt, o exemplo da documentação já soma uns sete mil oitocentos e cinquenta tokens: sistema, memória, skills e arquivos CLAUDE.md.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 570,
+        "txt": "Claude Code, antes do 1º prompt: ≈ 7.850 tokens",
+        "tam": 32,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "E quase sempre o maior componente não é o que você escreveu. É o que as ferramentas devolveram.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 650,
+        "txt": "o maior: o que as ferramentas devolvem",
+        "tam": 36,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Cada chamada relê tudo",
+    "beats": [
+     {
+      "fala": "O modelo não guarda estado. Então, a cada chamada, você manda de novo a conversa inteira. É como reler o caderno desde a primeira página antes de escrever cada linha.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 150,
+        "y": 260,
+        "s": 0.8
+       },
+       {
+        "t": "texto",
+        "x": 240,
+        "y": 275,
+        "txt": "relê o caderno inteiro",
+        "tam": 34
+       }
+      ]
+     },
+     {
+      "fala": "Um agente analítico tem sete mil e oitocentos tokens fixos: sistema, oito ferramentas, exemplos e notas. Cada turno deixa mais três mil cento e dez tokens no histórico.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 370,
+        "txt": "fixo: 7.800 tokens",
+        "tam": 32
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 420,
+        "txt": "cada turno: +3.110",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Desses três mil cento e dez, dois mil e quinhentos são o resultado bruto da consulta SQL, que o modelo já resumiu na própria resposta.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 470,
+        "txt": "2.500 = resultado do SQL",
+        "tam": 32,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Depois de vinte turnos, o contexto tem setenta mil tokens. Mas, somando as quarenta chamadas, o modelo leu mais de um milhão e meio de tokens de entrada.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 660,
+        "y": 200,
+        "w": 520,
+        "h": 280,
+        "valores": [
+         7.86,
+         38.5,
+         69.6
+        ],
+        "rotulos": [
+         "turno 1",
+         "turno 10",
+         "turno 20"
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 920,
+        "y": 590,
+        "txt": "1,55 milhão de tokens lidos",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "No Sonnet, sem cache, são cerca de três dólares e dez centavos só de entrada, para uma única conversa.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 920,
+        "y": 650,
+        "txt": "≈ US$ 3,10 por conversa",
+        "tam": 32,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Limpar o que já foi usado",
+    "beats": [
+     {
+      "fala": "Uma das formas mais seguras e leves de compactar, segundo o artigo da Anthropic, é limpar os resultados de ferramentas que já ficaram para trás.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 210,
+        "txt": "limpar resultados antigos",
+        "tam": 42,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Quando o turno acaba, o resultado de dois mil e quinhentos tokens vira uma nota de cem: doze linhas, maior região, Nordeste.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 110,
+        "y": 270,
+        "w": 420,
+        "h": 120,
+        "rot": "2.500 tokens de SQL",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "seta",
+        "de": [
+         550,
+         330
+        ],
+        "para": [
+         720,
+         330
+        ],
+        "rotulo": "fim do turno"
+       },
+       {
+        "t": "caixa",
+        "x": 740,
+        "y": 300,
+        "w": 420,
+        "h": 60,
+        "rot": "nota: 100 tokens",
+        "tam": 28,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O histórico passa a crescer setecentos e dez tokens por turno, em vez de três mil cento e dez. Depois de vinte turnos, vinte e dois mil tokens em vez de setenta mil.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 160,
+        "y": 430,
+        "w": 420,
+        "h": 170,
+        "valores": [
+         70,
+         22
+        ],
+        "rotulos": [
+         "sem limpeza",
+         "com limpeza"
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 500,
+        "txt": "70 mil → 22 mil",
+        "tam": 40,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "No total da conversa, a entrada cai sessenta e dois por cento. E o resultado do turno atual continua inteiro, que é o que o modelo precisa para responder.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 580,
+        "txt": "−62% de entrada",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Context rot: a lanterna",
+    "beats": [
+     {
+      "fala": "Mais contexto não é só mais caro. A documentação avisa: à medida que os tokens crescem, a precisão e a recuperação caem. É o chamado context rot.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 210,
+        "txt": "mais tokens → menos precisão",
+        "tam": 42,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Pense na atenção como uma lanterna de bateria fixa. Com mil tokens, a luz se divide entre um milhão de pares. Com cem mil tokens, entre dez bilhões.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 300,
+        "txt": "1.000 tokens → 1 milhão de pares",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 350,
+        "txt": "100.000 tokens → 10 bilhões de pares",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Os pesos da atenção somam um. Quanto mais candidatos disputam a luz, mais fácil a informação certa ficar na penumbra, no meio de coisas parecidas.",
+      "desenhar": [
+       {
+        "t": "elipse",
+        "x": 900,
+        "y": 320,
+        "w": 330,
+        "h": 140,
+        "cor": "laranja"
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 820,
+        "y": 320,
+        "s": 0.45
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 900,
+        "y": 320,
+        "s": 0.45,
+        "cor": "azul"
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 980,
+        "y": 320,
+        "s": 0.45
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 450,
+        "txt": "a certa, no meio das parecidas",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Na prática, ele aparece assim: a regra certa perdida entre trinta tabelas, a instrução velha que contradiz a nova, o pedido cancelado ao lado do pedido final.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 480,
+        "itens": [
+         "regra certa perdida no meio",
+         "instrução velha contra a nova",
+         "pedido cancelado ao lado do final"
+        ],
+        "tam": 28
+       }
+      ]
+     },
+     {
+      "fala": "A janela de um milhão de tokens é o teto. O seu orçamento deve ficar bem abaixo dele: o menor conjunto de tokens de alto sinal.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 660,
+        "txt": "janela = teto · orçamento = bem abaixo",
+        "tam": 36,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Selecionar: o bibliotecário",
+    "beats": [
+     {
+      "fala": "A primeira estratégia é não deixar entrar. Como um bibliotecário que traz os três livros certos, em vez de despejar a estante inteira na sua mesa.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 200,
+        "w": 280,
+        "h": 300
+       },
+       {
+        "t": "texto",
+        "x": 230,
+        "y": 540,
+        "txt": "estante",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 500,
+        "y": 350,
+        "s": 0.9
+       },
+       {
+        "t": "seta",
+        "de": [
+         580,
+         350
+        ],
+        "para": [
+         770,
+         350
+        ],
+        "rotulo": "3 livros"
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 850,
+        "y": 350,
+        "s": 0.6
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 940,
+        "y": 350,
+        "s": 0.6
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 1030,
+        "y": 350,
+        "s": 0.6,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A ferramenta também seleciona. Em vez de dez mil linhas, ela devolve o agregado e avisa quantas linhas existem.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 230,
+        "txt": "10.000 linhas → agregado",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Uma tendência é a recuperação na hora certa, o just in time: o agente guarda só caminhos e nomes, e carrega o conteúdo com ferramentas quando precisa.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 610,
+        "txt": "just in time: caminhos agora, conteúdo depois",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "O Claude Code faz um híbrido. Carrega o CLAUDE.md logo no início da sessão, e usa glob e grep para buscar o resto quando precisa.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 670,
+        "txt": "Claude Code: CLAUDE.md no início + grep na hora",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Resumir e compactar: a mala",
+    "beats": [
+     {
+      "fala": "Resumir é ter a versão curta de cada peça. Um exemplo comentado de trezentos tokens vira uma linha de cinquenta, só com as conversões essenciais.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 200,
+        "w": 360,
+        "h": 160,
+        "rot": "exemplo: 300",
+        "tam": 30
+       },
+       {
+        "t": "seta",
+        "de": [
+         470,
+         280
+        ],
+        "para": [
+         600,
+         280
+        ],
+        "rotulo": "resumo"
+       },
+       {
+        "t": "caixa",
+        "x": 620,
+        "y": 250,
+        "w": 200,
+        "h": 60,
+        "rot": "50",
+        "tam": 30,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Compactar é resumir a própria conversa, como dobrar as roupas para a mala fechar. O Claude Code passa o histórico ao modelo e guarda as decisões, os bugs abertos e os detalhes de implementação.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 440,
+        "txt": "compactar = resumir a conversa",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "Depois, continua com o resumo e os arquivos acessados mais recentemente. A regra de ajuste: primeiro não perca nada relevante, depois tire o supérfluo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 510,
+        "txt": "1º não perder · 2º tirar o supérfluo",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Cuidado: uma instrução que você deu só na conversa pode sumir na compactação. O CLAUDE.md da raiz do projeto, não, porque ele é relido do disco.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 180,
+        "y": 615,
+        "s": 0.5,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 240,
+        "y": 630,
+        "txt": "instrução só na conversa pode sumir",
+        "tam": 32,
+        "cor": "vermelho"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Isolar: o estagiário",
+    "beats": [
+     {
+      "fala": "Quando uma tarefa exige ler muito, ela vai para um subagente: outro agente, com a mesa limpa, que lê tudo e devolve só a conclusão.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 250,
+        "y": 330,
+        "s": 1.0,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 250,
+        "y": 450,
+        "txt": "principal",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 950,
+        "y": 330,
+        "s": 1.0
+       },
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 450,
+        "txt": "subagente",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "É como mandar um estagiário ler doze relatórios e voltar com uma página. Os doze arquivos, de quatro mil tokens cada, somam quarenta e oito mil.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         340,
+         300
+        ],
+        "para": [
+         860,
+         300
+        ],
+        "rotulo": "leia 12 arquivos"
+       },
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 520,
+        "txt": "12 × 4.000 = 48.000",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Ao contexto principal volta só o resumo, de mil e quinhentos tokens. São noventa e sete por cento a menos, em todas as chamadas seguintes.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         860,
+         370
+        ],
+        "para": [
+         340,
+         370
+        ],
+        "rotulo": "resumo: 1.500",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 250,
+        "y": 520,
+        "txt": "−97% no principal",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Os quarenta e oito mil continuam sendo lidos e pagos, mas numa janela que é descartada no fim. O artigo fala em resumos de mil a dois mil tokens.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 630,
+        "txt": "o custo existe, mas fica fora da mesa principal",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Anotar: o caderno de bordo",
+    "beats": [
+     {
+      "fala": "A última estratégia é escrever fora da mesa. O agente mantém um caderno de notas e relê quando precisa, como o arquivo NOTES.md do artigo da Anthropic.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 200,
+        "y": 290,
+        "s": 0.9
+       },
+       {
+        "t": "texto",
+        "x": 200,
+        "y": 420,
+        "txt": "NOTES.md",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "O exemplo mais curioso é o Claude jogando Pokémon: ele anota contagens de milhares de passos, mapas e estratégias. Depois de reiniciar o contexto, lê as próprias notas e continua.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 360,
+        "y": 300,
+        "txt": "Pokémon: contagens, mapas, estratégias",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "No Claude Code, há dois cadernos. O CLAUDE.md, que você escreve, com menos de duzentas linhas. E a memória automática, que o próprio Claude escreve, num índice de no máximo duzentas linhas carregadas por sessão.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 470,
+        "w": 520,
+        "h": 120
+       },
+       {
+        "t": "texto",
+        "x": 350,
+        "y": 515,
+        "txt": "CLAUDE.md: você escreve",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 350,
+        "y": 565,
+        "txt": "< 200 linhas",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "caixa",
+        "x": 670,
+        "y": 470,
+        "w": 520,
+        "h": 120,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 930,
+        "y": 515,
+        "txt": "MEMORY.md: o Claude escreve",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 930,
+        "y": 565,
+        "txt": "200 linhas ou 25 KB",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Mas atenção: o CLAUDE.md é contexto, não é configuração imposta. Para bloquear uma ação de verdade, a ferramenta certa é um hook.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 660,
+        "txt": "orienta, não impõe: para bloquear, hook",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O montador de contexto",
+    "beats": [
+     {
+      "fala": "Juntando seleção e resumo, chegamos ao montador de contexto. Ele recebe as peças, um orçamento e uma função que estima tokens.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 210,
+        "txt": "peças + orçamento + estimar_tokens",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "Primeiro entram os obrigatórios, inteiros: as instruções e a pergunta. Se eles sozinhos não cabem, o montador falha alto, em vez de cortar a pergunta em silêncio.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 260,
+        "w": 1100,
+        "h": 70
+       },
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 260,
+        "w": 270,
+        "h": 70,
+        "rot": "obrig. 980",
+        "tam": 24,
+        "cor": "azul",
+        "preench": true
+       }
+      ]
+     },
+     {
+      "fala": "Depois, por prioridade. O dicionário de dados cabe inteiro. O resultado do SQL também. Os exemplos não cabem, e entra o resumo, de duzentos e cinquenta tokens.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 360,
+        "y": 260,
+        "w": 385,
+        "h": 70,
+        "rot": "dicionário 1.400",
+        "tam": 24
+       },
+       {
+        "t": "caixa",
+        "x": 745,
+        "y": 260,
+        "w": 193,
+        "h": 70,
+        "rot": "SQL 700",
+        "tam": 24
+       },
+       {
+        "t": "caixa",
+        "x": 938,
+        "y": 260,
+        "w": 69,
+        "h": 70,
+        "rot": "ex.",
+        "tam": 22,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O histórico não cabe e não tem resumo. Sobram seiscentos e setenta tokens, e ele entra truncado, com um aviso explícito de que foi cortado.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 1007,
+        "y": 260,
+        "w": 183,
+        "h": 70,
+        "rot": "hist. ✂",
+        "tam": 24,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 400,
+        "txt": "[TRUNCADO: 'historico' tinha 2.600 tokens]",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 460,
+        "txt": "total: 4.000 de 4.000",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "E o detalhe que mais derruba implementações: a prioridade decide quem entra, não onde entra. O prompt sai na ordem original, com a pergunta no fim.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 570,
+        "txt": "prioridade decide QUEM, não ONDE",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 640,
+        "txt": "instruções · dicionário · exemplos · histórico · SQL · pergunta",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A carta e o formulário",
+    "beats": [
+     {
+      "fala": "Agora, o outro lado da chamada: a saída. Um agente de dados raramente termina num texto para alguém ler. Ele termina numa linha de tabela.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "balao",
+        "x": 200,
+        "y": 270,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "banco",
+        "x": 1080,
+        "y": 270,
+        "s": 0.8
+       },
+       {
+        "t": "seta",
+        "de": [
+         300,
+         270
+        ],
+        "para": [
+         980,
+         270
+        ],
+        "rotulo": "?"
+       }
+      ]
+     },
+     {
+      "fala": "Compare uma carta com um formulário. A carta diz que o pedido do Restaurante Sabor do Sertão soma dois mil e vinte e dois reais no boleto. Está correta, e é inútil para um insert.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 90,
+        "y": 370,
+        "w": 500,
+        "h": 200
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 430,
+        "txt": "o pedido do Sabor do Sertão",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 475,
+        "txt": "soma dois mil e vinte e dois",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 520,
+        "txt": "reais, no boleto",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 615,
+        "txt": "carta",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "O formulário tem campos com nome e tipo: número do pedido, data, valor total, forma de pagamento. É isso que o sistema consegue ler.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 690,
+        "y": 370,
+        "w": 500,
+        "h": 200,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 430,
+        "txt": "numero_pedido: PC-10232",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 475,
+        "txt": "valor_total: 2022.0",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 520,
+        "txt": "pagamento: boleto",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 615,
+        "txt": "formulário",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O JSON é esse formulário. E o JSON Schema é a descrição de como ele precisa ser preenchido.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 680,
+        "txt": "JSON = formulário · JSON Schema = as regras",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "JSON Schema: o molde",
+    "beats": [
+     {
+      "fala": "Um JSON Schema é como o molde de uma costureira: diz o formato que a peça precisa ter. O tipo, os campos obrigatórios, os campos proibidos, os valores permitidos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 210,
+        "txt": "esquema = molde",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "O type diz o tipo do valor. O required lista os campos que precisam existir. E o additionalProperties falso proíbe campo inventado.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 290,
+        "itens": [
+         "type: o tipo do valor",
+         "required: campos obrigatórios",
+         "additionalProperties: false"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "O enum fecha a lista de valores. O minimum e o maximum limitam números. E o pattern exige um padrão de texto, como a data no formato ano, mês e dia.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 660,
+        "y": 290,
+        "itens": [
+         "enum: lista fechada",
+         "minimum / maximum",
+         "pattern: ^\\d{4}-\\d{2}-\\d{2}$"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Duas armadilhas. Primeira: no JSON Schema, o pattern é uma busca. O padrão de três dígitos aceita a palavra a b c um dois três. Para exigir o texto inteiro, o esquema usa âncoras.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 490,
+        "txt": "pattern = busca (re.search)",
+        "tam": 32,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Segunda: em Python, true é um inteiro, e um validador ingênuo aceita quantidade igual a true. E o que o esquema não expressa, como itens mais frete igual ao total, vai para o código.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 550,
+        "txt": "em Python, True é int",
+        "tam": 32,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 620,
+        "txt": "itens + frete = total? → código",
+        "tam": 32,
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O inspetor da esteira",
+    "beats": [
+     {
+      "fala": "O validador é o inspetor no fim da esteira. Ele percorre o objeto campo a campo e anota cada defeito com o endereço exato.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 180,
+        "y": 280,
+        "s": 0.8
+       },
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 295,
+        "txt": "inspetor da esteira",
+        "tam": 34
+       },
+       {
+        "t": "linha",
+        "de": [
+         90,
+         370
+        ],
+        "para": [
+         1190,
+         370
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "O endereço é o caminho: o cifrão para a raiz, um ponto e o nome para entrar num campo, colchetes e o número para entrar num item da lista.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 450,
+        "txt": "$.itens[1].quantidade",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Num pedido com quatro defeitos, ele devolve os quatro de uma vez: a data fora do padrão, a UF fora da lista, a quantidade como texto e um campo a mais.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 520,
+        "itens": [
+         "$.data: não segue o padrão",
+         "$.cliente.uf: fora da lista",
+         "$.itens[1].quantidade: esperado integer",
+         "$: campo não permitido 'observacao'"
+        ],
+        "tam": 26
+       }
+      ]
+     },
+     {
+      "fala": "E se o tipo estiver errado, ele para naquele valor. Não adianta conferir o mínimo de um número que veio como texto.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 600,
+        "txt": "tipo errado: um erro só",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A prova corrigida",
+    "beats": [
+     {
+      "fala": "Quando a validação falha, existe uma técnica simples: tentar de novo mandando o erro. Como um professor que devolve a prova com as marcações em vermelho.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 200,
+        "y": 290,
+        "s": 0.9
+       },
+       {
+        "t": "icone",
+        "nome": "xis",
+        "x": 265,
+        "y": 245,
+        "s": 0.35,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 200,
+        "y": 410,
+        "txt": "prova corrigida",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "A nova chamada leva o contexto original, a resposta anterior e a lista de erros, com o caminho de cada um. O modelo corrige o que foi apontado.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         320,
+         290
+        ],
+        "para": [
+         560,
+         290
+        ],
+        "rotulo": "resposta + erros"
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 650,
+        "y": 290,
+        "s": 0.8
+       },
+       {
+        "t": "seta",
+        "de": [
+         740,
+         290
+        ],
+        "para": [
+         960,
+         290
+        ]
+       },
+       {
+        "t": "icone",
+        "nome": "check",
+        "x": 1060,
+        "y": 290,
+        "s": 0.6,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "A conta: noventa por cento passam de primeira, e oitenta por cento dos que falham se corrigem na segunda. No final, noventa e oito por cento.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 480,
+        "txt": "0,90 + 0,10 × 0,80 = 0,98",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "Com dez mil documentos por dia no Haiku, a nova tentativa custa uns trinta e cinco centavos de dólar e tira oitocentos documentos da fila de revisão.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 550,
+        "txt": "+ US$ 0,35 por dia · −800 na fila de revisão",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Mas limite a uma ou duas tentativas. E nunca deixe o modelo consertar o documento: se o próprio pedido soma seiscentos e diz seiscentos e vinte, ele vai para revisão humana.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 630,
+        "txt": "documento inconsistente → revisão humana",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A API garante a forma",
+    "beats": [
+     {
+      "fala": "A Claude API pode garantir a forma por você, com decodificação restrita. O esquema vira uma gramática, e a cada passo só passam os tokens que mantêm o JSON válido.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 210,
+        "txt": "esquema → gramática → só tokens válidos",
+        "tam": 36,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "caixa",
+        "x": 200,
+        "y": 270,
+        "w": 160,
+        "h": 60,
+        "rot": "\"data\":",
+        "tam": 26
+       },
+       {
+        "t": "caixa",
+        "x": 380,
+        "y": 270,
+        "w": 160,
+        "h": 60,
+        "rot": "\"2026-",
+        "tam": 26,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 560,
+        "y": 270,
+        "w": 160,
+        "h": 60,
+        "rot": "\"03/03",
+        "tam": 26,
+        "cor": "vermelho"
+       },
+       {
+        "t": "icone",
+        "nome": "xis",
+        "x": 770,
+        "y": 300,
+        "s": 0.4,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Para a resposta, o parâmetro é output config ponto format, do tipo json schema. Para as ferramentas, strict igual a true na definição.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 420,
+        "txt": "resposta: output_config.format",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 475,
+        "txt": "ferramentas: \"strict\": true",
+        "tam": 32,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Com strict, o número de passageiros chega como o número dois, e não como o texto dois. E o nome da ferramenta é sempre válido.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 800,
+        "y": 450,
+        "txt": "passengers: \"2\" → 2",
+        "tam": 32,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Mas a gramática não cobre tudo. Minimum, maximum, minLength e maxLength não são suportados. O seu mínimo de uma unidade não é garantido pela API.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 560,
+        "txt": "não garante: minimum, maximum, minLength",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "E ainda há recusas e respostas cortadas por limite de tokens. Por isso, valide sempre no seu código. No Agent SDK, a opção é output format, e o resultado vem em structured output.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 640,
+        "txt": "API garante a forma · o código valida tudo",
+        "tam": 34,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Ferramentas como contrato",
+    "beats": [
+     {
+      "fala": "Uma ferramenta é um contrato com três cláusulas: o nome, a descrição e o esquema de entrada.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 160,
+        "y": 290,
+        "s": 0.9
+       },
+       {
+        "t": "lista",
+        "x": 280,
+        "y": 240,
+        "itens": [
+         "nome: o que ela é",
+         "descrição: quando usar e o que devolve",
+         "esquema: com que argumentos"
+        ],
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "A documentação é enfática: a descrição é, de longe, o fator mais importante. Pelo menos três ou quatro frases: o que faz, quando usar, quando não usar e o que devolve.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 430,
+        "txt": "descrição: 3 ou 4 frases",
+        "tam": 36,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Compare consulta, que só diz consulta o banco, com vendas consultar sql: somente leitura, no máximo cinquenta linhas, com o total, e valores já sem impostos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 510,
+        "txt": "consulta(q)",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "seta",
+        "de": [
+         420,
+         500
+        ],
+        "para": [
+         640,
+         500
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 930,
+        "y": 510,
+        "txt": "vendas_consultar_sql(sql, motivo)",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O contrato inclui a resposta. Erros acionáveis em vez de códigos opacos: a coluna não existe, estas são as colunas disponíveis, use esta.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 590,
+        "txt": "erro acionável: diz o que veio e o que usar",
+        "tam": 32,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "E menos ferramentas, mais claras. Se um engenheiro humano não sabe dizer qual usar, o agente também não vai saber.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 660,
+        "txt": "humano em dúvida = agente em dúvida",
+        "tam": 34,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O lab: extração validada",
+    "beats": [
+     {
+      "fala": "No lab, você constrói as duas peças. Primeiro, o validador de esquema, com mensagens de erro que o próprio modelo consegue usar.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "terminal",
+        "x": 180,
+        "y": 260,
+        "s": 0.7
+       },
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 275,
+        "txt": "1. esquema.py: validar()",
+        "tam": 34
+       }
+      ]
+     },
+     {
+      "fala": "Depois, o montador de contexto, que nunca estoura o orçamento de mil e cem tokens e trunca com aviso o histórico longo de um dos pedidos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 345,
+        "txt": "2. contexto.py: montar_contexto()",
+        "tam": 34
+       }
+      ]
+     },
+     {
+      "fala": "Então o extrator chama o Haiku em oito pedidos fictícios, valida com o seu código e tenta de novo com os erros. São no máximo dezesseis chamadas.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 415,
+        "txt": "3. extrair.py: 8 pedidos, até 16 chamadas",
+        "tam": 34
+       }
+      ]
+     },
+     {
+      "fala": "Um dos pedidos tem um erro no próprio documento. Observe o que acontece com ele: é ali que se vê se o sistema é confiável.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 560,
+        "txt": "um pedido não fecha a conta: e agora?",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "leituras": [
+  {
+   "titulo": "Janelas de contexto",
+   "url": "https://platform.claude.com/docs/pt/build-with-claude/context-windows",
+   "idioma": "pt",
+   "nota": "o que conta para a janela, context rot, estouro, compactação e edição de contexto"
+  },
+  {
+   "titulo": "Saídas estruturadas (output_config.format e strict)",
+   "url": "https://platform.claude.com/docs/pt/build-with-claude/structured-outputs",
+   "idioma": "pt",
+   "nota": "leia a seção de limitações do JSON Schema e a de saídas inválidas"
+  },
+  {
+   "titulo": "Definir ferramentas",
+   "url": "https://platform.claude.com/docs/pt/agents-and-tools/tool-use/define-tools",
+   "idioma": "pt",
+   "nota": "boas práticas de descrição, input_examples e tool_choice nos modelos atuais"
+  },
+  {
+   "titulo": "Claude Code: como Claude se lembra do seu projeto",
+   "url": "https://code.claude.com/docs/pt/memory",
+   "idioma": "pt",
+   "nota": "CLAUDE.md, regras por caminho e memória automática"
+  },
+  {
+   "titulo": "Claude Code: explore a janela de contexto",
+   "url": "https://code.claude.com/docs/pt/context-window",
+   "idioma": "pt",
+   "nota": "o que entra antes do primeiro prompt e o que sobrevive à compactação"
+  },
+  {
+   "titulo": "Agent SDK: obter saída estruturada de agentes",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/structured-outputs",
+   "idioma": "pt",
+   "nota": "output_format e structured_output, para o desafio extra do lab"
+  },
+  {
+   "titulo": "Anthropic: Effective context engineering for AI agents",
+   "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+   "idioma": "en",
+   "nota": "o artigo que define engenharia de contexto, just in time, compactação, notas e subagentes"
+  },
+  {
+   "titulo": "Anthropic: Writing effective tools for agents",
+   "url": "https://www.anthropic.com/engineering/writing-tools-for-agents",
+   "idioma": "en",
+   "nota": "como desenhar ferramentas: escolha, nomes, respostas enxutas e erros acionáveis"
+  }
+ ],
+ "quiz": [
+  {
+   "topico": "Componentes do contexto",
+   "secao": "s-componentes",
+   "pergunta": "Num agente de dados que consulta o banco a cada turno, qual componente do contexto costuma crescer mais rápido?",
+   "opcoes": [
+    "O prompt de sistema",
+    "Os resultados das ferramentas",
+    "As definições das ferramentas",
+    "Os exemplos"
+   ],
+   "correta": 1,
+   "explicacao": "Sistema, ferramentas e exemplos são fixos por chamada. Os resultados das ferramentas chegam a cada ação, com o tamanho que a consulta devolver: um SELECT * pode ocupar um terço da janela."
+  },
+  {
+   "topico": "Orçamento de uma conversa",
+   "secao": "s-orcamento",
+   "pergunta": "Um agente tem 5.000 tokens fixos por chamada e cada turno deixa 2.000 tokens no histórico. Qual é o tamanho do contexto ao fim do 10º turno?",
+   "opcoes": [
+    "25.000 tokens",
+    "20.000 tokens",
+    "7.000 tokens",
+    "50.000 tokens"
+   ],
+   "correta": 0,
+   "explicacao": "Contexto = fixo + turnos × crescimento por turno = 5.000 + 10 × 2.000 = 25.000. A entrada somada de todas as chamadas é bem maior, porque cada chamada relê tudo."
+  },
+  {
+   "topico": "Cache e contexto",
+   "secao": "s-orcamento",
+   "pergunta": "O cache de prompt resolve o problema de um contexto grande demais?",
+   "opcoes": [
+    "Sim: tokens em cache não contam para a janela",
+    "Sim: o cache compacta o histórico automaticamente",
+    "Não: ele barateia os tokens repetidos, mas eles continuam ocupando a janela",
+    "Não: o cache só vale para a saída"
+   ],
+   "correta": 2,
+   "explicacao": "A documentação de janelas de contexto é explícita: prefixos em cache ainda ocupam a janela. O cache muda o preço, não o tamanho nem o context rot."
+  },
+  {
+   "topico": "Context rot",
+   "secao": "s-rot",
+   "pergunta": "Se o contexto passa de 5.000 para 50.000 tokens, o número de relações par a par da atenção (da ordem de n²) cresce quantas vezes?",
+   "opcoes": [
+    "10 vezes",
+    "Não muda",
+    "45 vezes",
+    "100 vezes"
+   ],
+   "correta": 3,
+   "explicacao": "10 vezes mais tokens dão 10² = 100 vezes mais pares. A atenção, que soma 1, fica distribuída entre muito mais candidatos: é parte da intuição do context rot."
+  },
+  {
+   "topico": "Subagentes",
+   "secao": "s-estrategias",
+   "pergunta": "Um subagente lê 20 arquivos de 3.000 tokens e devolve um resumo de 1.200 tokens. Quanto o contexto principal economiza?",
+   "opcoes": [
+    "50%",
+    "98%",
+    "Nada, porque os tokens são pagos do mesmo jeito",
+    "80%"
+   ],
+   "correta": 1,
+   "explicacao": "Sem subagente, seriam 60.000 tokens no contexto principal; com ele, 1.200: 1 − 1.200 / 60.000 = 98%. Os 60 mil ainda são lidos e pagos, mas numa janela descartada no fim."
+  },
+  {
+   "topico": "Montador de contexto",
+   "secao": "s-montador",
+   "pergunta": "Orçamento de 1.000 tokens; obrigatórios somam 600. O item A (prioridade 1, 500 tokens, resumo de 150) e o item B (prioridade 2, 300 tokens, sem resumo). O que acontece com B?",
+   "opcoes": [
+    "Entra inteiro",
+    "É omitido, porque não cabe inteiro",
+    "Entra truncado, com aviso, nos 250 tokens que sobram",
+    "O montador levanta erro"
+   ],
+   "correta": 2,
+   "explicacao": "Sobram 400. A (500) não cabe; o resumo (150) cabe: sobram 250. B (300) não cabe e não tem resumo; como 250 ≥ MIN_TRUNCAR, entra o maior prefixo que cabe, com o aviso."
+  },
+  {
+   "topico": "Ordem do contexto",
+   "secao": "s-montador",
+   "pergunta": "O montador decide as peças em ordem de prioridade. Em que ordem as peças devem aparecer no prompt final?",
+   "opcoes": [
+    "Na ordem original (instruções no topo, pergunta no fim)",
+    "Na ordem de prioridade, da mais importante para a menos",
+    "Em ordem alfabética do id",
+    "Da maior para a menor, em tokens"
+   ],
+   "correta": 0,
+   "explicacao": "A prioridade decide quem entra, não onde. A ordem do prompt segue as boas práticas: instruções e documentos primeiro, pergunta no fim."
+  },
+  {
+   "topico": "Memória no Claude Code",
+   "secao": "s-memoria",
+   "pergunta": "Depois de um /compact, o Claude Code parou de seguir uma regra que você deu na conversa duas horas antes. Qual é a correção recomendada pela documentação?",
+   "opcoes": [
+    "Repetir a regra a cada mensagem",
+    "Desligar a compactação automática",
+    "Usar um modelo com janela maior",
+    "Escrever a regra no CLAUDE.md do projeto, que é relido do disco após a compactação"
+   ],
+   "correta": 3,
+   "explicacao": "Instruções dadas só na conversa viram parte do resumo e podem se perder. O CLAUDE.md da raiz do projeto é reinjetado do disco depois do /compact."
+  },
+  {
+   "topico": "pattern no JSON Schema",
+   "secao": "s-schema",
+   "pergunta": "O esquema {\"type\": \"string\", \"pattern\": \"\\\\d{3}\"} aceita o valor \"abc123def\"?",
+   "opcoes": [
+    "Não, porque o texto tem letras",
+    "Não, porque o padrão exige exatamente 3 caracteres",
+    "Sim, porque pattern é uma busca: basta encontrar três dígitos em algum lugar",
+    "Depende do draft do JSON Schema"
+   ],
+   "correta": 2,
+   "explicacao": "No JSON Schema, pattern não é ancorado. Para exigir o texto inteiro, o esquema usa ^ e $. Em Python, o equivalente é re.search, não re.fullmatch."
+  },
+  {
+   "topico": "Limites da saída estruturada",
+   "secao": "s-api",
+   "pergunta": "Você manda em output_config.format um esquema com \"quantidade\": {\"type\": \"integer\", \"minimum\": 1}. O que a documentação diz?",
+   "opcoes": [
+    "A gramática garante quantidade ≥ 1",
+    "minimum não é suportado pela gramática: os helpers do SDK o tiram do esquema, põem na descrição e validam localmente; você deve validar no seu código",
+    "A API ignora o campo quantidade",
+    "minimum só funciona com strict: true"
+   ],
+   "correta": 1,
+   "explicacao": "Restrições numéricas (minimum, maximum, multipleOf) e de texto (minLength, maxLength) estão na lista de não suportados. A forma é garantida; os limites, não."
+  },
+  {
+   "topico": "Nova tentativa com o erro",
+   "secao": "s-validar",
+   "pergunta": "80% das extrações passam de primeira e metade das que falham se corrige na nova tentativa. Qual é a taxa final de válidos e quantas chamadas por documento, em média?",
+   "opcoes": [
+    "90% e 1,2 chamada",
+    "100% e 2 chamadas",
+    "85% e 1,5 chamada",
+    "90% e 1,5 chamada"
+   ],
+   "correta": 0,
+   "explicacao": "Válidos: 0,80 + 0,20 × 0,50 = 0,90. Chamadas: todos fazem 1, e os 20% que falham fazem mais 1: 1 + 0,20 = 1,2."
+  },
+  {
+   "topico": "Ferramentas como contrato",
+   "secao": "s-ferramentas",
+   "pergunta": "Qual definição de ferramenta segue melhor as recomendações da documentação?",
+   "opcoes": [
+    "nome \"q\", descrição \"Consulta\"",
+    "nome \"consulta\", descrição \"Consulta o banco de dados.\" e parâmetro livre",
+    "Uma ferramenta por tabela, cada uma com descrição de uma linha",
+    "nome \"vendas_consultar_sql\", descrição de 3 a 4 frases (o que faz, quando usar e quando não, o que devolve e o limite de linhas), esquema fechado com strict: true"
+   ],
+   "correta": 3,
+   "explicacao": "A descrição é, de longe, o fator mais importante: 3 ou 4 frases dizendo o que faz, quando usar, o que devolve e as limitações. Nome com prefixo de serviço e esquema fechado completam o contrato."
+  }
+ ],
+ "lab": {
+  "pasta": "labs/aula-1-8",
+  "comando": "corrige a aula 1.8",
+  "missao": [
+   {
+    "titulo": "Implemente o validador",
+    "html": "<p>Abra <code>labs/aula-1-8/esquema.py</code> e implemente <code>validar(obj, esquema)</code>, seguindo o pseudocódigo da seção 11 do texto. Ele devolve a lista de <strong>todos</strong> os erros, cada um no formato <code>\"&lt;caminho&gt;: &lt;problema&gt;\"</code>, como <code>$.itens[1].quantidade: 0 é menor que o mínimo 1</code>. Cuidado com as duas armadilhas da seção 9: <code>True</code> é <code>int</code> em Python, e <code>pattern</code> é uma busca.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-8 -k esquema</pre>"
+   },
+   {
+    "titulo": "Implemente o montador de contexto",
+    "html": "<p>Em <code>labs/aula-1-8/contexto.py</code>, implemente <code>montar_contexto(itens, orcamento, estimar_tokens)</code>, seguindo a seção 6: obrigatórios primeiro, depois por prioridade; inteiro, resumo, truncado com aviso ou omitido; blocos na ordem original.</p><pre>uv run pytest aula-1-8 -k contexto\nuv run aula-1-8/extrair.py --simular\nuv run aula-1-8/extrair.py --mostrar p05</pre><p>O <code>--simular</code> não chama o Claude: mostra o que o seu montador fez em cada pedido.</p>"
+   },
+   {
+    "titulo": "Extraia os pedidos",
+    "html": "<pre>uv run aula-1-8/extrair.py</pre><p>De 8 a 16 chamadas curtas ao Haiku pela sua assinatura: uma por pedido e, se a resposta falhar no seu validador ou nas regras de negócio, uma nova tentativa com a resposta anterior e os erros. Cada tentativa vai para <code>lab.extracoes</code>. Um pedido tem erro no próprio documento: observe o que acontece com ele.</p>"
+   },
+   {
+    "titulo": "Resuma com o Claude Code",
+    "html": "<p>Peça ao Claude Code um script <code>labs/aula-1-8/resumo_extracoes.py</code> que leia <code>lab.extracoes</code> em modo somente leitura, mostre cada tentativa e termine com as linhas exatas <code>válidos na primeira tentativa: N/8</code>, <code>válidos no final: N/8</code> e <code>tokens de entrada: N</code>.</p>"
+   },
+   {
+    "titulo": "Relatório e entrega",
+    "html": "<p>Escreva <code>labs/aula-1-8/RELATORIO.md</code> com as seções <code>## Contexto</code>, <code>## Extração</code> e <code>## Produção</code>. Na última, faça a conta de 10.000 pedidos por dia no Haiku 5.5 com a <em>sua</em> taxa de nova tentativa, em US$.</p><pre>uv run pytest aula-1-8</pre><p>Depois, no Claude Code: <strong>corrige a aula 1.8</strong>.</p>"
+   }
+  ],
+  "criterios": [
+   [
+    "Testes automáticos (pytest)",
+    "70%",
+    "validador (tipos, bool, required, campos a mais, enum, limites, pattern, listas, todos os erros), montador (orçamento, prioridade, resumo, truncamento com aviso, ordem original), extrações completas e coerentes, resumo e relatório"
+   ],
+   [
+    "Análise do Claude",
+    "30%",
+    "código claro do validador e do montador, leitura crítica de lab.extracoes (erros, nova tentativa, o pedido inconsistente, estimado × medido) e decisões de produção com a conta de custo"
+   ]
+  ]
+ }
+}

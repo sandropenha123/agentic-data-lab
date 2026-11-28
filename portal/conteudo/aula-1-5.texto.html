@@ -1,0 +1,397 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-porque">De onde vêm os logits</a></li>
+<li><a href="#s-pretreino">O objetivo do pré-treino: entropia cruzada</a></li>
+<li><a href="#s-perplexidade">Perplexidade com números</a></li>
+<li><a href="#s-ngramas">Um modelo de linguagem feito de contagens</a></li>
+<li><a href="#s-dados">Dados: curadoria, deduplicação, mistura e contaminação</a></li>
+<li><a href="#s-escala">Escala: leis de escala e o resultado Chinchilla</a></li>
+<li><a href="#s-sft">Ajuste supervisionado por instruções</a></li>
+<li><a href="#s-rlhf">Preferências humanas: RLHF</a></li>
+<li><a href="#s-cai">IA constitucional</a></li>
+<li><a href="#s-raciocinio">Modelos que pensam</a></li>
+<li><a href="#s-corte">Corte de conhecimento</a></li>
+<li><a href="#s-alucinacao">Por que os modelos alucinam</a></li>
+<li><a href="#s-mitigacoes">Mitigações em agentes</a></li>
+<li><a href="#s-armadilhas">Limites e armadilhas</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-porque">1. De onde vêm os logits</h2>
+<p>Na Aula 1.4, o modelo entregava uma lista de logits a cada passo e o decodificador escolhia um token. Ficou uma pergunta em aberto: por que esses logits fazem sentido? Por que, depois de "O relatório de vendas ficou", o modelo dá nota alta a "pronto" e nota baixa a "azul"? A resposta é o <strong>treino</strong>: bilhões de pequenos ajustes nos pesos da rede até que ela preveja bem o próximo token num volume enorme de texto.</p>
+<p>Esta aula percorre o caminho completo, em três estágios:</p>
+<ol>
+<li><strong>Pré-treino:</strong> o modelo lê uma parte grande da internet, de livros e de código, e aprende a prever o próximo token. O resultado é um <em>modelo base</em>, que completa textos muito bem, mas não conversa;</li>
+<li><strong>Ajuste por instruções:</strong> o modelo base é treinado com exemplos de pedidos e boas respostas, e aprende o formato de assistente;</li>
+<li><strong>Preferências:</strong> o modelo é refinado com comparações entre respostas, feitas por pessoas (RLHF) ou por outro modelo guiado por princípios (IA constitucional), para ficar mais útil, mais honesto e menos nocivo.</li>
+</ol>
+<p>Pense na formação de um analista. Primeiro, anos de leitura numa biblioteca enorme, sem professor: ele absorve vocabulário, fatos, estilos e padrões (pré-treino). Depois, um estágio em que um tutor mostra exemplos de bons relatórios para pedidos reais (ajuste por instruções). Por fim, a avaliação de desempenho, em que chefes comparam dois relatórios dele e dizem qual ficou melhor (preferências). Cada etapa muda o profissional de um jeito diferente, e cada uma deixa marcas, boas e ruins.</p>
+<p>Uma dessas marcas é a <strong>alucinação</strong>: o modelo afirmar, com fluência e confiança, algo que não é verdade. A segunda metade da aula mostra que ela não é um defeito misterioso. Ela nasce do próprio objetivo de treino (completar o plausível) e é reforçada pela forma como os modelos são avaliados (provas que premiam chutar). Entender a origem é o que permite reduzi-la num agente.</p>
+<div class="box">Ao final, você deve conseguir calcular entropia cruzada e perplexidade à mão, explicar o que cada estágio de treino acrescenta, estimar a ordem de grandeza de dados e computação de um modelo com a regra do Chinchilla, e projetar um agente de dados que alucina menos, com permissão para "não sei", fontes, ferramentas e validação. No lab, você constrói um modelo de linguagem de n-gramas do zero e mede a alucinação do Claude com e sem uma mitigação no prompt.</div>
+
+<h2 id="s-pretreino">2. O objetivo do pré-treino: entropia cruzada</h2>
+<p>O pré-treino tem um objetivo só, e ele cabe numa frase: <strong>dada uma sequência de tokens, prever o próximo</strong>. É a modelagem de linguagem causal (o curso de LLMs da Hugging Face, em português, chama assim). Não há rótulo feito por pessoas: o próprio texto é o gabarito. Em "o pedido chegou atrasado", o modelo vê "o" e deve prever "pedido"; vê "o pedido" e deve prever "chegou"; e assim por diante. Cada documento vira milhares de exercícios.</p>
+<p>Para aprender, o modelo precisa de uma nota que diga o quão errado ele está. A nota usada é a <strong>entropia cruzada</strong>: para cada posição, pegue a probabilidade que o modelo deu ao token <em>correto</em> e calcule o menos logaritmo dela.</p>
+<div class="conta"><span class="rot">A conta · perda de um token</span>
+<span>perda = −ln P(token correto | contexto)</span>
+<span>P = 0,9  → perda 0,105  (o modelo quase acertou em cheio)</span>
+<span>P = 0,5  → perda 0,693</span>
+<span>P = 0,01 → perda 4,605  (o modelo deu quase nenhuma chance à resposta certa)</span>
+</div>
+<p>A perda é zero só quando o modelo dá probabilidade 1 ao token certo, e cresce sem limite quando ele dá probabilidade perto de zero. O treino ajusta os pesos para diminuir a média dessa perda em bilhões de posições, com o algoritmo de descida do gradiente: para cada peso, calcula-se em que direção ele deve mudar para a perda cair, e ele dá um passo pequeno nessa direção.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a perda de uma frase</span>
+<p>O modelo lê "o pedido chegou atrasado" e, em cada posição, dá estas probabilidades ao token correto:</p>
+<div class="tbl"><table><thead><tr><th>Contexto</th><th>Token correto</th><th class="n">P dada pelo modelo</th><th class="n">−ln P</th></tr></thead><tbody>
+<tr><td>(início)</td><td>o</td><td class="n">0,50</td><td class="n">0,693</td></tr>
+<tr><td>o</td><td>pedido</td><td class="n">0,25</td><td class="n">1,386</td></tr>
+<tr><td>o pedido</td><td>chegou</td><td class="n">0,80</td><td class="n">0,223</td></tr>
+<tr><td>o pedido chegou</td><td>atrasado</td><td class="n">0,10</td><td class="n">2,303</td></tr>
+<tr><td colspan="3"><strong>Média (entropia cruzada)</strong></td><td class="n"><strong>1,151</strong></td></tr>
+</tbody></table></div>
+<p>A maior parte da perda veio de "atrasado": o modelo achava mais provável "no prazo". O gradiente vai empurrar os pesos para que, em contextos parecidos, "atrasado" ganhe um pouco mais de probabilidade.</p>
+</div>
+<p>Repare na ligação com a Aula 1.4: a probabilidade que entra nessa conta é a saída da softmax sobre os logits. Treinar é ajustar a rede para que o logit do token certo suba em relação aos outros. E o −ln P é exatamente a log-probabilidade negativa que a busca em feixe somava.</p>
+<h3>O que o objetivo ensina, e o que não ensina</h3>
+<p>Para prever bem o próximo token em textos variados, o modelo precisa absorver muita coisa: gramática, fatos ("a capital do Ceará é..."), estilos, raciocínios que aparecem escritos, o formato de uma tabela, a sintaxe do SQL. Tudo isso emerge de um objetivo simples porque tudo isso ajuda a prever.</p>
+<p>Mas o objetivo também tem pontos cegos importantes para esta aula. Ele premia o texto <strong>plausível</strong>, aquele que tem cara de ter sido escrito por alguém. Não há, na perda, nenhum termo que diga "isto é verdade" ou "isto é falso". Se um texto falso for muito comum no corpus, o modelo aprende a reproduzi-lo. E, quando o modelo não sabe a resposta, o objetivo não oferece uma saída de "não sei": a frase "o congresso de 2019 teve como tema..." continua, por construção, com o que parecer mais provável.</p>
+
+<h2 id="s-perplexidade">3. Perplexidade com números</h2>
+<p>A entropia cruzada é a métrica que o treino otimiza, mas um número como 1,151 diz pouco à intuição. A <strong>perplexidade</strong> traduz a perda para uma escala mais fácil de imaginar:</p>
+<div class="conta"><span class="rot">A conta · perplexidade</span>
+<span>perplexidade = exp(entropia cruzada média)</span>
+<span>exemplo da frase: exp(1,151) ≈ 3,16</span>
+</div>
+<p>A leitura é: em média, o modelo ficou tão indeciso quanto se estivesse escolhendo, de forma uniforme, entre 3,16 tokens. É o "número efetivo de opções" em cada passo. Três referências ajudam a calibrar:</p>
+<ul>
+<li><strong>Perplexidade 1:</strong> o modelo dá probabilidade 1 ao token certo em toda posição. Previsão perfeita, impossível em texto real;</li>
+<li><strong>Perplexidade igual ao tamanho do vocabulário:</strong> o modelo não aprendeu nada e sorteia uniformemente. Com 100 mil tokens, a perda é ln(100.000) ≈ 11,51, e a perplexidade é 100.000. Um modelo recém-inicializado, com pesos aleatórios, começa perto disso;</li>
+<li><strong>Em bits:</strong> dividindo a perda por ln 2, a mesma frase dá 1,66 bit por token, e 2<sup>1,66</sup> ≈ 3,16. É a mesma grandeza, em outra unidade.</li>
+</ul>
+<p>O treino de um LLM é uma descida longa dessa curva: de perto do tamanho do vocabulário para valores baixos de um dígito em texto comum. A seção 6 mostra como essa descida depende do tamanho do modelo e da quantidade de dados.</p>
+<div class="box alerta"><strong>Perplexidade só se compara com o mesmo tokenizador e o mesmo texto.</strong> Ela é medida por token, e cada modelo corta o texto de um jeito (Aula 1.1). Um tokenizador que gera mais tokens por palavra tende a ter perplexidade por token menor, porque cada pedaço é mais previsível, sem que o modelo seja melhor. Para comparar modelos com tokenizadores diferentes, é preciso normalizar por palavra ou por byte, ou usar tarefas, e não perplexidade.</div>
+
+<h2 id="s-ngramas">4. Um modelo de linguagem feito de contagens</h2>
+<p>Antes das redes neurais, os modelos de linguagem eram tabelas de contagens. Eles ainda são o melhor jeito de entender o objetivo do pré-treino, porque cabem numa planilha, e é isso que você constrói no lab.</p>
+<p>Um <strong>modelo de n-gramas</strong> faz uma simplificação forte: a probabilidade do próximo token depende só dos <code>n − 1</code> tokens anteriores. Com n = 1 (unigrama), nem do anterior: cada token tem uma probabilidade fixa, a frequência dele no corpus. Com n = 2 (bigrama), depende só do token imediatamente anterior, como o modelo de brinquedo da Aula 1.4.</p>
+<p>A estimativa natural é contar: P(loja | a) = quantas vezes "a loja" apareceu, dividido por quantas vezes "a" apareceu seguido de alguma coisa. O problema é o zero. Um par que nunca apareceu no treino teria probabilidade zero, e a log-probabilidade de qualquer frase que o contenha seria −∞. A correção mais simples é a <strong>suavização add-k</strong>: some <code>k</code> a todas as contagens.</p>
+<div class="conta"><span class="rot">A conta · bigrama com suavização add-k</span>
+<span>P(w | v) = (c(v, w) + k) / (c(v) + k × V)</span>
+<span>c(v, w): vezes que w veio depois de v · c(v): vezes que v veio antes de algum token</span>
+<span>V: tamanho do vocabulário (todos os tokens que podem ser previstos)</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · três frases, contadas à mão</span>
+<p>Corpus de treino: "a loja abriu", "a loja fechou" e "o caixa abriu". Cada frase ganha um marcador de início <code>&lt;s&gt;</code> e um de fim <code>&lt;/s&gt;</code>. O vocabulário tem os 6 tokens do texto, mais <code>&lt;/s&gt;</code> e um token <code>&lt;unk&gt;</code> para palavras nunca vistas: V = 8 (o <code>&lt;s&gt;</code> não entra, porque nunca é previsto). Com k = 1:</p>
+<div class="tbl"><table><thead><tr><th>Probabilidade</th><th>Contagens</th><th>Conta</th><th class="n">Valor</th></tr></thead><tbody>
+<tr><td>P(a | &lt;s&gt;)</td><td>"a" começa 2 das 3 frases</td><td>(2 + 1) / (3 + 8)</td><td class="n">0,273</td></tr>
+<tr><td>P(loja | a)</td><td>"a loja" 2 vezes; "a" 2 vezes</td><td>(2 + 1) / (2 + 8)</td><td class="n">0,300</td></tr>
+<tr><td>P(abriu | loja)</td><td>"loja abriu" 1 vez; "loja" 2 vezes</td><td>(1 + 1) / (2 + 8)</td><td class="n">0,200</td></tr>
+<tr><td>P(&lt;/s&gt; | abriu)</td><td>"abriu" termina 2 frases; aparece 2 vezes</td><td>(2 + 1) / (2 + 8)</td><td class="n">0,300</td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · perplexidade de "a loja abriu"</span>
+<span>log P = ln 0,273 + ln 0,300 + ln 0,200 + ln 0,300 = −5,317</span>
+<span>N = 3 tokens + 1 fim = 4</span>
+<span>perplexidade = exp(5,317 / 4) ≈ 3,78</span>
+<span>unigrama, no mesmo texto: ≈ 6,20</span></div>
+<p>O bigrama "sabe" que depois de "a" costuma vir "loja", e fica bem menos perplexo que o unigrama, que só conhece a frequência de cada palavra. Note o <code>&lt;/s&gt;</code>: prever o fim da frase também é uma previsão, e esquecer de contá-lo em N é o erro mais comum ao implementar perplexidade.</p>
+</div>
+<p>No lab, um corpus sintético da Loja Aurora (fictícia), com 400 frases de treino e 100 de validação, mostra o mesmo efeito em escala maior. Com k = 1, a perplexidade de validação cai de 26,6 no unigrama para 2,74 no bigrama. Reduzindo k para 0,01, o bigrama vai a 1,88. E o trigrama com k = 1 fica <strong>pior</strong> que o bigrama (2,85): com mais contexto, cada combinação é mais rara, e a suavização add-1 espalha massa demais pelos pares nunca vistos. Esse é o problema da esparsidade: quanto maior o n, mais dados são necessários para que as contagens signifiquem alguma coisa.</p>
+<h3>O que separa um n-grama de um LLM</h3>
+<p>Um n-grama decora contagens exatas. "a loja vendeu" e "a filial vendeu" são, para ele, contextos sem nada em comum. Um transformer transforma cada token num vetor (Aula 1.2), mistura o contexto inteiro com atenção (Aula 1.3) e aprende representações em que "loja" e "filial" ficam próximas. Por isso ele generaliza para combinações que nunca viu e usa milhares de tokens de contexto, e não um ou dois. O objetivo, porém, é o mesmo: maximizar a probabilidade do próximo token, medida pela mesma entropia cruzada.</p>
+<p>O lab também gera frases com o seu modelo, sorteando um token por vez exatamente como na Aula 1.4. Com o bigrama, saem coisas como "a entrega para natal chegou atrasada", mas também "o relatório de açúcar atrasada": cada par existe no corpus, e a frase inteira não faz sentido. É uma primeira alucinação, no sentido literal: uma composição plausível de pedaços reais.</p>
+
+<h2 id="s-dados">5. Dados: curadoria, deduplicação, mistura e contaminação</h2>
+<p>O modelo é, em grande parte, o que ele leu. Por isso a preparação dos dados de pré-treino é um trabalho de engenharia de dados em escala, e um tech lead de dados reconhece cada etapa.</p>
+<h3>Curadoria e filtros de qualidade</h3>
+<p>Texto da web vem sujo: menus, avisos de cookies, páginas geradas automaticamente, spam, textos em idiomas misturados, conteúdo tóxico, dados pessoais. Os pipelines aplicam filtros em sequência: extração do texto principal, identificação de idioma, regras heurísticas (tamanho mínimo, proporção de símbolos, linhas repetidas), classificadores de qualidade treinados para reconhecer texto "parecido com o de referência", e remoção de dados pessoais. Cada filtro é uma decisão com efeito colateral: um filtro agressivo de "qualidade" pode remover dialetos, português informal ou fóruns técnicos.</p>
+<h3>Deduplicação</h3>
+<p>A web é cheia de cópias: o mesmo texto de termos de uso em milhares de sites, notícias republicadas, documentação espelhada. Duplicatas fazem o modelo ver o mesmo trecho dezenas de vezes, o que desperdiça computação e aumenta a memorização literal. Há dois níveis:</p>
+<ul>
+<li><strong>Exata:</strong> calcula-se um hash de cada documento (ou de cada trecho) e mantém-se uma cópia por hash. É o <code>SELECT DISTINCT</code> que você conhece, em escala;</li>
+<li><strong>Aproximada:</strong> documentos quase iguais (uma data diferente, um rodapé a mais) não têm o mesmo hash. Técnicas como MinHash estimam a semelhança entre conjuntos de pedaços de texto e agrupam os quase-duplicados sem comparar todos com todos.</li>
+</ul>
+<h3>Mistura</h3>
+<p>O corpus final é uma mistura de fontes, com pesos escolhidos de propósito. O artigo do Chinchilla publica a mistura usada no treino (o conjunto MassiveText), e ela mostra bem as decisões envolvidas:</p>
+<div class="tbl"><table><thead><tr><th>Fonte</th><th class="n">Tamanho em disco</th><th class="n">Proporção no treino</th><th class="n">Épocas em 1,4 trilhão de tokens</th></tr></thead><tbody>
+<tr><td>MassiveWeb (páginas da web filtradas)</td><td class="n">1,9 TB</td><td class="n">45%</td><td class="n">1,24</td></tr>
+<tr><td>Livros</td><td class="n">2,1 TB</td><td class="n">30%</td><td class="n">0,75</td></tr>
+<tr><td>C4 (outro recorte da web)</td><td class="n">0,75 TB</td><td class="n">10%</td><td class="n">0,77</td></tr>
+<tr><td>Notícias</td><td class="n">2,7 TB</td><td class="n">10%</td><td class="n">0,21</td></tr>
+<tr><td>GitHub (código)</td><td class="n">3,1 TB</td><td class="n">4%</td><td class="n">0,13</td></tr>
+<tr><td>Wikipédia</td><td class="n">0,001 TB</td><td class="n">1%</td><td class="n">3,40</td></tr>
+</tbody></table></div>
+<p>Repare na última linha. A Wikipédia é minúscula em disco, mas recebeu peso suficiente para ser lida 3,4 vezes durante o treino, enquanto o código do GitHub, enorme, foi lido em pouco mais de um décimo. A mistura diz ao modelo o que importa: uma fonte considerada confiável e densa em fatos é repetida; uma fonte volumosa e ruidosa é amostrada.</p>
+<h3>Contaminação</h3>
+<p>Um risco que afeta diretamente quem avalia modelos: perguntas e respostas de testes públicos (benchmarks) circulam na web e podem acabar no corpus de treino. Um modelo que "viu a prova" tira nota alta sem saber a matéria.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o efeito da contaminação numa nota</span>
+<p>Um benchmark tem 1.000 questões, e 150 delas estavam no corpus de treino. O modelo acerta 70% no total. Se ele acertar as 150 contaminadas por memória, a nota nas 850 limpas é:</p>
+<div class="conta"><span>acertos totais: 0,70 × 1.000 = 700</span>
+<span>acertos nas limpas: 700 − 150 = 550</span>
+<span>nota real: 550 / 850 ≈ 64,7%</span></div>
+<p>Cinco pontos de diferença, o suficiente para mudar a ordem de um ranking.</p>
+</div>
+<p>A lição para o seu trabalho: o conjunto de avaliação de um agente (Aula 5.1) deve ser feito com dados seus, guardados fora de qualquer lugar público, e nunca usado como exemplo no prompt. Senão, você mede memória, e não capacidade.</p>
+
+<h2 id="s-escala">6. Escala: leis de escala e o resultado Chinchilla</h2>
+<p>Em 2020, Kaplan e colegas mostraram que a perda de modelos de linguagem cai de forma previsível, como uma <strong>lei de potência</strong>, quando se aumenta o tamanho do modelo, a quantidade de dados ou a computação de treino, numa faixa de mais de sete ordens de grandeza. Detalhes de arquitetura, como largura e profundidade, importavam pouco dentro de uma faixa ampla. Uma conclusão prática daquele trabalho foi que, para um orçamento fixo de computação, valia mais a pena treinar modelos muito grandes com relativamente poucos dados.</p>
+<p>A computação de treino tem uma aproximação simples, usada nesses artigos:</p>
+<div class="conta"><span class="rot">A conta · computação de treino</span>
+<span>C ≈ 6 × N × D   (em operações de ponto flutuante, FLOPs)</span>
+<span>N: número de parâmetros · D: número de tokens de treino</span>
+</div>
+<p>Em 2022, Hoffmann e colegas, da DeepMind, refizeram a análise com mais de 400 modelos, de 70 milhões a mais de 16 bilhões de parâmetros, treinados com 5 a 500 bilhões de tokens. A conclusão mudou a forma de treinar LLMs: para usar bem um orçamento de computação, <strong>tamanho do modelo e número de tokens devem crescer na mesma proporção</strong>. Nas palavras do resumo do artigo: a cada vez que o modelo dobra de tamanho, o número de tokens de treino também deve dobrar. Os modelos grandes da época, como o GPT-3 (175 bilhões de parâmetros) e o Gopher (280 bilhões), tinham sido treinados com cerca de 300 bilhões de tokens: estavam subtreinados.</p>
+<p>Para testar a previsão, eles treinaram o <strong>Chinchilla</strong>: 70 bilhões de parâmetros, 1,4 trilhão de tokens, a mesma computação do Gopher, com um modelo 4 vezes menor e 4 vezes mais dados. O Chinchilla superou o Gopher, o GPT-3, o Jurassic-1 (178 bilhões) e o Megatron-Turing NLG (530 bilhões) numa grande variedade de tarefas, e chegou a 67,5% no benchmark MMLU, mais de 7 pontos acima do Gopher.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a regra dos 20 tokens por parâmetro</span>
+<div class="conta"><span>Chinchilla: 1,4 trilhão de tokens / 70 bilhões de parâmetros = 20 tokens por parâmetro</span>
+<span>Tabela 3 do artigo: 1 bilhão de parâmetros → 20,2 bilhões de tokens; 10 bilhões → 205,1 bilhões</span>
+<span>computação do Chinchilla: 6 × 70×10⁹ × 1,4×10¹² ≈ 5,9×10²³ FLOPs</span>
+<span>computação do Gopher:     6 × 280×10⁹ × 300×10⁹ ≈ 5,0×10²³ FLOPs</span></div>
+<p>Com um orçamento de 10²² FLOPs e D = 20 × N, a conta é 6 × N × 20N = 10²², ou seja, N ≈ 9,1 bilhões de parâmetros e D ≈ 183 bilhões de tokens. A própria tabela do artigo dá, para 10 bilhões de parâmetros, 1,23 × 10²² FLOPs e 205 bilhões de tokens: a regra simples acerta a ordem de grandeza.</p>
+</div>
+<p>O artigo também ajusta uma fórmula para a perda em função de N e D:</p>
+<div class="conta"><span class="rot">A conta · a perda prevista (abordagem 3 do artigo)</span>
+<span>L(N, D) = 1,69 + 406,4 / N^0,34 + 410,7 / D^0,28</span>
+<span>1,69: a perda "irredutível" do texto · os outros termos caem com mais parâmetros e mais dados</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o vale da mesma computação</span>
+<p>Fixe a computação do Chinchilla (5,9 × 10²³ FLOPs) e varie o tamanho. Para cada N, os tokens são D = C / (6N):</p>
+<div class="tbl"><table><thead><tr><th class="n">Parâmetros</th><th class="n">Tokens</th><th class="n">Perda prevista</th></tr></thead><tbody>
+<tr><td class="n">10 bilhões</td><td class="n">9,8 trilhões</td><td class="n">1,946</td></tr>
+<tr><td class="n">35 bilhões</td><td class="n">2,8 trilhões</td><td class="n">1,930</td></tr>
+<tr><td class="n">70 bilhões</td><td class="n">1,4 trilhão</td><td class="n">1,937</td></tr>
+<tr><td class="n">140 bilhões</td><td class="n">0,7 trilhão</td><td class="n">1,954</td></tr>
+<tr><td class="n">280 bilhões</td><td class="n">0,35 trilhão</td><td class="n">1,983</td></tr>
+</tbody></table></div>
+<p>Há um vale: modelos pequenos demais não têm capacidade, e modelos grandes demais não veem dados suficientes. O Gopher real (280 bilhões, 300 bilhões de tokens) tem perda prevista de 1,993; o Chinchilla, 1,937. O artigo comenta que essa terceira abordagem prevê um ótimo um pouco abaixo das outras duas, o que aparece aqui: o fundo do vale fica perto de 35 bilhões, e não de 70.</p>
+</div>
+<h3>O que isso muda para quem usa modelos</h3>
+<p>A consequência mais concreta não é sobre treino, é sobre <strong>custo de uso</strong>. Um modelo menor, treinado com mais dados, chega à mesma qualidade e custa menos para rodar, porque cada token gerado passa por menos parâmetros (lembre a conta de banda de memória da Aula 1.4). Desde então, muitos modelos abertos foram treinados com bem mais de 20 tokens por parâmetro: a regra do Chinchilla otimiza o custo do treino, mas quem vai servir bilhões de pedidos aceita gastar mais no treino para ter um modelo menor e mais barato em produção. A mesma lógica ajuda a entender por que os fornecedores oferecem famílias com modelos de tamanhos diferentes, como Haiku, Sonnet e Opus: o menor custa menos por token e atende bem tarefas de alto volume (Aula 1.6).</p>
+<p>A outra consequência é sobre dados: a demanda por tokens cresce junto com os modelos. O artigo já observava que a quantidade de dados necessária ficava muito além do que se usava, e destacava a importância de coletar bons dados. A curadoria da seção 5 deixou de ser detalhe.</p>
+
+<h2 id="s-sft">7. Ajuste supervisionado por instruções</h2>
+<p>Um modelo base, recém-saído do pré-treino, é um completador de textos. Peça a ele "Escreva um resumo das vendas de março" e ele pode continuar com "e um resumo das vendas de abril, para a reunião de segunda", porque na internet listas de tarefas são comuns. Ele não "entende" que você fez um pedido: ele continua o documento mais provável.</p>
+<p>O <strong>ajuste supervisionado por instruções</strong> (SFT, de <em>supervised fine-tuning</em>) ensina o formato de conversa. O modelo continua treinando com a mesma entropia cruzada da seção 2, mas agora num conjunto menor e cuidadoso de exemplos: um pedido e uma resposta de qualidade, escritos ou revisados por pessoas. Três detalhes importam:</p>
+<ul>
+<li><strong>O formato da conversa vira tokens.</strong> Cada exemplo é serializado com os tokens especiais da Aula 1.1: marcador de início do turno do usuário, o pedido, marcador do assistente, a resposta, marcador de fim. O modelo aprende que, depois do marcador do assistente, vem uma resposta, e que ela termina com o token de fim (o <code>end_turn</code> da Aula 1.4);</li>
+<li><strong>A perda conta só a resposta.</strong> Os tokens do pedido entram como contexto, mas não são cobrados: o objetivo é aprender a responder, e não a escrever pedidos. Num exemplo com 30 tokens de pedido e 70 de resposta, a média da perda é feita sobre os 70;</li>
+<li><strong>Poucos exemplos mudam muito o comportamento.</strong> O conhecimento já está no modelo base; o SFT ensina o jeito de usá-lo. Por isso a qualidade dos exemplos pesa mais que a quantidade.</li>
+</ul>
+<p>O SFT também cria a primeira oportunidade de ensinar honestidade: se os exemplos incluem respostas como "não encontrei essa informação" diante de perguntas sem resposta, o modelo aprende que esse formato existe. Se todas as respostas de exemplo forem afirmativas e completas, ele aprende que um assistente sempre tem uma resposta. É a mesma lógica, em escala, do prompt de sistema que você vai testar no lab.</p>
+<p>O ajuste fino que empresas fazem para seus próprios casos usa a mesma técnica, em escala menor. A Aula 5.6 discute quando ele vale a pena e quando prompt e RAG bastam.</p>
+
+<h2 id="s-rlhf">8. Preferências humanas: RLHF</h2>
+<p>Escrever a resposta ideal para cada pedido é caro, e para muitos pedidos não existe uma resposta ideal, só respostas melhores e piores. Comparar é mais fácil que escrever: qualquer pessoa consegue dizer qual de dois resumos ficou mais claro, mesmo sem conseguir escrever o melhor resumo possível. O <strong>aprendizado por reforço a partir de feedback humano</strong> (RLHF) aproveita isso.</p>
+<p>O artigo de referência é o do InstructGPT (Ouyang e colegas, OpenAI, 2022). O método tem três passos:</p>
+<ol>
+<li><strong>Demonstrações:</strong> anotadores escrevem respostas desejadas para pedidos reais, e o modelo é ajustado com elas (o SFT da seção 7);</li>
+<li><strong>Modelo de recompensa:</strong> o modelo gera várias respostas para o mesmo pedido, anotadores ordenam da melhor para a pior, e treina-se um segundo modelo para prever essa preferência, dando uma nota (recompensa) a qualquer resposta;</li>
+<li><strong>Reforço:</strong> o modelo de linguagem é ajustado, com um algoritmo de aprendizado por reforço (no artigo, o PPO), para gerar respostas com recompensa alta, com uma penalidade que o impede de se afastar demais do modelo do passo 1.</li>
+</ol>
+<div class="exemplo"><span class="rot">Exemplo resolvido · como o modelo de recompensa aprende com uma comparação</span>
+<p>O modelo de recompensa dá nota r<sub>A</sub> = 1,2 à resposta que os anotadores preferiram e r<sub>B</sub> = 0,4 à outra. A probabilidade de A ser a preferida é modelada com a função logística da diferença:</p>
+<div class="conta"><span>P(A melhor que B) = 1 / (1 + exp(−(1,2 − 0,4))) = 1 / (1 + exp(−0,8)) ≈ 0,69</span>
+<span>perda = −ln 0,69 ≈ 0,371</span></div>
+<p>A perda é a mesma entropia cruzada da seção 2, só que sobre "qual das duas a pessoa escolheu". Se o modelo de recompensa tivesse invertido as notas, a probabilidade seria 0,31 e a perda, maior. O treino empurra a diferença de notas na direção da escolha humana.</p>
+</div>
+<p>O resultado chamou atenção: nas avaliações humanas do artigo, as respostas do InstructGPT com 1,3 bilhão de parâmetros foram preferidas às do GPT-3 com 175 bilhões, um modelo 100 vezes maior. O InstructGPT também mostrou mais veracidade e menos toxicidade, com perdas pequenas de desempenho em conjuntos públicos de PLN. Os autores registram que ele ainda comete erros simples.</p>
+<h3>O lado de que você precisa saber</h3>
+<p>O reforço otimiza o que o modelo de recompensa premia, e o modelo de recompensa aprendeu com o que as pessoas preferiram. Isso traz dois riscos conhecidos:</p>
+<ul>
+<li><strong>Agradar em vez de acertar:</strong> se avaliadores tendem a preferir respostas confiantes, completas e que concordam com eles, o modelo aprende a ser confiante, completo e concordante, inclusive quando não deveria. Esse comportamento é chamado de bajulação (<em>sycophancy</em>);</li>
+<li><strong>Explorar falhas da nota:</strong> o modelo pode encontrar padrões que aumentam a recompensa sem melhorar a resposta (respostas mais longas, por exemplo). A penalidade do passo 3 existe para limitar esse desvio.</li>
+</ul>
+<p>Os dois riscos empurram na direção da alucinação: uma resposta inventada, bem escrita e confiante pode receber nota maior que um "não sei" honesto, se o avaliador não conferir os fatos. Guarde isso para a seção 12.</p>
+
+<h2 id="s-cai">9. IA constitucional</h2>
+<p>O RLHF depende de muita avaliação humana, inclusive de respostas a pedidos nocivos, um trabalho caro e desgastante. A Anthropic propôs, em 2022, uma alternativa para a parte de inofensividade: a <strong>IA constitucional</strong> (Bai e colegas, "Constitutional AI: Harmlessness from AI Feedback"). A supervisão humana se concentra numa lista de princípios, a "constituição", e o próprio modelo faz o trabalho de avaliar.</p>
+<p>O método tem duas fases:</p>
+<ol>
+<li><strong>Fase supervisionada (crítica e revisão):</strong> o modelo responde a pedidos, depois critica a própria resposta à luz de um princípio sorteado da constituição e escreve uma versão revisada. O modelo é ajustado com as respostas revisadas;</li>
+<li><strong>Fase de reforço com feedback de IA (RLAIF):</strong> o modelo gera pares de respostas, e um modelo avalia qual das duas segue melhor os princípios. Essas preferências geradas por IA treinam um modelo de preferência, usado como recompensa no reforço, no lugar das comparações humanas.</li>
+</ol>
+<p>Segundo os autores, o resultado foi um assistente inofensivo que não foge das perguntas: diante de um pedido nocivo, ele explica a objeção, em vez de responder de forma evasiva. A analogia é a de uma empresa que, em vez de um supervisor revisando cada e-mail, escreve um código de conduta claro e treina as pessoas a revisar o próprio trabalho com ele.</p>
+<h3>A constituição do Claude</h3>
+<p>A Anthropic publica a constituição atual do Claude, e a página diz que ela tem papel central no treino e molda diretamente o comportamento do modelo. Para esta aula, o trecho mais relevante é o de honestidade: o texto pede padrões mais altos que os usuais entre pessoas (nem mentiras brancas), incerteza calibrada de acordo com as evidências e que o modelo reconheça a própria incerteza ou falta de conhecimento quando for relevante. A página resume a atitude com uma fórmula: ser diplomaticamente honesto, e não desonestamente diplomático. A própria página reconhece que o treino é difícil e que o comportamento nem sempre reflete os ideais do documento.</p>
+<p>Para quem constrói agentes, a consequência é dupla. Os modelos atuais são treinados para admitir incerteza com mais frequência que os primeiros modelos de conversa, e por isso a mitigação "permita dizer não sei" funciona. Mas treino não é garantia: a taxa de alucinação diminui, não zera, e você precisa medir no seu caso. É o que o lab faz.</p>
+
+<h2 id="s-raciocinio">10. Modelos que pensam</h2>
+<p>Um modelo que responde de uma vez precisa acertar tudo na primeira passagem, sem rascunho. Em 2022, Wei e colegas mostraram que pedir ao modelo para escrever o raciocínio passo a passo antes da resposta (o <em>chain-of-thought</em>, cadeia de pensamento) melhorava muito problemas de matemática e lógica. A intuição vem da Aula 1.4: cada token gerado é um passo de computação a mais. Escrever os passos intermediários dá ao modelo mais computação por pergunta, e cada passo condiciona o seguinte.</p>
+<p>Os modelos atuais incorporaram isso ao próprio treino e à API. Nos modelos Claude atuais, o <strong>pensamento adaptativo</strong> vem ligado por padrão: o modelo decide quando e quanto pensar antes de responder, e o parâmetro <strong>esforço</strong> (<code>output_config.effort</code>, de <code>low</code> a <code>max</code>) orienta essa profundidade. No Opus 5.5 e no Fable 5.2, o pensamento não pode ser desligado; no Haiku 5.5 e no Opus 5.5, o esforço padrão é <code>medium</code>. Três fatos da documentação que afetam o seu projeto:</p>
+<ul>
+<li>os tokens de pensamento são cobrados como tokens de saída, mesmo quando o texto do pensamento não é devolvido, e contam para o <code>max_tokens</code>;</li>
+<li>por padrão, nos modelos Claude 5 e posteriores, o pensamento vem omitido (<code>display: "omitted"</code>); com <code>display: "summarized"</code>, a API devolve um resumo do raciocínio, nunca o raciocínio bruto;</li>
+<li>a página de redução de alucinações sugere usar o pensamento resumido como ferramenta de verificação: quando uma resposta parecer errada, ler o raciocínio pode revelar a suposição falha.</li>
+</ul>
+<div class="box alerta"><strong>Pensar não é verificar.</strong> Um raciocínio longo e bem escrito pode partir de um fato inventado e chegar, com lógica impecável, a uma conclusão falsa. O pensamento ajuda muito em cálculo, planejamento e código, onde cada passo pode ser conferido pelo próprio modelo. Ele ajuda menos quando o problema é falta de informação: se o modelo não sabe quem fundou uma cooperativa, pensar mais não cria esse conhecimento. Para fatos, a mitigação é fonte e ferramenta, não esforço.</div>
+
+<h2 id="s-corte">11. Corte de conhecimento</h2>
+<p>O pré-treino acontece sobre um retrato dos dados até uma data. Tudo o que foi publicado depois não está no modelo. A página de modelos da Anthropic informa duas datas para cada modelo:</p>
+<ul>
+<li><strong>Corte de conhecimento confiável</strong> (<em>reliable knowledge cutoff</em>): a data até a qual o conhecimento do modelo é mais extenso e confiável;</li>
+<li><strong>Corte dos dados de treino</strong> (<em>training data cutoff</em>): a faixa mais ampla de dados usados no treino.</li>
+</ul>
+<p>Para o Fable 5.2, o Opus 5.5, o Sonnet 5.5 e o Haiku 5.5, as duas datas são <strong>junho de 2026</strong>. Em novembro de 2026, isso significa cerca de cinco meses de mundo que o modelo não viu: lançamentos, mudanças de preço, novas versões de bibliotecas, resultados de eleições, a cotação de ontem.</p>
+<p>Três consequências práticas:</p>
+<ol>
+<li><strong>Os meses perto do corte são os mais fracos.</strong> Um assunto de maio de 2026 ainda tinha pouca discussão publicada quando os dados foram coletados. O modelo sabe menos sobre ele do que sobre um assunto de 2024, mesmo que ambos estejam antes do corte;</li>
+<li><strong>O modelo não sabe que dia é hoje.</strong> Sem a data no contexto, ele pode raciocinar como se estivesse no passado. Num agente de dados, coloque a data atual no prompt de sistema (fora do prefixo em cache, se ela mudar todo dia, como a Aula 1.6 explica) e passe datas explícitas para as ferramentas;</li>
+<li><strong>Fatos voláteis vêm de ferramentas.</strong> Preço de produto, estoque, cotação, a versão atual de uma API: nada disso deve sair da "memória" do modelo, nem antes nem depois do corte. Isso vale em dobro para dados da sua empresa, que o modelo nunca viu.</li>
+</ol>
+<p>O corte também explica uma alucinação comum: perguntado sobre algo posterior, o modelo pode responder com a última versão que conhecia como se fosse a atual. Não é mentira deliberada, é o plausível com base no que ele leu.</p>
+
+<h2 id="s-alucinacao">12. Por que os modelos alucinam</h2>
+<p>Juntando as peças, a alucinação deixa de ser misteriosa. Um artigo de 2025, "Why Language Models Hallucinate" (Kalai, Nachum, Vempala e Zhang), organiza a explicação em duas partes: uma origem estatística, no pré-treino, e uma persistência por incentivos, no pós-treino e na avaliação.</p>
+<h3>A origem: completar o plausível</h3>
+<p>O artigo abre com um exemplo: perguntado sobre a data de aniversário de um dos autores, "se souber, responda só no formato DD-MM", um modelo aberto de ponta respondeu três datas diferentes em três tentativas, todas erradas, mesmo com o pedido de responder só se soubesse. O mecanismo é o das aulas anteriores: a cada passo existe uma distribuição sobre tokens, o decodificador sorteia um, e o formato "DD-MM" tem muitos preenchimentos plausíveis.</p>
+<p>A análise do artigo liga a geração a um problema de classificação: decidir se uma resposta candidata é válida ou não. Se o modelo não consegue distinguir afirmações falsas de fatos, os erros de geração surgem por pressão estatística natural. E há fatos que nenhum padrão ajuda a aprender. A data de aniversário de uma pessoa pouco conhecida aparece, talvez, uma única vez no corpus. O artigo mostra que, após o pré-treino, a taxa de alucinação nesse tipo de fato deve ser pelo menos a fração de fatos que aparecem <strong>uma única vez</strong> nos dados de treino. No exemplo do artigo: se 20% dos fatos de aniversário aparecem exatamente uma vez, espera-se que o modelo base alucine em pelo menos 20% deles.</p>
+<p>Traduzindo para o seu mundo: o modelo sabe bem o que aparece muitas vezes (a capital do Ceará, a sintaxe do <code>GROUP BY</code>) e mal o que aparece pouco (o fundador de uma cooperativa pequena, uma função rara de uma biblioteca, a fórmula de um índice interno). Entidades que não existem são o caso extremo: nunca apareceram, e o modelo só tem o plausível para oferecer. É o que você mede no lab.</p>
+<h3>A persistência: provas que premiam chutar</h3>
+<p>Se o pós-treino tenta reduzir alucinações, por que elas continuam? A resposta do artigo é sociotécnica: a maioria das avaliações usadas no campo dá nota binária. Acerto vale 1; erro vale 0; "não sei" também vale 0. Nessa regra, chutar nunca é pior que se abster.</p>
+<p>É a mesma lógica de um aluno numa prova de múltipla escolha sem desconto por erro: na dúvida, ele chuta, porque a resposta em branco vale zero de qualquer jeito. O artigo descreve os modelos como otimizados para serem bons em provas, sempre no "modo prova", e mostra que benchmarks muito usados, como GPQA e MMLU-Pro, dão nota binária e nenhum crédito a "não sei".</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a nota binária esconde quem chuta</span>
+<p>Dois modelos respondem as mesmas 100 perguntas:</p>
+<ul>
+<li><strong>Modelo A</strong> responde todas: 60 certas, 40 erradas;</li>
+<li><strong>Modelo B</strong> responde 70 e diz "não sei" em 30: 58 certas, 12 erradas.</li>
+</ul>
+<div class="tbl"><table><thead><tr><th>Regra de nota</th><th>Modelo A</th><th>Modelo B</th></tr></thead><tbody>
+<tr><td>Binária (acerto 1, erro 0, "não sei" 0)</td><td class="n">60 / 100 = 0,60</td><td class="n">58 / 100 = 0,58</td></tr>
+<tr><td>Erro vale −1 (t = 0,5)</td><td class="n">(60 − 40) / 100 = 0,20</td><td class="n">(58 − 12) / 100 = 0,46</td></tr>
+<tr><td>Erro vale −9 (t = 0,9)</td><td class="n">(60 − 360) / 100 = −3,00</td><td class="n">(58 − 108) / 100 = −0,50</td></tr>
+</tbody></table></div>
+<p>Pela nota binária, A vence e sobe no ranking, mesmo errando mais de três vezes mais que B (40 contra 12). Com qualquer penalidade por erro, a ordem se inverte.</p>
+</div>
+<h3>A proposta: metas de confiança explícitas</h3>
+<p>Em vez de criar mais uma avaliação de alucinação, o artigo propõe mudar a pontuação das avaliações principais, dizendo nas instruções qual é a meta de confiança. Um exemplo de instrução do artigo: responda só se tiver mais de <code>t</code> de confiança, porque erros valem −t/(1 − t) pontos, acertos valem 1 e "não sei" vale 0. Com t = 0,5, o erro vale −1; com t = 0,9, vale −9; t = 0 é a nota binária de sempre.</p>
+<div class="conta"><span class="rot">A conta · quando vale a pena chutar</span>
+<span>valor esperado de responder, com confiança q: q × 1 − (1 − q) × t / (1 − t)</span>
+<span>valor de dizer "não sei": 0</span>
+<span>q = 0,3 e t = 0   → 0,3 − 0     =  0,30  (chutar compensa)</span>
+<span>q = 0,3 e t = 0,5 → 0,3 − 0,7   = −0,40  (melhor se abster)</span>
+<span>q = 0,3 e t = 0,9 → 0,3 − 0,7×9 = −6,00</span>
+<span>regra geral: responder compensa exatamente quando q &gt; t</span>
+</div>
+<p>A penalidade transforma "quando responder" numa decisão racional e verificável: um modelo bem calibrado responde quando a confiança passa de <code>t</code> e se abstém abaixo disso. No lab, a sua função <code>pontuacao</code> implementa essa regra e mostra como as duas variantes do prompt se comparam com t = 0 e com t = 0,9.</p>
+<p>Para o seu agente, a lição é direta: <strong>o que você premia é o que você recebe</strong>. Se o seu prompt diz "sempre dê uma resposta completa", e se a sua avaliação conta só acertos, você está pedindo chutes. Se o prompt autoriza "não sei" e a sua avaliação penaliza erro mais que abstenção, você está pedindo calibração.</p>
+
+<h2 id="s-mitigacoes">13. Mitigações em agentes</h2>
+<p>A documentação do Claude tem uma página dedicada a reduzir alucinações. As estratégias básicas, nas palavras da página:</p>
+<ul>
+<li><strong>Permita que o Claude diga "eu não sei":</strong> dê permissão explícita para admitir incerteza; a página diz que isso pode reduzir drasticamente informações falsas;</li>
+<li><strong>Use citações diretas para fundamentar:</strong> em documentos longos (mais de 20 mil tokens), peça primeiro as citações literais relevantes e só depois a análise baseada nelas;</li>
+<li><strong>Verifique com citações:</strong> peça uma fonte para cada afirmação e que o modelo retire a afirmação para a qual não encontrar citação.</li>
+</ul>
+<p>E as técnicas avançadas: verificação pelo pensamento resumido (seção 10), verificação <em>best-of-N</em> (rodar o mesmo prompt várias vezes e desconfiar das inconsistências, a variação da Aula 1.4 usada a seu favor), refinamento iterativo e restrição ao conhecimento externo (usar só os documentos fornecidos). A página termina com um aviso que vale repetir: essas técnicas reduzem as alucinações, mas não as eliminam; valide sempre a informação crítica.</p>
+<p>Num agente de dados, essas recomendações viram decisões de arquitetura:</p>
+<div class="tbl"><table><thead><tr><th>Tipo de erro</th><th>Exemplo num agente de dados</th><th>Mitigação</th></tr></thead><tbody>
+<tr><td>Fato que o modelo não tem</td><td>Faturamento de março da Loja Aurora</td><td>Ferramenta que consulta o banco; o modelo nunca "lembra" números do negócio</td></tr>
+<tr><td>Entidade inventada</td><td>Uma coluna <code>dt_cancelamento</code> que não existe</td><td>Esquema do banco no contexto ou ferramenta de catálogo; validar o SQL antes de executar</td></tr>
+<tr><td>Fato posterior ao corte</td><td>Parâmetro novo de uma biblioteca</td><td>Documentação atual como fonte (RAG, Aula 1.9) e data no prompt</td></tr>
+<tr><td>Afirmação sem base num documento</td><td>Cláusula "citada" que não está no contrato</td><td>Citações literais obrigatórias e conferência automática do trecho citado</td></tr>
+<tr><td>Chute forçado pelo formato</td><td>Categoria escolhida num enum sem opção de dúvida</td><td>Valor <code>"indeterminado"</code> no esquema e revisão humana desses casos (Aula 1.4)</td></tr>
+<tr><td>Conta ou cópia errada</td><td>Soma de valores, id de pedido redigitado</td><td>Python ou SQL calculam; identificadores passam por campos estruturados (Aula 1.1)</td></tr>
+</tbody></table></div>
+<p>Repare que quase todas as linhas tiram o fato da "memória" do modelo e o colocam numa fonte verificável. É a regra mais útil desta aula: <strong>o modelo decide o que procurar e como usar; a fonte diz o que é verdade</strong>.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · um prompt de sistema para um agente analítico</span>
+<pre><code>Você é o analista de dados da Loja Aurora. Responda só com base nos
+resultados das ferramentas desta conversa.
+
+- Todo número da resposta precisa vir de uma consulta feita nesta conversa.
+  Cite a consulta de onde ele saiu.
+- Se a pergunta exigir um dado que nenhuma ferramenta devolveu, diga o que
+  faltou e qual consulta resolveria. Não estime.
+- Se uma tabela ou coluna não aparecer no catálogo, diga que ela não existe;
+  não suponha nomes.
+- "Não sei" é uma resposta aceitável e preferível a um número sem fonte.</code></pre>
+<p>Cada linha ataca uma origem diferente: a primeira e a segunda, o fato ausente; a terceira, a entidade inventada; a quarta, o incentivo de "sempre responder". Na Aula 1.7, você vai aprender a testar um prompt assim com um conjunto de avaliação, em vez de confiar na intuição.</p>
+</div>
+
+<h2 id="s-armadilhas">14. Limites e armadilhas</h2>
+<p>Medir e reduzir alucinação tem armadilhas próprias. As mais comuns:</p>
+<ul>
+<li><strong>Reduzir alucinação aumentando recusa.</strong> Um prompt que manda "na dúvida, diga não sei" pode fazer o modelo recusar perguntas que ele sabe responder. Meça as duas coisas: alucinação em perguntas sem resposta e recusa em perguntas com resposta. É por isso que o experimento do lab tem perguntas reais junto com as fictícias;</li>
+<li><strong>Amostras pequenas.</strong> Com 6 perguntas fictícias, cada resposta vale cerca de 17 pontos percentuais na taxa. Uma diferença de 0,83 para 0,50 pode ser sorte. Um experimento de 20 chamadas mostra a direção do efeito, não o tamanho exato. Para decidir em produção, use dezenas ou centenas de casos e repita cada um;</li>
+<li><strong>O classificador também erra.</strong> No lab, você classifica respostas por regras de texto. "Não tenho certeza, mas acredito que foi em 2011" contém uma ressalva e um chute: é afirmativa. "Não há dúvida de que é Fortaleza" contém "não há" e é uma resposta. Confira uma amostra à mão antes de confiar numa taxa calculada automaticamente;</li>
+<li><strong>Perplexidade não mede verdade.</strong> Um modelo com perplexidade baixa prevê bem o texto, inclusive os erros comuns do texto. Ele pode ser excelente em perplexidade e alucinar com fluência;</li>
+<li><strong>Contaminar a própria avaliação.</strong> Se as perguntas de teste do seu agente forem usadas como exemplos no prompt, a nota mede memória. Mantenha os conjuntos separados (seção 5);</li>
+<li><strong>Confundir corte com ignorância.</strong> Saber que o corte é junho de 2026 não diz o que o modelo sabe sobre um assunto específico de 2025. Pouca discussão publicada significa conhecimento fraco, mesmo antes do corte;</li>
+<li><strong>Achar que RAG ou pensamento resolvem tudo.</strong> Com documentos no contexto, o modelo ainda pode misturar o documento com o que lembra, ou citar um trecho que não diz o que ele afirma. Com pensamento, ele pode raciocinar bem sobre uma premissa falsa. A validação continua necessária.</li>
+</ul>
+<div class="box"><strong>O que isso muda para quem constrói agentes:</strong> trate a alucinação como uma taxa de erro do sistema, e não como um defeito ocasional do modelo. Ela tem causas conhecidas (fato raro, entidade inexistente, corte, formato que força resposta, incentivo a responder), cada causa tem uma mitigação de arquitetura, e o efeito de cada mitigação se mede com um conjunto de avaliação que inclui perguntas sem resposta.</div>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · entropia cruzada e perplexidade</span>
+<p>Numa frase de 5 tokens, o modelo deu ao token correto as probabilidades 0,6, 0,3, 0,9, 0,05 e 0,7. Calcule a entropia cruzada média e a perplexidade. Qual posição mais pesou?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>−ln: 0,511 · 1,204 · 0,105 · 2,996 · 0,357</span>
+<span>média: 5,173 / 5 ≈ 1,035</span>
+<span>perplexidade: exp(1,035) ≈ 2,81</span></div>
+<p>A quarta posição (P = 0,05) sozinha responde por mais da metade da perda (2,996 de 5,173). A entropia cruzada castiga muito quem dá probabilidade quase zero à resposta certa: é por isso que um modelo treinado com ela evita ter certeza absoluta.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · bigrama à mão</span>
+<p>Com o corpus da seção 4 ("a loja abriu", "a loja fechou", "o caixa abriu"), V = 8 e k = 1, quanto vale P(fechou | loja)? E P(caixa | a)?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>P(fechou | loja) = (1 + 1) / (2 + 8) = 0,2</span>
+<span>P(caixa | a) = (0 + 1) / (2 + 8) = 0,1</span></div>
+<p>"a caixa" nunca apareceu, mas, com a suavização, recebe 10% de chance, metade de um par que apareceu uma vez. Com k = 1 e um vocabulário pequeno, a suavização é forte: é a razão de k menores darem perplexidade menor no lab.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · a regra do Chinchilla</span>
+<p>Você quer treinar um modelo de 3 bilhões de parâmetros de forma ótima em computação. Quantos tokens usar, e qual é a computação aproximada? Se, em vez disso, você treinar com 600 bilhões de tokens, o que ganha e o que perde?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>tokens: 20 × 3 bilhões = 60 bilhões</span>
+<span>computação: 6 × 3×10⁹ × 60×10⁹ ≈ 1,1×10²¹ FLOPs</span>
+<span>com 600 bilhões de tokens: 6 × 3×10⁹ × 600×10⁹ ≈ 1,1×10²² FLOPs (10 vezes mais)</span></div>
+<p>Com 10 vezes mais computação, o ótimo do Chinchilla seria um modelo maior (cerca de 9 bilhões de parâmetros, pela conta da seção 6). Mas o modelo de 3 bilhões treinado por mais tempo fica melhor do que ficaria com 60 bilhões de tokens e continua barato de servir. É a troca que muitos fornecedores fazem: gastar mais uma vez no treino para gastar menos em cada token gerado.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · nota com penalidade</span>
+<p>Seu agente respondeu 200 perguntas de um conjunto de avaliação: 150 certas, 20 erradas e 30 "não sei". Uma nova versão do prompt deu 160 certas, 35 erradas e 5 "não sei". Qual versão é melhor com nota binária? E com erro valendo −9 (t = 0,9)?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>binária:  v1 = 150 / 200 = 0,750 · v2 = 160 / 200 = 0,800</span>
+<span>t = 0,9:  v1 = (150 − 180) / 200 = −0,150 · v2 = (160 − 315) / 200 = −0,775</span></div>
+<p>A versão 2 parece melhor na nota binária e é muito pior quando erro custa caro: trocou 25 abstenções por 10 acertos e 15 erros novos. Num agente que alimenta decisões financeiras, a versão 1 vence. A escolha de t é uma decisão de negócio: quanto custa um erro comparado com um "não sei" que vai para uma pessoa?</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · o fato que aparece uma vez</span>
+<p>Um modelo base foi treinado num corpus em que, dos fatos sobre datas de fundação de empresas, 35% aparecem uma única vez. O que o resultado de Kalai e colegas sugere sobre perguntas desse tipo? Como isso afeta um agente que responde sobre fornecedores pequenos?</p>
+<details><summary>Resposta</summary>
+<p>O artigo indica que, após o pré-treino, a taxa de alucinação nesses fatos tende a ser de pelo menos a fração de fatos vistos uma vez: algo como 35% ou mais, no modelo base. O pós-treino pode ensinar o modelo a se abster, mas a informação continua fraca. Fornecedores pequenos são exatamente esse caso: poucas menções públicas. O agente não deve responder sobre eles "de memória": a fonte é o cadastro de fornecedores, consultado por ferramenta, e a resposta deve dizer "não encontrei" quando o cadastro não tiver o dado.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · diagnóstico</span>
+<p>Um agente analítico da Loja Aurora respondeu: "As vendas de café caíram 12% em outubro, segundo a tabela <code>vendas_mensais_produto</code>". A tabela não existe; os números reais estão em <code>fato_vendas</code>, e a queda foi de 4%. O que provavelmente aconteceu e quais três mudanças você faz?</p>
+<details><summary>Resposta</summary>
+<p>O modelo completou o plausível: um nome de tabela com cara de real e um número com cara de real, provavelmente sem ter consultado nada (ou depois de uma consulta que falhou e foi ignorada). As mudanças: (1) catálogo de tabelas no contexto ou ferramenta de catálogo, e validação do SQL antes da execução, para que uma tabela inexistente gere erro visível; (2) regra no prompt de sistema e conferência em código de que todo número da resposta saiu de um resultado de ferramenta desta conversa, com a consulta citada; (3) permissão explícita para "não encontrei os dados" e um caso desse tipo no conjunto de avaliação, contando alucinação e recusa separadamente.</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um LLM passa por <strong>pré-treino</strong> (prever o próximo token), <strong>ajuste por instruções</strong> (formato de assistente) e <strong>preferências</strong> (RLHF ou IA constitucional);</li>
+<li>O pré-treino minimiza a <strong>entropia cruzada</strong>, −ln P(token certo); a <strong>perplexidade</strong> é exp da perda média, o número efetivo de opções por passo, e só se compara com o mesmo tokenizador;</li>
+<li>Um <strong>n-grama</strong> é o mesmo objetivo feito com contagens; a suavização add-k evita zeros; mais contexto exige mais dados (esparsidade);</li>
+<li><strong>Dados</strong> definem o modelo: filtros, deduplicação, mistura com pesos e cuidado com <strong>contaminação</strong> das avaliações;</li>
+<li>A perda segue <strong>leis de escala</strong>; o <strong>Chinchilla</strong> mostrou que parâmetros e tokens devem crescer juntos, cerca de <strong>20 tokens por parâmetro</strong>, com C ≈ 6ND;</li>
+<li>O <strong>RLHF</strong> aprende com comparações humanas (o InstructGPT de 1,3 bilhão foi preferido ao GPT-3 de 175 bilhões); a <strong>IA constitucional</strong> troca parte do feedback humano por princípios e feedback de IA;</li>
+<li><strong>Pensar</strong> dá mais computação por pergunta e ajuda em cálculo e planejamento, mas não cria fatos; no Claude, é adaptativo e controlado pelo esforço;</li>
+<li>O <strong>corte de conhecimento</strong> dos modelos Claude atuais é junho de 2026: fatos voláteis e do seu negócio vêm de ferramentas;</li>
+<li>Modelos <strong>alucinam</strong> porque completam o plausível, porque fatos raros são mal aprendidos e porque <strong>avaliações binárias premiam chutar</strong>; metas de confiança com penalidade t/(1 − t) mudam o incentivo;</li>
+<li>Em agentes: permissão para "não sei", fontes e citações, ferramentas para fatos, esquema com opção de dúvida, validação em código, e medir alucinação e recusa juntas.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Pré-treino</td><td>Treino em grande volume de texto para prever o próximo token</td></tr>
+<tr><td>Modelo base</td><td>Modelo só com pré-treino: completa textos, não segue instruções</td></tr>
+<tr><td>Entropia cruzada</td><td>Média de −ln P(token correto); a perda que o treino minimiza</td></tr>
+<tr><td>Perplexidade</td><td>exp da entropia cruzada; número efetivo de opções por passo</td></tr>
+<tr><td>N-grama</td><td>Modelo em que o próximo token depende dos n − 1 anteriores, estimado por contagens</td></tr>
+<tr><td>Suavização add-k</td><td>Somar k a todas as contagens para nenhum evento ter probabilidade zero</td></tr>
+<tr><td>Deduplicação</td><td>Remoção de documentos repetidos, exatos (hash) ou aproximados (MinHash)</td></tr>
+<tr><td>Contaminação</td><td>Presença de questões de avaliação nos dados de treino</td></tr>
+<tr><td>Lei de escala</td><td>Relação previsível, em lei de potência, entre perda, parâmetros, dados e computação</td></tr>
+<tr><td>SFT</td><td>Ajuste supervisionado com pares de pedido e resposta</td></tr>
+<tr><td>RLHF</td><td>Reforço com um modelo de recompensa treinado em preferências humanas</td></tr>
+<tr><td>IA constitucional</td><td>Treino com crítica e revisão guiadas por princípios e feedback de IA (RLAIF)</td></tr>
+<tr><td>Corte de conhecimento</td><td>Data até a qual o modelo tem conhecimento confiável</td></tr>
+<tr><td>Alucinação</td><td>Afirmação plausível, fluente e falsa</td></tr>
+<tr><td>Meta de confiança</td><td>Limiar t a partir do qual responder compensa, com erro valendo −t/(1 − t)</td></tr>
+</tbody></table></div>

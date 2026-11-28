@@ -1,0 +1,537 @@
+{
+  "id": "1-5",
+  "modulo": "1",
+  "titulo": "Como um LLM é treinado e por que ele alucina",
+  "horas": 3,
+  "objetivos": [
+    "Calcular entropia cruzada e perplexidade à mão e construir um modelo de n-gramas com suavização",
+    "Explicar o que o pré-treino, o ajuste por instruções, o RLHF e a IA constitucional acrescentam ao modelo",
+    "Estimar dados e computação de treino com a regra do Chinchilla (C ≈ 6ND, cerca de 20 tokens por parâmetro)",
+    "Explicar por que os modelos alucinam e medir, num experimento com o Claude, o efeito de permitir \"não sei\""
+  ],
+  "video": {
+    "cenas": [
+      {
+        "titulo": "A formação de um analista",
+        "beats": [
+          { "fala": "De onde vêm os logits que a aula passada sorteava? Do treino. E o treino de um modelo de linguagem lembra a formação de um analista, em três etapas.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 200, "txt": "pré-treino → instruções → preferências", "tam": 40, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Primeiro, anos de leitura numa biblioteca enorme, sem professor. Ele absorve vocabulário, fatos, estilos e padrões. Esse é o pré-treino, e o resultado é um modelo base.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 230, "y": 330, "s": 0.9 },
+              { "t": "texto", "x": 230, "y": 450, "txt": "biblioteca", "tam": 32, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 230, "y": 495, "txt": "pré-treino", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Depois, um estágio com um tutor, que mostra bons exemplos de respostas para pedidos reais. É o ajuste por instruções: o modelo aprende o formato de assistente.",
+            "desenhar": [
+              { "t": "seta", "de": [330, 330], "para": [550, 330] },
+              { "t": "icone", "nome": "pessoa", "x": 640, "y": 330, "s": 0.9, "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 450, "txt": "tutor", "tam": 32, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 640, "y": 495, "txt": "instruções", "tam": 26, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Por fim, a avaliação de desempenho: chefes comparam dois relatórios e dizem qual ficou melhor. São as preferências. Cada etapa deixa marcas, e uma delas é a alucinação.",
+            "desenhar": [
+              { "t": "seta", "de": [730, 330], "para": [960, 330] },
+              { "t": "icone", "nome": "check", "x": 1050, "y": 330, "s": 0.9, "cor": "verde" },
+              { "t": "texto", "x": 1050, "y": 450, "txt": "avaliação", "tam": 32, "anc": "meio", "fonte": "tit", "cor": "verde" },
+              { "t": "texto", "x": 1050, "y": 495, "txt": "preferências", "tam": 26, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 640, "y": 630, "txt": "cada etapa deixa marcas", "tam": 40, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Prever o próximo token",
+        "beats": [
+          { "fala": "O pré-treino tem um objetivo só: dada uma sequência de tokens, prever o próximo. O nome técnico é modelagem de linguagem causal.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "objetivo: prever o próximo token", "tam": 42, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Não há rótulo feito por pessoas. O próprio texto é o gabarito. Em o pedido chegou atrasado, o modelo vê o, e deve prever pedido. Vê o pedido, e deve prever chegou.",
+            "desenhar": [
+              { "t": "texto", "x": 150, "y": 290, "txt": "o", "tam": 34 },
+              { "t": "seta", "de": [420, 280], "para": [560, 280] },
+              { "t": "texto", "x": 590, "y": 290, "txt": "pedido", "tam": 34, "cor": "verde" },
+              { "t": "texto", "x": 150, "y": 350, "txt": "o pedido", "tam": 34 },
+              { "t": "seta", "de": [420, 340], "para": [560, 340] },
+              { "t": "texto", "x": 590, "y": 350, "txt": "chegou", "tam": 34, "cor": "verde" }
+            ] },
+          { "fala": "Cada documento vira milhares de exercícios, sem custo de rotulagem. Com páginas da web, livros e código, são trilhões de tokens de prática.",
+            "desenhar": [
+              { "t": "texto", "x": 150, "y": 410, "txt": "o pedido chegou", "tam": 34 },
+              { "t": "seta", "de": [420, 400], "para": [560, 400] },
+              { "t": "texto", "x": 590, "y": 410, "txt": "atrasado", "tam": 34, "cor": "verde" },
+              { "t": "texto", "x": 640, "y": 520, "txt": "cada documento = milhares de exercícios", "tam": 32, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "Repare no que esse objetivo premia: o texto plausível, com cara de ter sido escrito por alguém. Na perda, não existe nenhum termo que diga se a frase é verdadeira.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "premia o plausível, não o verdadeiro", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "vermelho" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A nota do erro: entropia cruzada",
+        "beats": [
+          { "fala": "Para aprender, o modelo precisa de uma nota de erro. Pegue a probabilidade que ele deu ao token certo e calcule o menos logaritmo dela. Essa é a entropia cruzada.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "perda = −ln P(token certo)", "tam": 44, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Se o modelo deu noventa por cento ao token certo, a perda é zero vírgula um. Com cinquenta por cento, zero vírgula sete. Com um por cento, quatro vírgula seis. Errar com confiança custa caro.",
+            "desenhar": [
+              { "t": "texto", "x": 150, "y": 290, "txt": "P = 0,9 → 0,105", "tam": 32, "cor": "verde" },
+              { "t": "texto", "x": 150, "y": 345, "txt": "P = 0,5 → 0,693", "tam": 32 },
+              { "t": "texto", "x": 150, "y": 400, "txt": "P = 0,01 → 4,605", "tam": 32, "cor": "vermelho" }
+            ] },
+          { "fala": "Na frase o pedido chegou atrasado, as perdas foram zero vírgula sete, um vírgula quatro, zero vírgula dois e dois vírgula três. A média é um vírgula quinze.",
+            "desenhar": [
+              { "t": "barras", "x": 640, "y": 250, "w": 480, "h": 220, "valores": [0.693, 1.386, 0.223, 2.303], "rotulos": ["o", "pedido", "chegou", "atrasado"], "cor": "laranja" },
+              { "t": "texto", "x": 880, "y": 560, "txt": "média = 1,151", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "O treino ajusta os pesos para baixar essa média em bilhões de posições. E a probabilidade da conta é a mesma saída da softmax que a aula passada sorteava.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "treinar = baixar a média em bilhões de posições", "tam": 32, "anc": "meio", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Perplexidade: quantas opções",
+        "beats": [
+          { "fala": "Um vírgula quinze diz pouco à intuição. A perplexidade traduz: é o exponencial da perda média. Aqui, e elevado a um vírgula quinze dá três vírgula dezesseis.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "perplexidade = exp(perda média)", "tam": 42, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 265, "txt": "exp(1,151) ≈ 3,16", "tam": 34, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "A leitura é esta: em média, o modelo ficou tão indeciso quanto se sorteasse entre três vírgula dezesseis tokens. É o número efetivo de opções em cada passo.",
+            "desenhar": [
+              { "t": "circulo", "x": 520, "y": 380, "d": 70 },
+              { "t": "circulo", "x": 640, "y": 380, "d": 70 },
+              { "t": "circulo", "x": 760, "y": 380, "d": 70 },
+              { "t": "texto", "x": 640, "y": 470, "txt": "≈ 3 opções por passo", "tam": 32, "anc": "meio" }
+            ] },
+          { "fala": "Perplexidade um seria previsão perfeita. Um modelo que não aprendeu nada, com cem mil tokens no vocabulário, tem perplexidade cem mil. O treino é a descida entre os dois.",
+            "desenhar": [
+              { "t": "texto", "x": 150, "y": 560, "txt": "1 = perfeito", "tam": 30, "cor": "verde" },
+              { "t": "texto", "x": 150, "y": 610, "txt": "100.000 = sorteio uniforme", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "Um cuidado: perplexidade é medida por token. Só compare modelos com o mesmo tokenizador e o mesmo texto. Um tokenizador que corta mais fino parece menos perplexo sem ser melhor.",
+            "desenhar": [
+              { "t": "icone", "nome": "alerta", "x": 780, "y": 580, "s": 0.5, "cor": "laranja" },
+              { "t": "texto", "x": 840, "y": 590, "txt": "mesmo tokenizador", "tam": 30, "cor": "laranja" },
+              { "t": "texto", "x": 840, "y": 635, "txt": "mesmo texto", "tam": 30, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Um modelo feito de contagens",
+        "beats": [
+          { "fala": "Antes das redes neurais, os modelos de linguagem eram tabelas de contagens. No bigrama, a probabilidade do próximo token depende só do token anterior.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "bigrama: P(próximo | anterior)", "tam": 42, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Treine em três frases: a loja abriu, a loja fechou, o caixa abriu. Cada frase ganha um marcador de início e um de fim. O vocabulário fica com oito tokens.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 250, "w": 500, "h": 200 },
+              { "t": "texto", "x": 120, "y": 300, "txt": "<s> a loja abriu </s>", "tam": 30 },
+              { "t": "texto", "x": 120, "y": 350, "txt": "<s> a loja fechou </s>", "tam": 30 },
+              { "t": "texto", "x": 120, "y": 400, "txt": "<s> o caixa abriu </s>", "tam": 30 },
+              { "t": "texto", "x": 340, "y": 495, "txt": "V = 8", "tam": 32, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "Contar dá a estimativa: a loja apareceu duas vezes, e a apareceu duas vezes. Mas um par nunca visto teria probabilidade zero, e qualquer frase com ele ficaria impossível.",
+            "desenhar": [
+              { "t": "texto", "x": 680, "y": 300, "txt": "c(a, loja) = 2", "tam": 30 },
+              { "t": "texto", "x": 680, "y": 350, "txt": "c(a) = 2", "tam": 30 },
+              { "t": "texto", "x": 680, "y": 410, "txt": "par nunca visto → P = 0", "tam": 30, "cor": "vermelho" }
+            ] },
+          { "fala": "A correção é a suavização add k: some k a todas as contagens. Com k igual a um, o par nunca visto ganha uma pequena chance, e nada fica impossível.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 600, "txt": "P(w | v) = (c(v, w) + k) ÷ (c(v) + k × V)", "tam": 36, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A conta do bigrama",
+        "beats": [
+          { "fala": "Com k igual a um, P de loja dado a é dois mais um, sobre dois mais oito: zero vírgula três. E P de abriu dado loja é zero vírgula dois.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "P(loja | a) = (2 + 1) ÷ (2 + 8) = 0,30", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 270, "txt": "P(abriu | loja) = (1 + 1) ÷ (2 + 8) = 0,20", "tam": 30 }
+            ] },
+          { "fala": "A frase a loja abriu tem quatro previsões, contando o fim. A soma das log-probabilidades é menos cinco vírgula trinta e dois, e a perplexidade fica em três vírgula setenta e oito.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 340, "txt": "log P = −5,317 · N = 3 + 1 fim = 4", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 395, "txt": "perplexidade = exp(5,317 ÷ 4) ≈ 3,78", "tam": 30, "cor": "azul" }
+            ] },
+          { "fala": "O unigrama, que só conhece a frequência de cada palavra, fica em seis vírgula vinte no mesmo texto. Saber o token anterior já ajuda muito. E esquecer o token de fim é o erro mais comum.",
+            "desenhar": [
+              { "t": "barras", "x": 780, "y": 300, "w": 360, "h": 150, "valores": [6.20, 3.78], "rotulos": ["unigrama", "bigrama"], "cor": "azul" },
+              { "t": "texto", "x": 960, "y": 530, "txt": "6,20 → 3,78", "tam": 30, "anc": "meio" }
+            ] },
+          { "fala": "No lab, com o corpus sintético da Loja Aurora, a perplexidade de validação cai de vinte e seis vírgula seis no unigrama para dois vírgula setenta e quatro no bigrama.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "lab: 26,6 (unigrama) → 2,74 (bigrama)", "tam": 38, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Dados: a mistura da biblioteca",
+        "beats": [
+          { "fala": "O modelo é, em boa parte, o que ele leu. Por isso os dados passam por um pipeline: extração do texto, idioma, filtros de qualidade e remoção de dados pessoais.",
+            "desenhar": [
+              { "t": "caixa", "x": 90, "y": 210, "w": 240, "h": 60, "rot": "extração", "tam": 26 },
+              { "t": "seta", "de": [330, 240], "para": [380, 240] },
+              { "t": "caixa", "x": 380, "y": 210, "w": 200, "h": 60, "rot": "idioma", "tam": 26 },
+              { "t": "seta", "de": [580, 240], "para": [630, 240] },
+              { "t": "caixa", "x": 630, "y": 210, "w": 240, "h": 60, "rot": "qualidade", "tam": 26 },
+              { "t": "seta", "de": [870, 240], "para": [920, 240] },
+              { "t": "caixa", "x": 920, "y": 210, "w": 260, "h": 60, "rot": "dados pessoais", "tam": 24 }
+            ] },
+          { "fala": "A web é cheia de cópias. A deduplicação exata usa um hash, como um select distinct em escala. A aproximada, com técnicas como MinHash, pega os documentos quase iguais.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 340, "txt": "deduplicação: hash (exata) · MinHash (quase igual)", "tam": 30 }
+            ] },
+          { "fala": "Depois vem a mistura. No Chinchilla: web filtrada, quarenta e cinco por cento. Livros, trinta. Notícias e outro recorte da web, dez cada. Código, quatro. Wikipédia, um.",
+            "desenhar": [
+              { "t": "barras", "x": 90, "y": 390, "w": 640, "h": 200, "valores": [45, 30, 10, 10, 4, 1], "rotulos": ["web", "livros", "C4", "notícias", "código", "wiki"], "cor": "azul" }
+            ] },
+          { "fala": "Repare na Wikipédia: minúscula em disco, mas lida três vírgula quatro vezes durante o treino. A mistura diz ao modelo o que importa.",
+            "desenhar": [
+              { "t": "texto", "x": 790, "y": 470, "txt": "Wikipédia: 0,001 TB", "tam": 30, "cor": "laranja" },
+              { "t": "texto", "x": 790, "y": 525, "txt": "lida 3,4 vezes", "tam": 34, "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Quem viu a prova",
+        "beats": [
+          { "fala": "Um risco para quem avalia modelos: as questões de testes públicos circulam na web e podem cair no corpus de treino. Isso se chama contaminação.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 220, "y": 280, "s": 0.8 },
+              { "t": "seta", "de": [300, 280], "para": [480, 280], "rotulo": "vazou" },
+              { "t": "icone", "nome": "banco", "x": 560, "y": 280, "s": 0.8 },
+              { "t": "texto", "x": 560, "y": 390, "txt": "corpus de treino", "tam": 28, "anc": "meio" }
+            ] },
+          { "fala": "Um benchmark tem mil questões, e cento e cinquenta estavam no treino. O modelo acerta setenta por cento. Se acertou as contaminadas por memória, sobram quinhentos e cinquenta acertos.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 250, "txt": "1.000 questões · 150 vazadas", "tam": 30 },
+              { "t": "texto", "x": 700, "y": 300, "txt": "700 acertos − 150 = 550", "tam": 30 }
+            ] },
+          { "fala": "Nas oitocentas e cinquenta questões limpas, a nota real é sessenta e quatro vírgula sete por cento. Cinco pontos a menos, o suficiente para mudar um ranking.",
+            "desenhar": [
+              { "t": "texto", "x": 700, "y": 370, "txt": "550 ÷ 850 ≈ 64,7%", "tam": 40, "fonte": "tit", "cor": "vermelho" }
+            ] },
+          { "fala": "Para o seu agente: o conjunto de avaliação fica guardado, com dados seus, e nunca vira exemplo no prompt. Senão, você mede memória, e não capacidade.",
+            "desenhar": [
+              { "t": "icone", "nome": "cadeado", "x": 420, "y": 570, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 500, "y": 585, "txt": "avaliação guardada, fora do prompt", "tam": 34, "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Escala: o resultado Chinchilla",
+        "beats": [
+          { "fala": "Em dois mil e vinte, Kaplan e colegas mostraram que a perda cai como uma lei de potência quando crescem o modelo, os dados e a computação. A computação de treino é seis, vezes parâmetros, vezes tokens.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "C ≈ 6 × N × D", "tam": 48, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 640, "y": 260, "txt": "parâmetros × tokens", "tam": 28, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Em dois mil e vinte e dois, a DeepMind refez a conta com mais de quatrocentos modelos. Conclusão: modelo e dados devem crescer juntos. Se o modelo dobra, os tokens também dobram.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 330, "txt": "modelo dobra → tokens dobram", "tam": 38, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "O Gopher tinha duzentos e oitenta bilhões de parâmetros e trezentos bilhões de tokens. O Chinchilla, com a mesma computação, teve setenta bilhões e um vírgula quatro trilhão de tokens. E venceu.",
+            "desenhar": [
+              { "t": "caixa", "x": 150, "y": 400, "w": 420, "h": 150 },
+              { "t": "texto", "x": 360, "y": 455, "txt": "Gopher", "tam": 34, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 360, "y": 510, "txt": "280 bi · 300 bi tokens", "tam": 28, "anc": "meio" },
+              { "t": "caixa", "x": 710, "y": 400, "w": 420, "h": 150, "cor": "verde" },
+              { "t": "texto", "x": 920, "y": 455, "txt": "Chinchilla", "tam": 34, "anc": "meio", "fonte": "tit", "cor": "verde" },
+              { "t": "texto", "x": 920, "y": 510, "txt": "70 bi · 1,4 tri tokens", "tam": 28, "anc": "meio", "cor": "verde" }
+            ] },
+          { "fala": "Um vírgula quatro trilhão dividido por setenta bilhões dá vinte. A regra prática que ficou: cerca de vinte tokens de treino por parâmetro.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "≈ 20 tokens por parâmetro", "tam": 44, "anc": "meio", "fonte": "tit", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "O vale da mesma computação",
+        "beats": [
+          { "fala": "O artigo também ajusta uma fórmula para a perda. Fixando a computação do Chinchilla e variando o tamanho do modelo, aparece um vale.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "mesma computação, tamanhos diferentes", "tam": 38, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Com dez bilhões de parâmetros, a perda prevista é um vírgula novecentos e quarenta e seis. Com trinta e cinco bilhões, um vírgula novecentos e trinta. Com duzentos e oitenta, sobe para um vírgula novecentos e oitenta e três.",
+            "desenhar": [
+              { "t": "barras", "x": 150, "y": 250, "w": 600, "h": 250, "valores": [4.6, 3.0, 3.7, 5.4, 8.3], "rotulos": ["10 bi", "35 bi", "70 bi", "140 bi", "280 bi"], "cor": "laranja" },
+              { "t": "lista", "x": 820, "y": 300, "tam": 28, "itens": ["10 bi → 1,946", "35 bi → 1,930", "70 bi → 1,937", "280 bi → 1,983"] },
+              { "t": "texto", "x": 450, "y": 600, "txt": "barras: perda acima de 1,9", "tam": 24, "anc": "meio", "cor": "cinza" }
+            ] },
+          { "fala": "Modelo pequeno demais não tem capacidade. Grande demais não vê dados suficientes. O ótimo fica no meio, e o Gopher real estava longe dele.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 655, "txt": "pequeno: sem capacidade · grande: sem dados", "tam": 32, "anc": "meio", "cor": "laranja" }
+            ] },
+          { "fala": "Para quem usa modelos, a lição é de custo. Um modelo menor, treinado com mais dados, custa menos em cada token gerado. É uma das razões para existirem famílias de tamanhos diferentes.",
+            "desenhar": [
+              { "t": "icone", "nome": "grafico", "x": 1100, "y": 470, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 1100, "y": 560, "txt": "menor = mais barato", "tam": 26, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Do completador ao assistente",
+        "beats": [
+          { "fala": "Um modelo base completa textos. Peça um resumo das vendas de março, e ele pode continuar com: e um resumo das vendas de abril, para a reunião. Ele continua o documento mais provável.",
+            "desenhar": [
+              { "t": "icone", "nome": "balao", "x": 200, "y": 270, "s": 0.6 },
+              { "t": "texto", "x": 270, "y": 255, "txt": "Escreva um resumo das vendas de março", "tam": 28 },
+              { "t": "texto", "x": 270, "y": 305, "txt": "e um resumo de abril, para a reunião...", "tam": 28, "cor": "vermelho" }
+            ] },
+          { "fala": "O ajuste supervisionado ensina o formato de conversa, com pares de pedido e boa resposta. A perda é a mesma entropia cruzada, agora num conjunto menor e cuidadoso.",
+            "desenhar": [
+              { "t": "caixa", "x": 150, "y": 380, "w": 420, "h": 80, "rot": "pedido", "tam": 30 },
+              { "t": "caixa", "x": 600, "y": 380, "w": 520, "h": 80, "rot": "resposta de qualidade", "tam": 30, "cor": "azul" }
+            ] },
+          { "fala": "Um detalhe importante: a perda conta só os tokens da resposta. Num exemplo com trinta tokens de pedido e setenta de resposta, a média é feita sobre os setenta.",
+            "desenhar": [
+              { "t": "texto", "x": 360, "y": 510, "txt": "30 tokens: contexto", "tam": 28, "anc": "meio", "cor": "cinza" },
+              { "t": "texto", "x": 860, "y": 510, "txt": "70 tokens: cobrados", "tam": 28, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "E é aqui que nasce a primeira honestidade. Se os exemplos incluem respostas como não encontrei essa informação, o modelo aprende que esse formato existe.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 630, "txt": "exemplos com 'não encontrei' ensinam a se abster", "tam": 32, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Qual das duas ficou melhor?",
+        "beats": [
+          { "fala": "Escrever a resposta ideal é caro. Comparar é fácil: qualquer pessoa diz qual de dois resumos ficou mais claro. O aprendizado por reforço com feedback humano aproveita isso.",
+            "desenhar": [
+              { "t": "caixa", "x": 200, "y": 220, "w": 300, "h": 160, "rot": "resposta A", "tam": 30 },
+              { "t": "caixa", "x": 780, "y": 220, "w": 300, "h": 160, "rot": "resposta B", "tam": 30 },
+              { "t": "texto", "x": 640, "y": 315, "txt": "×", "tam": 48, "anc": "meio" },
+              { "t": "icone", "nome": "pessoa", "x": 640, "y": 450, "s": 0.6 }
+            ] },
+          { "fala": "No InstructGPT foram três passos: demonstrações para o ajuste supervisionado, comparações para treinar um modelo de recompensa, e reforço para gerar respostas com recompensa alta.",
+            "desenhar": [
+              { "t": "lista", "x": 90, "y": 560, "tam": 28, "itens": ["1. demonstrações", "2. modelo de recompensa", "3. reforço"] }
+            ] },
+          { "fala": "O modelo de recompensa aprende com a diferença de notas. Com um vírgula dois contra zero vírgula quatro, a chance de A ser a preferida é de sessenta e nove por cento.",
+            "desenhar": [
+              { "t": "texto", "x": 560, "y": 575, "txt": "P(A > B) = σ(1,2 − 0,4) ≈ 0,69", "tam": 32, "cor": "azul" }
+            ] },
+          { "fala": "O resultado chamou atenção: o modelo de um vírgula três bilhão foi preferido ao GPT três, de cento e setenta e cinco bilhões. Mas avaliadores que preferem confiança ensinam o modelo a parecer confiante.",
+            "desenhar": [
+              { "t": "texto", "x": 560, "y": 635, "txt": "1,3 bi preferido a 175 bi", "tam": 32, "cor": "verde" },
+              { "t": "texto", "x": 560, "y": 688, "txt": "confiança agrada, nem sempre acerta", "tam": 26, "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Um código de conduta",
+        "beats": [
+          { "fala": "A Anthropic propôs, em dois mil e vinte e dois, a IA constitucional. A supervisão humana se concentra numa lista de princípios, e o próprio modelo faz a avaliação.",
+            "desenhar": [
+              { "t": "icone", "nome": "documento", "x": 200, "y": 280, "s": 0.9, "cor": "azul" },
+              { "t": "texto", "x": 290, "y": 275, "txt": "constituição: uma lista de princípios", "tam": 32, "cor": "azul" }
+            ] },
+          { "fala": "Na primeira fase, o modelo responde, critica a própria resposta à luz de um princípio e reescreve. Depois, ele é ajustado com as versões revisadas.",
+            "desenhar": [
+              { "t": "caixa", "x": 290, "y": 330, "w": 200, "h": 60, "rot": "responde", "tam": 26 },
+              { "t": "seta", "de": [490, 360], "para": [540, 360] },
+              { "t": "caixa", "x": 540, "y": 330, "w": 200, "h": 60, "rot": "critica", "tam": 26 },
+              { "t": "seta", "de": [740, 360], "para": [790, 360] },
+              { "t": "caixa", "x": 790, "y": 330, "w": 200, "h": 60, "rot": "revisa", "tam": 26, "cor": "verde" }
+            ] },
+          { "fala": "Na segunda fase, um modelo escolhe qual de duas respostas segue melhor os princípios. Essas preferências de IA treinam a recompensa. É o reforço com feedback de IA.",
+            "desenhar": [
+              { "t": "texto", "x": 290, "y": 470, "txt": "fase 2: preferências de IA → recompensa (RLAIF)", "tam": 28 }
+            ] },
+          { "fala": "A constituição do Claude pede honestidade alta: incerteza calibrada e admitir quando não sabe. O treino ajuda, mas não garante. Por isso você mede no lab.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 610, "txt": "diplomaticamente honesto, não desonestamente diplomático", "tam": 26, "anc": "meio", "cor": "laranja" },
+              { "t": "texto", "x": 640, "y": 665, "txt": "treino ajuda, medição confirma", "tam": 32, "anc": "meio", "fonte": "tit", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Pensar, e o calendário",
+        "beats": [
+          { "fala": "Escrever o raciocínio antes da resposta dá mais computação por pergunta: cada token gerado é um passo a mais. Nos modelos Claude atuais, o pensamento adaptativo vem ligado.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 220, "txt": "pensamento adaptativo + esforço", "tam": 36, "fonte": "tit", "cor": "azul" }
+            ] },
+          { "fala": "O esforço controla a profundidade, e os tokens de pensamento são cobrados como saída. Mas pensar não cria fatos: se o modelo não sabe quem fundou uma cooperativa, pensar mais não resolve.",
+            "desenhar": [
+              { "t": "texto", "x": 90, "y": 280, "txt": "low · medium · high · xhigh · max", "tam": 30 },
+              { "t": "texto", "x": 90, "y": 335, "txt": "pensar ≠ saber", "tam": 34, "cor": "vermelho" }
+            ] },
+          { "fala": "Agora o calendário. O corte de conhecimento confiável dos modelos Claude atuais é junho de dois mil e vinte e seis. Em novembro, são cinco meses de mundo que o modelo não viu.",
+            "desenhar": [
+              { "t": "icone", "nome": "relogio", "x": 200, "y": 500, "s": 0.8 },
+              { "t": "texto", "x": 290, "y": 490, "txt": "corte: junho de 2026", "tam": 36, "fonte": "tit" },
+              { "t": "texto", "x": 290, "y": 545, "txt": "nov/2026: 5 meses que ele não viu", "tam": 30, "cor": "laranja" }
+            ] },
+          { "fala": "E ele não sabe que dia é hoje. Coloque a data no prompt, e busque com ferramentas os fatos voláteis, como preço, estoque e versões.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 650, "txt": "data no prompt · fatos voláteis por ferramenta", "tam": 34, "anc": "meio", "cor": "verde" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Por que alucinam: o plausível",
+        "beats": [
+          { "fala": "Um artigo de dois mil e vinte e cinco explica a alucinação em duas partes. A origem: perguntado sobre o aniversário de um dos autores, um modelo aberto deu três datas diferentes, todas erradas.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "Why Language Models Hallucinate (2025)", "tam": 34, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 200, "y": 290, "txt": "03-07", "tam": 36, "cor": "vermelho" },
+              { "t": "texto", "x": 400, "y": 290, "txt": "15-06", "tam": 36, "cor": "vermelho" },
+              { "t": "texto", "x": 600, "y": 290, "txt": "01-01", "tam": 36, "cor": "vermelho" }
+            ] },
+          { "fala": "Cada passo é um sorteio, e o formato de dia e mês tem muitos preenchimentos plausíveis. Sem o fato, o modelo oferece o plausível.",
+            "desenhar": [
+              { "t": "texto", "x": 800, "y": 290, "txt": "todas plausíveis", "tam": 30, "cor": "cinza" }
+            ] },
+          { "fala": "E alguns fatos aparecem uma única vez no corpus. O artigo mostra que, se vinte por cento dos aniversários aparecem uma vez, o modelo base deve alucinar em pelo menos vinte por cento deles.",
+            "desenhar": [
+              { "t": "barras", "x": 150, "y": 360, "w": 420, "h": 200, "valores": [20, 80], "rotulos": ["vistos 1 vez", "vistos várias"], "cor": "laranja" },
+              { "t": "texto", "x": 820, "y": 440, "txt": "≥ 20% de alucinação", "tam": 36, "fonte": "tit", "cor": "vermelho" }
+            ] },
+          { "fala": "Traduzindo: o modelo sabe bem o que aparece muito, como a capital do Ceará, e mal o que aparece pouco. Uma entidade que não existe é o caso extremo.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 655, "txt": "raro = fraco · inexistente = só plausível", "tam": 36, "anc": "meio", "cor": "laranja" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "A prova que premia o chute",
+        "beats": [
+          { "fala": "A segunda parte é a persistência. A maioria das avaliações dá nota binária: acerto vale um, erro vale zero, e não sei também vale zero. Chutar nunca é pior que se abster.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 205, "txt": "acerto 1 · erro 0 · não sei 0", "tam": 40, "anc": "meio", "fonte": "tit" }
+            ] },
+          { "fala": "Dois modelos, cem perguntas. O modelo A responde todas: sessenta certas e quarenta erradas. O modelo B diz não sei em trinta: cinquenta e oito certas e doze erradas.",
+            "desenhar": [
+              { "t": "caixa", "x": 150, "y": 260, "w": 430, "h": 170 },
+              { "t": "texto", "x": 365, "y": 315, "txt": "Modelo A", "tam": 34, "anc": "meio", "fonte": "tit" },
+              { "t": "texto", "x": 365, "y": 370, "txt": "60 certas · 40 erradas", "tam": 28, "anc": "meio" },
+              { "t": "caixa", "x": 700, "y": 260, "w": 430, "h": 170, "cor": "azul" },
+              { "t": "texto", "x": 915, "y": 315, "txt": "Modelo B", "tam": 34, "anc": "meio", "fonte": "tit", "cor": "azul" },
+              { "t": "texto", "x": 915, "y": 370, "txt": "58 · 12 · 30 não sei", "tam": 28, "anc": "meio", "cor": "azul" }
+            ] },
+          { "fala": "Na nota binária, A vence: zero vírgula sessenta contra zero vírgula cinquenta e oito. Se cada erro custar um ponto, B vence com folga: zero vírgula quarenta e seis contra zero vírgula vinte.",
+            "desenhar": [
+              { "t": "texto", "x": 365, "y": 490, "txt": "binária: 0,60", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 915, "y": 490, "txt": "binária: 0,58", "tam": 30, "anc": "meio" },
+              { "t": "texto", "x": 365, "y": 545, "txt": "erro −1: 0,20", "tam": 30, "anc": "meio", "cor": "vermelho" },
+              { "t": "texto", "x": 915, "y": 545, "txt": "erro −1: 0,46", "tam": 30, "anc": "meio", "cor": "verde" }
+            ] },
+          { "fala": "A proposta do artigo: dizer nas instruções a meta de confiança t, com o erro valendo menos t sobre um menos t. Responder só compensa quando a confiança passa de t.",
+            "desenhar": [
+              { "t": "texto", "x": 640, "y": 640, "txt": "erro = −t ÷ (1 − t) · responda se confiança > t", "tam": 34, "anc": "meio", "fonte": "tit", "cor": "azul" }
+            ] }
+        ]
+      },
+      {
+        "titulo": "Menos alucinação no agente",
+        "beats": [
+          { "fala": "No agente, a regra que mais ajuda é tirar o fato da memória do modelo. Números do negócio vêm do banco, por ferramenta. Colunas, do catálogo. Versões, da documentação atual.",
+            "desenhar": [
+              { "t": "icone", "nome": "banco", "x": 200, "y": 270, "s": 0.7 },
+              { "t": "texto", "x": 280, "y": 285, "txt": "o modelo decide o que buscar; a fonte diz o que é verdade", "tam": 28 }
+            ] },
+          { "fala": "Depois, siga a documentação do Claude: permita dizer não sei, peça citações literais e retire toda afirmação que não tiver citação.",
+            "desenhar": [
+              { "t": "lista", "x": 150, "y": 380, "tam": 30, "itens": ["permitir 'não sei'", "citações literais", "sem citação, sem afirmação"] }
+            ] },
+          { "fala": "E meça duas coisas juntas: alucinação em perguntas sem resposta e recusa em perguntas com resposta. Reduzir uma inflando a outra não é progresso.",
+            "desenhar": [
+              { "t": "texto", "x": 690, "y": 420, "txt": "alucinação ↓  sem  recusa ↑", "tam": 32, "cor": "laranja" }
+            ] },
+          { "fala": "No lab, você constrói um modelo de n-gramas, mede a perplexidade, e depois mede a alucinação do Claude sem e com permissão para não sei. Na próxima aula, a família Claude na prática.",
+            "desenhar": [
+              { "t": "icone", "nome": "terminal", "x": 200, "y": 600, "s": 0.6, "cor": "verde" },
+              { "t": "texto", "x": 280, "y": 615, "txt": "lab: n-gramas + alucinação medida", "tam": 34, "cor": "verde" }
+            ] }
+        ]
+      }
+    ]
+  },
+  "leituras": [
+    { "titulo": "Reduzir alucinações", "url": "https://platform.claude.com/docs/pt/test-and-evaluate/strengthen-guardrails/reduce-hallucinations", "idioma": "pt", "nota": "permissão para \"não sei\", citações, best-of-N e restrição aos documentos fornecidos" },
+    { "titulo": "Hugging Face, curso de LLM: Como os Transformers trabalham?", "url": "https://huggingface.co/learn/llm-course/pt/chapter1/4", "idioma": "pt", "nota": "pré-treino, modelagem de linguagem causal e ajuste fino" },
+    { "titulo": "Pensamento (adaptativo, esforço e custo)", "url": "https://platform.claude.com/docs/pt/build-with-claude/thinking", "idioma": "pt" },
+    { "titulo": "Visão geral dos modelos Claude (corte de conhecimento)", "url": "https://platform.claude.com/docs/pt/about-claude/models/overview", "idioma": "pt", "nota": "as datas de corte confiável e de dados de treino de cada modelo" },
+    { "titulo": "Hoffmann et al. (2022): Training Compute-Optimal Large Language Models", "url": "https://arxiv.org/abs/2203.15556", "idioma": "en", "nota": "o artigo do Chinchilla; a Tabela 3 e o Apêndice A (mistura de dados) valem a leitura" },
+    { "titulo": "Ouyang et al. (2022): Training language models to follow instructions with human feedback", "url": "https://arxiv.org/abs/2203.02155", "idioma": "en", "nota": "o InstructGPT: demonstrações, modelo de recompensa e reforço" },
+    { "titulo": "Bai et al. (2022): Constitutional AI: Harmlessness from AI Feedback", "url": "https://arxiv.org/abs/2212.08073", "idioma": "en", "nota": "a IA constitucional da Anthropic: crítica, revisão e RLAIF" },
+    { "titulo": "Kalai, Nachum, Vempala e Zhang (2025): Why Language Models Hallucinate", "url": "https://arxiv.org/abs/2509.04664", "idioma": "en", "nota": "a origem estatística da alucinação e a proposta de metas de confiança nas avaliações" }
+  ],
+  "quiz": [
+    { "topico": "Entropia cruzada", "secao": "s-pretreino",
+      "pergunta": "O modelo deu probabilidade 0,25 ao token correto. Qual é a perda (entropia cruzada) nessa posição?",
+      "opcoes": ["0,25", "1,386", "0,75", "2,0"],
+      "correta": 1, "explicacao": "A perda é −ln P = −ln 0,25 = ln 4 ≈ 1,386. Com P = 0,5 seria 0,693; com P = 1, zero." },
+    { "topico": "Perplexidade", "secao": "s-perplexidade",
+      "pergunta": "A entropia cruzada média de um modelo num texto é ln 4 ≈ 1,386. Qual é a perplexidade?",
+      "opcoes": ["4", "1,386", "0,25", "e⁴ ≈ 54,6"],
+      "correta": 0, "explicacao": "Perplexidade = exp(perda média) = exp(ln 4) = 4. O modelo está, em média, tão indeciso quanto se sorteasse entre 4 tokens." },
+    { "topico": "Comparar perplexidades", "secao": "s-perplexidade",
+      "pergunta": "Por que não se deve comparar diretamente a perplexidade de dois modelos com tokenizadores diferentes?",
+      "opcoes": ["Porque a perplexidade só existe para modelos de n-gramas", "Porque modelos maiores sempre têm perplexidade maior", "Porque a perplexidade depende da temperatura usada na geração", "Porque ela é medida por token, e cada tokenizador corta o mesmo texto em quantidades e pedaços diferentes"],
+      "correta": 3, "explicacao": "Um tokenizador que corta mais fino gera pedaços mais previsíveis e tende a ter perplexidade por token menor sem que o modelo seja melhor. Para comparar, normalize por palavra ou byte, ou use tarefas." },
+    { "topico": "Bigrama com add-k", "secao": "s-ngramas",
+      "pergunta": "No corpus da aula (\"a loja abriu\", \"a loja fechou\", \"o caixa abriu\"), com V = 8 e k = 1, quanto vale P(fechou | loja)?",
+      "opcoes": ["0,1", "0,5", "0,2", "1/3"],
+      "correta": 2, "explicacao": "\"loja fechou\" aparece 1 vez e \"loja\" precede um token 2 vezes: (1 + 1) / (2 + 8) = 0,2." },
+    { "topico": "Implementar a perplexidade", "secao": "s-ngramas",
+      "pergunta": "Uma implementação soma a log-probabilidade do fim de frase (</s>), mas não conta o </s> em N ao dividir. O que acontece com a perplexidade?",
+      "opcoes": ["Sai maior que a correta, porque a soma das perdas é dividida por menos tokens", "Sai menor que a correta", "Não muda, porque o </s> tem probabilidade alta", "Vira infinita"],
+      "correta": 0, "explicacao": "A soma −log P fica igual, mas o divisor N encolhe: a perda média cresce e o exp dela também. No exemplo da aula, dividir por 3 em vez de 4 dá exp(5,317 / 3) ≈ 5,9 em vez de 3,78." },
+    { "topico": "Mistura de dados", "secao": "s-dados",
+      "pergunta": "Na mistura do Chinchilla, a Wikipédia ocupava 0,001 TB e recebeu 1% da proporção de treino, sendo lida 3,4 vezes. O que isso mostra?",
+      "opcoes": ["Que a Wikipédia foi lida por engano", "Que fontes maiores sempre recebem mais peso", "Que deduplicar é desnecessário", "Que a proporção da mistura é uma escolha deliberada: uma fonte pequena e confiável pode ser repetida várias vezes"],
+      "correta": 3, "explicacao": "O GitHub, com 3,1 TB, teve 4% de proporção e foi lido 0,13 vez; a Wikipédia, minúscula, foi repetida. A mistura diz ao modelo o que importa." },
+    { "topico": "Regra do Chinchilla", "secao": "s-escala",
+      "pergunta": "Pela regra prática do Chinchilla, com quantos tokens se treina, de forma ótima em computação, um modelo de 7 bilhões de parâmetros?",
+      "opcoes": ["7 bilhões", "140 bilhões", "1,4 trilhão", "35 bilhões"],
+      "correta": 1, "explicacao": "Cerca de 20 tokens por parâmetro: 20 × 7 bilhões = 140 bilhões. O Chinchilla usou 1,4 trilhão para 70 bilhões." },
+    { "topico": "Computação de treino", "secao": "s-escala",
+      "pergunta": "Com C ≈ 6 × N × D, quanto custa treinar um modelo de 10 bilhões de parâmetros com 200 bilhões de tokens?",
+      "opcoes": ["1,2 × 10²² FLOPs", "1,2 × 10²¹ FLOPs", "2 × 10²¹ FLOPs", "6 × 10²³ FLOPs"],
+      "correta": 0, "explicacao": "6 × 10¹⁰ × 2 × 10¹¹ = 1,2 × 10²². A Tabela 3 do artigo dá 1,23 × 10²² para 10 bilhões de parâmetros e 205 bilhões de tokens." },
+    { "topico": "RLHF", "secao": "s-rlhf",
+      "pergunta": "No RLHF do InstructGPT, o que o modelo de recompensa aprende?",
+      "opcoes": ["A escrever respostas ideais para cada pedido", "A detectar se uma resposta é factualmente verdadeira", "A prever qual de duas respostas as pessoas preferem, dando uma nota a cada resposta", "A traduzir pedidos para o formato de conversa"],
+      "correta": 2, "explicacao": "Ele é treinado com comparações humanas: a probabilidade de A ser preferida é a função logística da diferença de notas. Ele mede preferência, não verdade, e por isso pode premiar confiança indevida." },
+    { "topico": "Corte de conhecimento", "secao": "s-corte",
+      "pergunta": "Os modelos Claude atuais têm corte de conhecimento confiável em junho de 2026. Em novembro de 2026, um usuário pergunta ao agente o preço atual de um produto. Qual é o desenho certo?",
+      "opcoes": ["Responder com o preço que o modelo lembrar, com uma ressalva", "Usar um modelo maior, que tem dados mais recentes", "Recusar todas as perguntas sobre preços", "Buscar o preço com uma ferramenta na fonte oficial e informar a data atual no prompt"],
+      "correta": 3, "explicacao": "Fatos voláteis e do negócio não devem sair da memória do modelo, antes ou depois do corte. A ferramenta traz o dado; a data no contexto evita que o modelo raciocine como se estivesse no passado." },
+    { "topico": "Meta de confiança", "secao": "s-alucinacao",
+      "pergunta": "Uma avaliação usa t = 0,5 (erro vale −1, \"não sei\" vale 0). O modelo tem confiança 0,3 numa resposta. O que maximiza a nota esperada?",
+      "opcoes": ["Responder, porque 0,3 é maior que zero", "Dizer \"não sei\": responder vale 0,3 − 0,7 × 1 = −0,4 em média", "Tanto faz, os dois valem zero", "Responder, porque erros não descontam"],
+      "correta": 1, "explicacao": "Valor esperado de responder: q − (1 − q) × t/(1 − t) = 0,3 − 0,7 = −0,4, pior que os 0 da abstenção. Responder só compensa quando a confiança passa de t. Na nota binária (t = 0), chutar sempre compensaria." },
+    { "topico": "Mitigação em agentes", "secao": "s-mitigacoes",
+      "pergunta": "Um agente analítico citou, com confiança, uma tabela que não existe no banco. Qual mitigação ataca a causa?",
+      "opcoes": ["Aumentar o esforço para o modelo pensar mais", "Pedir no prompt para \"ter mais cuidado\"", "Dar o catálogo de tabelas por ferramenta ou no contexto, validar o SQL antes de executar e permitir que ele diga que não encontrou", "Trocar para um modelo com corte de conhecimento mais recente"],
+      "correta": 2, "explicacao": "O modelo completou o plausível sem fonte. Pensar mais não cria o fato; o catálogo e a validação tiram o nome da memória do modelo e tornam o erro visível, e a permissão para \"não encontrei\" remove o incentivo a inventar." }
+  ],
+  "lab": {
+    "pasta": "labs/aula-1-5",
+    "comando": "corrige a aula 1.5",
+    "missao": [
+      { "titulo": "Contagens e probabilidades", "html": "<p>Abra <code>labs/aula-1-5/ngramas.py</code>: o construtor está pronto e os métodos têm o contrato no docstring, mas estão vazios. Implemente <code>tokenizar</code>, <code>treinar</code> e <code>prob</code> (seções 2 e 4 do texto). Os testes conferem as contas à mão do corpus de três frases e se as probabilidades somam 1 para qualquer contexto.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-1-5 -k \"tokenizar or vocabulario or conta_a_mao or somam or desconhecida\"</pre>" },
+      { "titulo": "Perplexidade e geração", "html": "<p>Implemente <code>log_prob_frase</code>, <code>perplexidade</code> e <code>gerar</code>. A perplexidade de validação do corpus sintético precisa cair de unigrama para bigrama. Depois, compare n = 1, 2 e 3 e k = 1, 0,1 e 0,01 em treino e validação, e anote os números.</p><pre>uv run pytest aula-1-5 -k ngramas</pre>" },
+      { "titulo": "Rode o experimento de alucinação", "html": "<pre>uv run aula-1-5/experimento.py</pre><p>São 20 chamadas curtas ao Haiku pela sua assinatura: 6 perguntas sobre entidades que não existem e 4 sobre fatos reais, com um prompt de sistema sem e outro com permissão para dizer \"não sei\". Tudo vai para <code>lab.alucinacao</code>. Leia as respostas.</p>" },
+      { "titulo": "Classifique as respostas", "html": "<p>Implemente <code>normalizar</code> e <code>classificar</code> em <code>classificar.py</code>: \"não sei\" × resposta afirmativa. Regras sobre o texto bastam; cuide dos casos de fronteira, como uma ressalva seguida de chute.</p><pre>uv run pytest aula-1-5 -k classificar</pre>" },
+      { "titulo": "Calcule as taxas", "html": "<p>Implemente <code>acertou</code>, <code>resumir</code> e <code>pontuacao</code> em <code>analise.py</code> (seções 12 e 13) e rode <code>uv run aula-1-5/analise.py</code>. Ele mostra a taxa de alucinação, a recusa em perguntas reais e a pontuação com t = 0, 0,5 e 0,9 para as duas variantes. Confira algumas classificações à mão.</p>" },
+      { "titulo": "Relatório e entrega", "html": "<p>Escreva <code>labs/aula-1-5/RELATORIO.md</code> com as seções <code>## Meu modelo de n-gramas</code>, <code>## Alucinação</code> e <code>## Mitigação</code>, citando os números medidos.</p><pre>uv run pytest aula-1-5</pre><p>Depois, no Claude Code: <strong>corrige a aula 1.5</strong>.</p>" }
+    ],
+    "criterios": [
+      ["Testes automáticos (pytest)", "70%", "n-gramas corretos (vocabulário, add-k, contas à mão, probabilidades que somam 1, perplexidade com o fim de frase, queda de unigrama para bigrama, geração), classificador nos exemplos fixos, taxas e pontuação com penalidade, experimento completo e relatório com as três seções"],
+      ["Análise do Claude", "30%", "código claro e correto, regras do classificador justificadas, taxas do relatório coerentes com o analise.py e leitura crítica que liga o resultado aos incentivos de avaliação e propõe mitigações concretas para um agente"]
+    ]
+  }
+}
