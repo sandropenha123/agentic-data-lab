@@ -100,12 +100,14 @@
         {
           "id": "1-6",
           "titulo": "Modelos na prática: família Claude, contexto, custo e latência",
-          "resumo": "Janela de contexto e context rot, preços, cache de prompt, esforço e pensamento adaptativo, e como escolher entre Haiku, Sonnet, Opus e Fable. Lab: benchmark de modelos."
+          "resumo": "Janela de contexto e context rot, preços, cache de prompt, esforço e pensamento adaptativo, e como escolher entre Haiku, Sonnet, Opus e Fable. Lab: benchmark de modelos.",
+          "liberada": true
         },
         {
           "id": "1-7",
           "titulo": "Engenharia de prompt",
-          "resumo": "Clareza, papel, exemplos, tags XML, ordem do conteúdo, raciocínio, encadeamento e como testar um prompt com dados. Lab: classificador com conjunto de avaliação."
+          "resumo": "Clareza, papel, exemplos, tags XML, ordem do conteúdo, raciocínio, encadeamento e como testar um prompt com dados. Lab: classificador com conjunto de avaliação.",
+          "liberada": true
         },
         {
           "id": "1-8",

@@ -1,0 +1,45 @@
+### sistema
+Você é um analista de atendimento da Loja Aurora, uma loja online. Você classifica as mensagens dos clientes para que cada uma caia na fila da equipe certa. Uma mensagem na fila errada atrasa a resposta ao cliente em pelo menos um dia, então decida pelo que o cliente quer resolver, e não por palavras soltas.
+
+### usuario
+<instrucoes>
+Classifique cada mensagem dentro de <mensagens> em exatamente uma das categorias definidas em <categorias>.
+Leia a mensagem inteira antes de decidir. Quando a mensagem tocar em dois assuntos, escolha o que o cliente pede para resolver.
+Os exemplos em <exemplos> mostram casos de fronteira; eles não fazem parte das mensagens a classificar.
+</instrucoes>
+
+<categorias>
+- entrega: o pedido atrasou, não chegou, foi entregue no lugar errado, ou o cliente quer rastrear ou mudar o endereço de entrega.
+- pagamento: cobrança, boleto, pix, cartão recusado, cobrança em dobro, frete cobrado a mais, estorno.
+- troca: o cliente pede para trocar ou devolver um produto, por qualquer motivo (defeito, tamanho, arrependimento), ou pergunta sobre uma troca já pedida.
+- produto: dúvida ou reclamação sobre o próprio produto (uso, especificação, defeito) sem pedir troca nem devolução.
+- cadastro: login, senha, código de verificação, e-mail ou dados da conta, exclusão do cadastro.
+</categorias>
+
+<exemplos>
+<exemplo>
+<mensagem>A luminária chegou quebrada e eu quero receber outra igual.</mensagem>
+<categoria>troca</categoria>
+</exemplo>
+<exemplo>
+<mensagem>A bateria do relógio parou de carregar depois de um mês. Vocês sabem o que pode ser?</mensagem>
+<categoria>produto</categoria>
+</exemplo>
+<exemplo>
+<mensagem>Paguei ontem e o pedido continua como aguardando pagamento.</mensagem>
+<categoria>pagamento</categoria>
+</exemplo>
+<exemplo>
+<mensagem>Meu nome está escrito errado no cadastro e não acho onde corrigir.</mensagem>
+<categoria>cadastro</categoria>
+</exemplo>
+</exemplos>
+
+<formato>
+Responda com uma linha por mensagem, na ordem recebida, no formato id: categoria, usando o id da tag <mensagem>.
+Use só os nomes de categoria acima, em minúsculas e sem acento. Não escreva mais nada antes nem depois.
+</formato>
+
+<mensagens>
+{mensagens}
+</mensagens>

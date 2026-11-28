@@ -1,0 +1,487 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-linha">A linha de modelos e para que serve cada um</a></li>
+<li><a href="#s-janela">Janela de contexto: o que ocupa o espaço</a></li>
+<li><a href="#s-rot">Context rot: por que mais contexto pode piorar</a></li>
+<li><a href="#s-anatomia">Anatomia de uma chamada: entrada, saída, cache e pensamento</a></li>
+<li><a href="#s-precos">Preços e contas: por chamada, por tarefa, por mês</a></li>
+<li><a href="#s-cache">Cache de prompt</a></li>
+<li><a href="#s-lote">Processamento em lote</a></li>
+<li><a href="#s-pensamento">Pensamento adaptativo e esforço</a></li>
+<li><a href="#s-latencia">Latência: do que é feita e como medir</a></li>
+<li><a href="#s-escolha">Como escolher um modelo com os seus dados</a></li>
+<li><a href="#s-roteamento">Roteamento simples: uma prévia da Aula 4.7</a></li>
+<li><a href="#s-assinatura">Assinatura e API: o que muda na conta</a></li>
+<li><a href="#s-agentes">O que isso muda para quem constrói agentes</a></li>
+<li><a href="#s-armadilhas">Armadilhas comuns</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-linha">1. A linha de modelos e para que serve cada um</h2>
+<p>Até aqui, o módulo abriu o modelo por dentro, do token (Aula 1.1) ao treino (1.5). Esta aula muda a pergunta: qual modelo eu ponho neste trabalho, com que configuração, e quanto isso vai custar e demorar? É a pergunta de toda revisão de arquitetura de um agente, e ela tem resposta com números.</p>
+<p>Pense numa consultoria com quatro profissionais que trabalham em mesas do mesmo tamanho. A diferença está na experiência, na rapidez e no preço da hora: para conferir um cadastro, você chama o mais rápido e barato; para desenhar um sistema novo, o mais experiente, que cobra mais e demora mais. Na família Claude, a "mesa" (a janela de contexto) é igual em todos os modelos atuais; mudam o raciocínio, a velocidade e o preço por token.</p>
+<p>A linha atual, segundo a página oficial de modelos (consultada em novembro de 2026):</p>
+<div class="tbl"><table><thead><tr><th>Modelo</th><th>ID na API</th><th class="n">Preço por milhão (entrada / saída)</th><th>Latência comparativa</th><th>Pensamento</th><th>Esforço padrão</th><th>Indicado para</th></tr></thead><tbody>
+<tr><td>Fable 5.2</td><td><code>claude-fable-5-2</code></td><td class="n">US$ 8 / 40</td><td>moderada</td><td>adaptativo, sempre ligado</td><td><code>high</code></td><td>raciocínio exigente e trabalho agêntico de longo horizonte</td></tr>
+<tr><td>Opus 5.5</td><td><code>claude-opus-5-5</code></td><td class="n">US$ 4 / 20</td><td>moderada</td><td>adaptativo, sempre ligado</td><td><code>medium</code></td><td>agentes de código de longa duração e trabalho de conhecimento</td></tr>
+<tr><td>Sonnet 5.5</td><td><code>claude-sonnet-5-5</code></td><td class="n">US$ 2 / 10</td><td>rápida</td><td>adaptativo</td><td><code>high</code></td><td>a melhor combinação de velocidade e inteligência</td></tr>
+<tr><td>Haiku 5.5</td><td><code>claude-haiku-5-5</code></td><td class="n">a partir de US$ 0,10 / 0,50</td><td>a mais rápida</td><td>adaptativo</td><td><code>medium</code></td><td>alto volume e baixa latência: classificação, extração, roteamento</td></tr>
+</tbody></table></div>
+<p>Quatro fatos valem para os quatro: janela de contexto de 1 milhão de tokens, saída máxima de 128 mil tokens por requisição, corte de conhecimento confiável em junho de 2026 e entrada de texto e imagem com uso de ferramentas. O "a partir de" do Haiku tem motivo: os preços de US$ 0,10 e 0,50 valem para prompts de até 100 mil tokens; acima disso, sobem para US$ 0,50 e 2,50 (seção 5).</p>
+<p>A recomendação da própria documentação para quem não sabe por onde começar é direta: comece pelo Opus 5.5 na maioria das cargas de trabalho, e passe para o Fable 5.2 em raciocínio exigente e trabalho agêntico de longo horizonte, ou quando as suas avaliações no Opus 5.5 com esforço mais alto ainda não bastarem. No outro extremo, o Haiku 5.5 é descrito como o modelo para tarefas de alto volume e sensíveis à latência, como classificar, extrair e rotear.</p>
+<h3>IDs, apelidos e modelos antigos</h3>
+<p>Na API, você escolhe pelo ID (<code>claude-sonnet-5-5</code>), e a documentação avisa que todo ID é um <em>snapshot</em> fixado: o mesmo ID responde sempre com o mesmo modelo. No Claude Code e no Agent SDK, que você usa nos labs, é comum usar um apelido (<code>model="haiku"</code>), e é o Claude Code instalado que decide para qual modelo da família ele aponta. Por isso o <code>bench.py</code> grava o campo <code>model</code> de cada resposta. Modelos anteriores seguem disponíveis com preços próprios, e mais novo não quer dizer mais caro: o Opus 5 custa US$ 5 / 25, contra US$ 4 / 20 no Opus 5.5; o Haiku 4.5 custa US$ 1 / 5, com janela de 200 mil tokens.</p>
+<div class="box">A pergunta certa é: qual modelo, com qual esforço, atinge a qualidade que a tarefa exige pelo menor custo, no tempo que o usuário aceita esperar? Para responder, você precisa da conta de tokens, da conta de dinheiro, da medida de tempo e de um conjunto de avaliação. O lab constrói as quatro.</div>
+
+<h2 id="s-janela">2. Janela de contexto: o que ocupa o espaço</h2>
+<p>A documentação define a janela de contexto como todo o texto que o modelo pode consultar ao gerar uma resposta, <strong>incluindo a própria resposta</strong>. É a memória de trabalho de uma chamada, e não tem relação com os dados de treino (Aula 1.5). Se a mesa da consultoria tem 1 milhão de tokens de área, tudo o que está sobre ela conta: o que você entregou e o que o profissional escreve enquanto trabalha.</p>
+<p>Segundo a página de janelas de contexto, entram na conta o prompt de sistema, cada mensagem (inclusive resultados de ferramentas, imagens e documentos), as definições de ferramentas e a saída do turno, com o pensamento. Há ainda uma parcela que você não escreve: quando a requisição tem ferramentas, a API acrescenta um prompt de sistema próprio para o uso de ferramentas. A página de preços informa o tamanho: 286 tokens no Opus 5.5, no Sonnet 5.5 e no Haiku 5.5 (com <code>tool_choice</code> <code>auto</code>). É a lição da Aula 1.1 de novo: estrutura também custa tokens.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o orçamento de contexto de um agente de dados</span>
+<p>Um agente de análise de vendas tem um prompt de sistema de 3.000 tokens, 15 ferramentas com cerca de 400 tokens de definição cada, 2.000 tokens de instruções do projeto (um <code>CLAUDE.md</code> e uma skill) e, a cada turno, recebe um resultado de ferramenta de 1.500 tokens e escreve 400 tokens. Quanto da janela ele ocupa no turno 30?</p>
+<div class="conta"><span class="rot">A conta</span>
+<span>prompt de sistema                  3.000</span>
+<span>15 ferramentas × 400               6.000</span>
+<span>prompt de ferramentas da API         286</span>
+<span>instruções do projeto              2.000</span>
+<span>parte fixa                        11.286 tokens</span>
+<span>histórico: 30 turnos × 1.900      57.000 tokens</span>
+<span>total no turno 30                 68.286 tokens ≈ 6,8% da janela</span>
+</div>
+<p>A janela está longe de encher. O que pesa é outra coisa: esses 68 mil tokens são relidos a cada turno, e o custo e o tempo crescem com eles (seções 6 e 13). E a qualidade também cai antes de a janela encher, como mostra a próxima seção.</p>
+</div>
+<h3>Quando a conta estoura</h3>
+<p>Se a entrada sozinha passa da janela, a API recusa com erro 400 ("prompt is too long"). Se a entrada cabe mas a entrada mais o <code>max_tokens</code> não, os modelos atuais aceitam e, se a geração bater no limite, param com <code>stop_reason: "model_context_window_exceeded"</code>: o agente deve tratar isso como resposta incompleta.</p>
+<h3>O pensamento também ocupa a mesa</h3>
+<p>O pensamento do turno atual conta para o <code>max_tokens</code> e para a janela, e é cobrado como saída. Nos modelos atuais (Opus 4.5 em diante, Sonnet 4.6 em diante, Haiku 5.5 e a família Fable), a API também mantém os blocos de pensamento dos turnos anteriores, que passam a contar e a ser cobrados como entrada nas chamadas seguintes. Num agente longo, o pensamento do turno 3 ainda ocupa espaço no turno 30.</p>
+
+<h2 id="s-rot">3. Context rot: por que mais contexto pode piorar</h2>
+<p>A frase mais importante da página de janelas de contexto não é o tamanho da janela. É esta: "mais contexto não é automaticamente melhor. À medida que a contagem de tokens cresce, a precisão e a recuperação se degradam, um fenômeno conhecido como <em>context rot</em>". A consequência prática que a própria página tira: a curadoria do que entra no contexto importa tanto quanto o espaço disponível.</p>
+<p>A intuição vem da Aula 1.3. Cada token, ao ser processado, distribui a sua atenção entre todos os anteriores com um softmax, e os pesos somam 1. Com 500 tokens no contexto, o trecho que importa disputa atenção com poucos vizinhos. Com 300 mil tokens, disputa com uma multidão, e cada pedaço irrelevante (uma tabela inteira, um log, uma resposta de ferramenta que ninguém pediu) leva uma fatia. É como tentar ouvir uma pessoa numa reunião: com cinco participantes, fácil; com duzentos falando ao mesmo tempo, você ainda ouve, mas erra mais.</p>
+<p>A pesquisa sobre contexto longo descreve dois sintomas que você vai reconhecer em agentes:</p>
+<ul>
+<li><strong>Posição importa.</strong> No artigo <em>Lost in the Middle</em> (Liu e coautores, 2023), modelos da época usavam melhor a informação do começo ou do fim de contextos longos que a do meio, numa curva em U. Os modelos atuais melhoraram muito, mas a recomendação da Aula 1.7 (documentos longos no topo, pergunta no fim) nasce desse tipo de observação;</li>
+<li><strong>Juntar é mais difícil que achar.</strong> Achar um fato isolado (a "agulha no palheiro") é a tarefa fácil. Tarefas reais combinam vários pedaços espalhados, e é nelas que a degradação costuma aparecer primeiro.</li>
+</ul>
+<p>Para quem constrói agentes de dados, o context rot vira três regras de projeto, que o resto do curso aplica:</p>
+<ol>
+<li><strong>Agregue na fonte</strong> (Aula 1.1): o banco soma e filtra, o agente lê o resumo. Doze linhas de um <code>GROUP BY</code> valem mais que dez mil linhas de <code>SELECT *</code>, para o custo e para a qualidade;</li>
+<li><strong>Limite o que as ferramentas devolvem</strong>: número máximo de linhas, paginação, truncamento com aviso;</li>
+<li><strong>Limpe o que já foi usado</strong>: a API oferece compactação no servidor (resume o início de conversas longas, em beta para modelos 4.6 em diante) e edição de contexto (apaga resultados de ferramentas antigos). A Aula 1.8 trata as duas em detalhe, e a 1.9 discute quando um RAG bem feito vence o "joga tudo no contexto".</li>
+</ol>
+<div class="box alerta">Uma janela de 1 milhão de tokens é capacidade, e não meta. Um agente que usa 600 mil tokens por turno não está "aproveitando a janela": está pagando caro, respondendo devagar e, muito provavelmente, errando mais do que erraria com 30 mil tokens bem escolhidos.</div>
+
+<h2 id="s-anatomia">4. Anatomia de uma chamada: entrada, saída, cache e pensamento</h2>
+<p>Toda resposta da API traz um campo <code>usage</code> com o que a chamada consumiu. No Agent SDK, o mesmo dicionário chega no <code>usage</code> da <code>ResultMessage</code>, no fim de cada consulta. É a matéria-prima de todas as contas desta aula e do lab:</p>
+<pre><code>{
+  "input_tokens": 12,                    // entrada nova, depois do último ponto de cache
+  "cache_creation_input_tokens": 30,     // gravados no cache nesta chamada
+  "cache_read_input_tokens": 21000,      // lidos do cache
+  "output_tokens": 80                    // saída, INCLUINDO o pensamento
+}</code></pre>
+<p>A documentação de cache dá a fórmula da entrada total, e ela responde a uma dúvida comum ("por que <code>input_tokens</code> está tão baixo?"):</p>
+<div class="conta"><span class="rot">A conta · entrada total</span>
+<span>total de entrada = cache_read_input_tokens + cache_creation_input_tokens + input_tokens</span>
+<span>no exemplo:        21.000 + 30 + 12 = 21.042 tokens</span>
+</div>
+<p>O modelo leu 21.042 tokens, mas só 12 a preço cheio. Os três campos contam para a janela; o cache muda o preço, e não o espaço. É típico do Agent SDK: o prompt e as ferramentas do Claude Code formam um prefixo de milhares de tokens (medido na Aula 1.1), gravado na primeira chamada e lido nas seguintes.</p>
+<h3>Onde está o pensamento</h3>
+<p>Os modelos atuais pensam antes de responder (seção 8). O pensamento chega em blocos <code>thinking</code> antes do texto, e a documentação é explícita sobre três pontos:</p>
+<ul>
+<li>os tokens de pensamento são cobrados como <strong>tokens de saída</strong>, mesmo quando o texto do pensamento não é devolvido a você;</li>
+<li>nos modelos atuais, o padrão de exibição é <code>"omitted"</code>: o bloco chega com o texto vazio. Com <code>display: "summarized"</code>, chega um resumo. Nenhuma opção devolve o raciocínio bruto;</li>
+<li>você paga pelo pensamento completo, e não pelo resumo. A contagem de saída cobrada não corresponde ao que você vê na resposta.</li>
+</ul>
+<p>Na prática: uma classificação que responde a palavra <code>pipeline</code> (dois ou três tokens visíveis) pode registrar 150 ou 200 tokens de saída. A diferença é o pensamento. No lab, compare os tokens de saída das classificações com os das contas e você verá o pensamento crescer com a dificuldade da tarefa.</p>
+<h3>O que o Agent SDK acrescenta</h3>
+<p>A <code>ResultMessage</code> do SDK em Python traz, além do <code>usage</code>, a duração total (<code>duration_ms</code>), o tempo nas chamadas à API (<code>duration_api_ms</code>), o custo <strong>estimado no cliente</strong> (<code>total_cost_usd</code>, que a documentação avisa não ser dado de faturamento) e o uso por modelo (<code>model_usage</code>). O <code>bench.py</code> do lab lê esses campos assim (versão resumida):</p>
+<pre><code>async for msg in query(prompt=prompt, options=opcoes):
+    if isinstance(msg, AssistantMessage):
+        partes += [b.text for b in msg.content if hasattr(b, "text")]
+        modelo_id = msg.model                    # o ID que o apelido escolheu
+    elif isinstance(msg, ResultMessage):
+        fim = msg
+
+uso = fim.usage or {}                            # os quatro campos de tokens
+detalhe = uso.get("cache_creation") or {}        # quebra das gravações por TTL
+gravado_1h = detalhe.get("ephemeral_1h_input_tokens", 0)
+registro = {"input_tokens": uso.get("input_tokens", 0), "output_tokens": uso.get("output_tokens", 0),
+            "duracao_api_ms": fim.duration_api_ms, "custo_sdk_usd": fim.total_cost_usd}</code></pre>
+
+<h2 id="s-precos">5. Preços e contas: por chamada, por tarefa, por mês</h2>
+<p>A tabela completa da página de preços, para os quatro modelos atuais, em US$ por milhão de tokens:</p>
+<div class="tbl"><table><thead><tr><th>Modelo</th><th class="n">Entrada</th><th class="n">Gravação no cache (5 min)</th><th class="n">Gravação no cache (1 h)</th><th class="n">Leitura do cache</th><th class="n">Saída</th></tr></thead><tbody>
+<tr><td>Fable 5.2</td><td class="n">8</td><td class="n">10</td><td class="n">16</td><td class="n">0,20</td><td class="n">40</td></tr>
+<tr><td>Opus 5.5</td><td class="n">4</td><td class="n">5</td><td class="n">8</td><td class="n">0,20</td><td class="n">20</td></tr>
+<tr><td>Sonnet 5.5</td><td class="n">2</td><td class="n">2,50</td><td class="n">4</td><td class="n">0,10</td><td class="n">10</td></tr>
+<tr><td>Haiku 5.5 (prompt até 100 mil)</td><td class="n">0,10</td><td class="n">0,125</td><td class="n">0,20</td><td class="n">0,01</td><td class="n">0,50</td></tr>
+<tr><td>Haiku 5.5 (prompt acima de 100 mil)</td><td class="n">0,50</td><td class="n">0,625</td><td class="n">1</td><td class="n">0,05</td><td class="n">2,50</td></tr>
+</tbody></table></div>
+<p>Três padrões para guardar. A saída custa cinco vezes a entrada em todos. A gravação no cache custa 1,25 vez a entrada (5 minutos) ou 2 vezes (1 hora). E a leitura do cache tem multiplicador diferente por modelo: 0,1 vez no Haiku 5.5, 0,05 vez no Opus 5.5 e no Sonnet 5.5, 0,025 vez no Fable 5.2. Esse último detalhe é o erro mais comum de quem implementa a conta, e o lab tem um teste só para ele.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · custo por chamada</span>
+<p>Classificar um chamado do time de dados: 1.500 tokens de entrada (instruções e o chamado) e 250 de saída (a categoria e o pensamento). Sem cache.</p>
+<div class="conta"><span class="rot">A conta · (entrada × preço + saída × preço) / 1.000.000</span>
+<span>Haiku 5.5    (1.500 × 0,10 + 250 × 0,50) / 10⁶ = US$ 0,000275</span>
+<span>Sonnet 5.5   (1.500 × 2    + 250 × 10)   / 10⁶ = US$ 0,0055</span>
+<span>Opus 5.5     (1.500 × 4    + 250 × 20)   / 10⁶ = US$ 0,011</span>
+<span>Fable 5.2    (1.500 × 8    + 250 × 40)   / 10⁶ = US$ 0,022</span>
+</div>
+<p>Do Haiku ao Sonnet, 20 vezes; ao Opus, 40 vezes; ao Fable, 80 vezes. Com a mesma quantidade de tokens. Na prática, a quantidade nem é a mesma: modelos e esforços diferentes pensam quantidades diferentes, e por isso você mede em vez de supor.</p>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · custo por tarefa concluída</span>
+<p>O time de dados recebe 10 mil chamados por mês. Num conjunto de avaliação, o Haiku classificou 90% certo e o Sonnet, 97% (números hipotéticos para a conta). Um chamado mal classificado vai para a fila errada e custa 10 minutos de um analista para ser redirecionado, algo como US$ 4.</p>
+<div class="tbl"><table><thead><tr><th>Modelo</th><th class="n">Custo do modelo</th><th class="n">Erros</th><th class="n">Custo dos erros</th><th class="n">Total no mês</th></tr></thead><tbody>
+<tr><td>Haiku 5.5</td><td class="n">10.000 × 0,000275 = US$ 2,75</td><td class="n">1.000</td><td class="n">US$ 4.000</td><td class="n">US$ 4.002,75</td></tr>
+<tr><td>Sonnet 5.5</td><td class="n">10.000 × 0,0055 = US$ 55,00</td><td class="n">300</td><td class="n">US$ 1.200</td><td class="n">US$ 1.255,00</td></tr>
+</tbody></table></div>
+<p>O modelo 20 vezes mais caro sai três vezes mais barato. Agora mude o cenário: um validador automático detecta a categoria duvidosa e manda o chamado de volta para reprocessar, e o erro passa a custar US$ 0,02. O Haiku vai para US$ 22,75 e o Sonnet para US$ 61,00, e a escolha se inverte. A lição é a frase da página "Otimizando para custo e inteligência": compare modelos pelo custo por tarefa concluída, não por token, porque você paga por tarefas concluídas. E o custo de uma tarefa inclui o que acontece quando ela sai errada.</p>
+</div>
+<p>O lab calcula uma versão simples dessa métrica, o <strong>custo por acerto</strong>: o custo de todas as chamadas de uma configuração (inclusive as erradas) dividido pelo número de acertos. No exemplo sem custo de erro, dá US$ 0,000275 / 0,90 = US$ 0,000306 no Haiku e US$ 0,0055 / 0,97 = US$ 0,00567 no Sonnet.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · custo por mês de um agente</span>
+<p>Um agente de análise no Sonnet 5.5 responde 300 perguntas por dia. Cada pergunta leva 8 turnos. No turno 1, o contexto tem 6.500 tokens (sistema, ferramentas e a pergunta); a cada turno entram mais 1.900 (os 400 que o modelo escreveu e um resultado de ferramenta de 1.500). Cada turno gera 400 tokens de saída. Sem cache.</p>
+<div class="conta"><span class="rot">A conta</span>
+<span>contexto por turno   6.500, 8.400, 10.300, 12.200, 14.100, 16.000, 17.900, 19.800</span>
+<span>entrada da pergunta  soma = 105.200 tokens × US$ 2 / 10⁶   = US$ 0,2104</span>
+<span>saída da pergunta    8 × 400 = 3.200 tokens × US$ 10 / 10⁶ = US$ 0,0320</span>
+<span>por pergunta                                               = US$ 0,2424</span>
+<span>por mês              300 × 30 = 9.000 perguntas × 0,2424   = US$ 2.181,60</span>
+</div>
+<p>Repare que a entrada é 87% do custo, e quase toda ela é contexto relido. Esse é o terreno do cache, na próxima seção.</p>
+</div>
+<h3>A faixa longa do Haiku</h3>
+<p>No Haiku 5.5, uma requisição cujo prompt passa de 100 mil tokens paga a tabela mais cara, e o comprimento conta <strong>todos</strong> os tokens de entrada, inclusive leituras e gravações de cache. Acima do limite, todos os tokens dela custam cinco vezes mais, inclusive a saída (exercício 1). Os outros modelos atuais cobram a mesma tarifa em toda a janela.</p>
+
+<h2 id="s-cache">6. Cache de prompt</h2>
+<p>Uma cozinha de restaurante prepara o molho-base de manhã. Cada prato do dia usa esse molho sem refazê-lo, e só o que muda (a proteína, o acompanhamento) é feito na hora. Se o molho esfria e é descartado, a próxima encomenda paga o preparo de novo. O cache de prompt é esse molho: a API guarda o processamento de um prefixo do prompt e, nas chamadas seguintes que começam com o mesmo prefixo, lê o resultado guardado por uma fração do preço. A documentação não detalha a implementação, mas a ideia é parente do KV cache da Aula 1.4, levada para fora de uma única chamada.</p>
+<h3>As regras, segundo a documentação</h3>
+<ul>
+<li><strong>Prefixo idêntico.</strong> O acerto exige segmentos 100% idênticos, inclusive texto e imagens, até o bloco marcado com <code>cache_control</code>. Um caractere diferente no meio invalida tudo o que vem depois;</li>
+<li><strong>Ordem do prefixo:</strong> <code>tools</code>, depois <code>system</code>, depois <code>messages</code>. Mudar uma ferramenta invalida o sistema e as mensagens que vêm depois dela;</li>
+<li><strong>Tamanho mínimo:</strong> 512 tokens no Fable 5.2, no Opus 5.5, no Sonnet 5.5 e no Haiku 5.5. Prompts menores são processados sem cache, <em>sem erro nenhum</em>. Modelos antigos têm mínimos maiores (1.024 a 4.096);</li>
+<li><strong>Tempo de vida (TTL):</strong> 5 minutos por padrão, renovados sem custo a cada uso, contados a partir do início da requisição que grava ou lê. Opcionalmente, 1 hora, com gravação mais cara;</li>
+<li><strong>Até 4 pontos de cache</strong> por requisição, ou o cache automático: um único <code>cache_control</code> no nível superior da requisição, que a API move para o último bloco possível à medida que a conversa cresce;</li>
+<li><strong>Isolamento:</strong> organizações diferentes nunca compartilham cache, mesmo com prompts idênticos.</li>
+</ul>
+<p>Na API (fora dos labs, que usam a assinatura), ligar o cache automático é um campo:</p>
+<pre><code>resposta = client.messages.create(
+    model="claude-haiku-5-5",
+    max_tokens=1024,
+    cache_control={"type": "ephemeral"},     # cache automático, TTL de 5 minutos
+    system=INSTRUCOES_FIXAS,                 # 3.000 tokens que não mudam entre chamadas
+    messages=[{"role": "user", "content": chamado}],
+)
+print(resposta.usage.cache_read_input_tokens)   # maior que zero a partir da 2ª chamada</code></pre>
+<h3>Quando o cache se paga</h3>
+<p>A gravação custa mais que a entrada normal; a leitura, muito menos. Em unidades de "uma entrada a preço cheio", com <em>n</em> chamadas seguidas que reaproveitam o prefixo:</p>
+<div class="tbl"><table><thead><tr><th class="n">Chamadas</th><th class="n">Sem cache</th><th class="n">TTL 5 min (Haiku, leitura 0,1)</th><th class="n">TTL 1 h (Haiku)</th></tr></thead><tbody>
+<tr><td class="n">1</td><td class="n">1,00</td><td class="n">1,25</td><td class="n">2,00</td></tr>
+<tr><td class="n">2</td><td class="n">2,00</td><td class="n">1,35</td><td class="n">2,10</td></tr>
+<tr><td class="n">3</td><td class="n">3,00</td><td class="n">1,45</td><td class="n">2,20</td></tr>
+</tbody></table></div>
+<p>É o que a página de preços resume: com TTL de 5 minutos, o cache dá lucro a partir da primeira leitura; com 1 hora, a partir da segunda. E a tabela mostra o caso perigoso: uma chamada isolada com cache custa 25% mais que sem cache. Se o seu tráfego tem uma chamada a cada 10 minutos, o cache de 5 minutos expira entre elas, toda chamada grava e nenhuma lê. Aí o TTL de 1 hora resolve, porque cada leitura renova o prazo (exercício 2).</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · 100 mil classificações com instruções longas</span>
+<p>As instruções de classificação, com definições e exemplos (que costumam melhorar a qualidade, como a Aula 1.7 vai mostrar), têm 3.000 tokens fixos. Cada chamado tem 200 tokens e a resposta, 150. São 100 mil chamadas em fluxo contínuo, então o prefixo é gravado uma vez e lido nas outras 99.999.</p>
+<div class="conta"><span class="rot">A conta · Haiku 5.5</span>
+<span>sem cache   entrada 3.200 × 100.000 × 0,10 / 10⁶ = US$ 32,00</span>
+<span>            saída     150 × 100.000 × 0,50 / 10⁶ = US$  7,50   → total US$ 39,50</span>
+<span>com cache   leitura   3.000 × 99.999 × 0,01 / 10⁶ ≈ US$  3,00</span>
+<span>            variável    200 × 100.000 × 0,10 / 10⁶ = US$  2,00</span>
+<span>            gravação  3.000 × 0,125 / 10⁶           ≈ US$  0,0004</span>
+<span>            saída                                  = US$  7,50   → total US$ 12,50 (−68%)</span>
+</div>
+<div class="conta"><span class="rot">A conta · Sonnet 5.5</span>
+<span>sem cache   3.200 × 100.000 × 2 / 10⁶ + 150 × 100.000 × 10 / 10⁶ = 640 + 150 = US$ 790,00</span>
+<span>com cache   leitura 30,00 + variável 40,00 + gravação 0,01 + saída 150,00 = US$ 220,01 (−72%)</span>
+</div>
+<p>Com cache, a saída virou o maior item nos dois modelos. O próximo passo de otimização seria uma resposta mais curta, e não mais cache.</p>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o agente da seção 5, agora com cache</span>
+<p>Com o cache automático, o turno 1 grava os 6.500 tokens; cada turno seguinte lê o contexto do turno anterior e grava só os 1.900 tokens novos.</p>
+<div class="conta"><span class="rot">A conta · Sonnet 5.5, por pergunta</span>
+<span>leitura    (soma dos contextos dos turnos 1 a 7) 85.400 × 0,10 / 10⁶ = US$ 0,0085</span>
+<span>gravação   6.500 + 7 × 1.900 = 19.800 × 2,50 / 10⁶               = US$ 0,0495</span>
+<span>saída      3.200 × 10 / 10⁶                                      = US$ 0,0320</span>
+<span>por pergunta                                                     = US$ 0,0900 (era 0,2424)</span>
+<span>por mês    9.000 × 0,0900                                        = US$ 810,36 (era 2.181,60)</span>
+</div>
+<p>Economia de 63%. E repare no que domina agora: a <em>gravação</em>, mais da metade do custo. Num agente, o cache não deixa o contexto de graça; ele troca "reler tudo a preço cheio" por "gravar o que é novo um pouco mais caro". Quanto mais longo o loop, maior o ganho: com 40 turnos, a razão entre sem cache e com cache passa de 2,7 para 6,9 vezes nesta mesma conta. A página de otimização de custos registra o mesmo efeito medido: no Opus 5.5, num subconjunto do SWE-bench Pro, rodar sem cache custou 3,3 vezes o custo com cache.</p>
+</div>
+<h3>O que quebra o cache sem avisar</h3>
+<p>Uma data ou um ID no prompt de sistema; JSON sem ordem fixa de chaves; ferramentas que mudam de ordem; trocar o pensamento ou o esforço de nível superior entre chamadas (a página de pensamento manda tratar isso como invalidação de todo o cache); prefixo abaixo de 512 tokens; intervalos maiores que o TTL. O diagnóstico é sempre o <code>cache_read_input_tokens</code>: se fica em zero onde devia haver prefixo comum, algo no prefixo está mudando.</p>
+
+<h2 id="s-lote">7. Processamento em lote</h2>
+<p>Uma lavanderia cobra metade do preço se você aceita buscar a roupa no dia seguinte. A Message Batches API é essa lavanderia: você envia muitas requisições de uma vez, elas são processadas de forma assíncrona, e todo o uso sai pela metade do preço, na entrada e na saída. As regras da página de processamento em lote:</p>
+<ul>
+<li>a maioria dos lotes termina em menos de 1 hora; os resultados ficam disponíveis quando todas as mensagens terminam ou depois de 24 horas, o que vier primeiro. Requisições não processadas em 24 horas expiram e não são cobradas;</li>
+<li>um lote tem até 100 mil requisições ou 256 MB, o que vier primeiro;</li>
+<li>os resultados ficam disponíveis por 29 dias e <strong>podem vir em qualquer ordem</strong>: cada requisição leva um <code>custom_id</code>, e é por ele que você casa resultado e pedido;</li>
+<li>o desconto do lote se acumula com o do cache, mas os acertos de cache em lotes são de "melhor esforço": a página cita taxas observadas de 30% a 98%, e sugere o TTL de 1 hora para lotes com contexto compartilhado;</li>
+<li>o modo rápido (seção 9) não funciona com lotes.</li>
+</ul>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a reclassificação noturna</span>
+<p>As mesmas 100 mil classificações da seção 6, no Sonnet 5.5, agora rodando de madrugada, sem ninguém esperando.</p>
+<div class="tbl"><table><thead><tr><th>Arranjo</th><th class="n">Custo</th></tr></thead><tbody>
+<tr><td>Síncrono, sem cache</td><td class="n">US$ 790,00</td></tr>
+<tr><td>Lote, sem cache</td><td class="n">US$ 395,00</td></tr>
+<tr><td>Lote, cache acertando 30% (o resto grava a 1,25×)</td><td class="n">US$ 362,00</td></tr>
+<tr><td>Lote, cache acertando 90%</td><td class="n">US$ 146,00</td></tr>
+<tr><td>Lote, cache acertando quase tudo</td><td class="n">US$ 110,00</td></tr>
+</tbody></table></div>
+<p>Com acerto baixo, o cache quase não ajuda no lote, porque cada erro de cache paga a gravação. Meça a taxa de acerto no seu lote antes de prometer a economia.</p>
+</div>
+<p>Onde o lote cabe num time de dados: rodar o conjunto de avaliação inteiro a cada mudança de prompt (Aula 5.1), reprocessar o histórico depois de mudar uma categoria, extrair campos de milhares de documentos por noite. Onde não cabe: qualquer coisa interativa, inclusive o loop de um agente, que precisa da resposta do turno para decidir o próximo. O Agent SDK que você usa no curso não usa lotes: eles são um recurso da API.</p>
+
+<h2 id="s-pensamento">8. Pensamento adaptativo e esforço</h2>
+<p>Sem pensar, o modelo precisa acertar na primeira passagem, sem rascunho nem verificação. Com o pensamento ativo, ele trabalha o problema antes de responder: reformula o pedido, testa abordagens, confere resultados intermediários e abandona caminhos ruins. Por isso o pensamento melhora matemática, programação, análise e tarefas agênticas longas (a Aula 1.5 contou como isso é treinado).</p>
+<p>Nos modelos atuais, o pensamento é <strong>adaptativo</strong>: o modelo decide se pensa e quanto, conforme a dificuldade, e num pedido simples pode nem pensar. No Fable 5.2 e no Opus 5.5 ele não pode ser desligado; no Haiku 5.5, pode ser desligado com esforço até <code>high</code>; no Sonnet 5.5, o modo mais baixo é <code>between_tools</code>. O controle principal, nos quatro, é o <strong>esforço</strong>.</p>
+<h3>O parâmetro de esforço</h3>
+<p>Na API, ele vai em <code>output_config.effort</code>; no Agent SDK, em <code>ClaudeAgentOptions(effort=...)</code>. A página de esforço descreve os níveis assim:</p>
+<div class="tbl"><table><thead><tr><th>Nível</th><th>Descrição e uso típico, segundo a documentação</th></tr></thead><tbody>
+<tr><td><code>max</code></td><td>capacidade máxima, sem restrição de gasto de tokens</td></tr>
+<tr><td><code>xhigh</code></td><td>trabalho de longo horizonte: agentes e código por mais de 30 minutos</td></tr>
+<tr><td><code>high</code></td><td>gasta quantos tokens a tarefa precisar: raciocínio complexo, agentes</td></tr>
+<tr><td><code>medium</code></td><td>equilíbrio entre velocidade, custo e desempenho</td></tr>
+<tr><td><code>low</code></td><td>o mais eficiente: tarefas simples, subagentes</td></tr>
+</tbody></table></div>
+<p>Quatro detalhes que mudam o jeito de usar:</p>
+<ul>
+<li><strong>O esforço afeta todos os tokens da resposta</strong>: o texto, as chamadas de ferramentas e o pensamento. Com esforço menor, o modelo faz menos chamadas de ferramentas e mais concisas;</li>
+<li><strong>É um sinal, não um orçamento.</strong> A documentação diz que, em esforço baixo, o modelo ainda pensa em problemas difíceis o suficiente, só que menos. O teto rígido continua sendo o <code>max_tokens</code>, que precisa ter espaço para o pensamento e a resposta;</li>
+<li><strong>O padrão varia</strong>: <code>medium</code> no Opus 5.5 e no Haiku 5.5, <code>high</code> no Sonnet 5.5 e no Fable 5.2. Quem migra do Opus 5 (padrão <code>high</code>) sem definir o esforço roda um nível abaixo sem perceber; defina-o explicitamente e refaça a varredura a cada modelo novo;</li>
+<li><strong>O esforço não é o controle do tamanho da resposta.</strong> No Fable 5.2 e no Opus 5, a documentação avisa que mudar o esforço quase não altera o tamanho da resposta visível: para uma resposta mais curta, peça no prompt (Aula 1.7).</li>
+</ul>
+<p>A página "Escolhendo o modelo certo" diz que ajustar o esforço costuma ser uma alavanca melhor do que trocar de modelo. A página de otimização de custos traz números medidos que mostram o porquê.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a curva de esforço do Opus 5.5</span>
+<p>Números da documentação, num subconjunto do SWE-bench Pro (tarefas reais de programação, com testes que dizem se a tarefa foi resolvida). A última coluna é a nossa conta.</p>
+<div class="tbl"><table><thead><tr><th>Esforço</th><th class="n">Tarefas resolvidas</th><th class="n">Custo por tarefa</th><th class="n">Custo por tarefa resolvida</th></tr></thead><tbody>
+<tr><td><code>low</code></td><td class="n">87,4%</td><td class="n">US$ 0,11</td><td class="n">0,11 / 0,874 = US$ 0,126</td></tr>
+<tr><td><code>medium</code> (padrão)</td><td class="n">92,8%</td><td class="n">US$ 0,21</td><td class="n">US$ 0,226</td></tr>
+<tr><td><code>high</code></td><td class="n">95,3%</td><td class="n">US$ 0,29</td><td class="n">US$ 0,304</td></tr>
+<tr><td><code>xhigh</code></td><td class="n">96,7%</td><td class="n">US$ 0,74</td><td class="n">US$ 0,765</td></tr>
+</tbody></table></div>
+<p>A conta que decide é a do custo <em>marginal</em>: quanto custa cada tarefa resolvida a mais quando você sobe um nível.</p>
+<div class="conta"><span class="rot">A conta · custo de cada tarefa resolvida a mais</span>
+<span>low → medium    (0,21 − 0,11) / (0,928 − 0,874) = 0,10 / 0,054 ≈ US$ 1,85</span>
+<span>medium → high   (0,29 − 0,21) / (0,953 − 0,928) = 0,08 / 0,025 = US$ 3,20</span>
+<span>high → xhigh    (0,74 − 0,29) / (0,967 − 0,953) = 0,45 / 0,014 ≈ US$ 32,14</span>
+</div>
+<p>Subir de <code>high</code> para <code>xhigh</code> só se paga se uma tarefa resolvida a mais valer mais de US$ 32 para você. Para muitas tarefas vale; para classificar chamados, nunca.</p>
+</div>
+<h3>Uma política melhor que um nível fixo</h3>
+<p>A mesma página mostra uma política que vence qualquer nível fixo quando o resultado pode ser verificado: rodar tudo em esforço baixo e reexecutar só as falhas em esforço alto. No exemplo do Opus 5.5, <code>low</code> com as falhas reexecutadas em <code>high</code> resolveu cerca de 97% por cerca de US$ 0,17 por tarefa, contra 95,3% por US$ 0,29 com tudo em <code>high</code>. Duas condições, que a página destaca: você precisa de um sinal de falha confiável (lá, os testes do próprio benchmark), e cada falha paga em latência, porque roda duas vezes. Para um agente de dados, o sinal pode ser um validador de esquema, uma checagem de soma ou um teste SQL.</p>
+<h3>Quando subir e quando descer</h3>
+<div class="tbl"><table><thead><tr><th>Sinal</th><th>Ação</th></tr></thead><tbody>
+<tr><td>Classificação, extração simples, chat, alto volume</td><td>comece em <code>low</code> (na parte do Haiku 5.5, a página de esforço recomenda <code>low</code> para chat e pedidos simples de alto volume)</td></tr>
+<tr><td>Raciocínio superficial em problemas de várias etapas</td><td>suba o esforço antes de reescrever o prompt</td></tr>
+<tr><td>Agente que para cedo, pula verificação ou pesquisa</td><td>suba para <code>medium</code> ou <code>high</code></td></tr>
+<tr><td>Ganho medido acima de <code>high</code></td><td>só então use <code>xhigh</code>; <code>max</code> fica para medir o teto do modelo</td></tr>
+</tbody></table></div>
+
+<h2 id="s-latencia">9. Latência: do que é feita e como medir</h2>
+<p>Num restaurante, o tempo até a mesa ficar servida tem partes: o pedido chegar à cozinha, a cozinha preparar a base, o primeiro prato sair e o ritmo em que os outros saem. Uma chamada ao modelo tem as mesmas partes:</p>
+<ol>
+<li><strong>Rede e fila</strong>: o pedido ir e voltar, e esperar a vez;</li>
+<li><strong>Processamento da entrada</strong>: cresce com o prompt, e o cache reduz (a página de preços diz que ele reduz custo <em>e</em> latência);</li>
+<li><strong>Pensamento</strong>: tokens gerados antes do primeiro token visível. Com <code>display: "omitted"</code> eles nem são transmitidos, mas continuam sendo gerados e cobrados;</li>
+<li><strong>Geração da resposta</strong>: um token de cada vez (Aula 1.4). O tempo cresce em linha reta com o número de tokens de saída;</li>
+<li><strong>Ferramentas</strong>, num agente: cada turno soma uma chamada ao modelo e a execução da ferramenta.</li>
+</ol>
+<p>A página "Reduzindo a latência" usa duas medidas: a latência de base (o tempo para processar o prompt e gerar a resposta) e o <strong>tempo até o primeiro token</strong> (TTFT, de <em>time to first token</em>), que importa quando você faz streaming e quer uma interface responsiva. Uma conta aproximada junta tudo:</p>
+<div class="conta"><span class="rot">A conta · latência aproximada de uma chamada</span>
+<span>latência ≈ TTFT + (tokens de pensamento + tokens de resposta) / velocidade de saída</span>
+</div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o pensamento domina o tempo</span>
+<p>Números hipotéticos, só para a conta (meça os seus): TTFT de 0,6 s e 80 tokens por segundo de saída. A resposta tem 300 tokens.</p>
+<div class="conta"><span>pensamento de 1.500 tokens    0,6 + (1.500 + 300) / 80 = 23,1 s</span>
+<span>pensamento de   300 tokens    0,6 + (300 + 300) / 80   =  8,1 s</span>
+<span>sem pensamento                0,6 + 300 / 80           ≈  4,4 s</span></div>
+<p>Baixar o esforço, nesse exemplo, corta dois terços do tempo. Encurtar o prompt quase não mexe na conta; encurtar a saída e o pensamento mexe muito. É por isso que a documentação coloca o esforço como o principal controle de velocidade e custo do Haiku 5.5.</p>
+</div>
+<h3>Alavancas de latência</h3>
+<p>Em ordem de efeito típico: <strong>esforço</strong> (menos pensamento, menos tempo); <strong>modelo</strong> (a latência comparativa da seção 1, que a própria página avisa depender do tamanho do prompt, da saída e do esforço); <strong>saída curta</strong> (peça concisão e use <code>max_tokens</code> como teto, sabendo que ele corta onde estiver); <strong>streaming</strong>, que não acelera a resposta mas mostra o texto chegando; e o <strong>modo rápido</strong> do Opus 5.5 e do Fable 5.2, com até 2,5 vezes mais tokens de saída por segundo a preço premium (US$ 8 / 40 no Opus 5.5, o dobro do normal), sem lote.</p>
+<h3>Como medir sem se enganar</h3>
+<p>Três cuidados. Primeiro, <strong>mediana e cauda, não média</strong>: dez chamadas com 1,8, 1,9, 2,0, 2,1, 2,2, 2,3, 2,4, 2,6, 3,1 e 9,8 segundos têm média de 3,02 s, mediana de 2,25 s e uma chamada de quase 10 s. A média esconde o caso típico e o pior caso. Com centenas de medições, acompanhe o p95 (o tempo abaixo do qual ficam 95% das chamadas). Segundo, <strong>saiba o que o relógio mede</strong>: no Agent SDK, <code>duration_api_ms</code> é o tempo nas chamadas à API, <code>duration_ms</code> é a consulta inteira, e o tempo de parede no seu Python ainda inclui iniciar o processo do Claude Code. O lab grava os três e usa o de API no resumo. Terceiro, <strong>meça no seu ambiente</strong>: a mesma chamada varia com o horário e a carga.</p>
+
+<h2 id="s-escolha">10. Como escolher um modelo com os seus dados</h2>
+<p>A página "Escolhendo o modelo certo" organiza a decisão em quatro critérios: <strong>capacidades</strong> (o que a tarefa exige), <strong>velocidade</strong> (quanto o usuário espera), <strong>custo</strong> (desenvolvimento e produção) e <strong>esforço</strong> (que troca inteligência por latência e custo dentro do mesmo modelo). E propõe dois pontos de partida. <strong>Priorizar eficiência</strong>: começar no Haiku 5.5, testar a fundo e subir de modelo só onde houver lacuna, bom para protótipos, latência rígida e alto volume. <strong>Priorizar capacidade</strong>: começar no Opus 5.5, otimizar o prompt e depois reduzir esforço ou trocar por um modelo menor, subindo para o Fable 5.2 se <code>xhigh</code> ou <code>max</code> ainda não bastarem; bom para raciocínio complexo e agentes autônomos.</p>
+<p>A matriz de seleção da mesma página, resumida:</p>
+<div class="tbl"><table><thead><tr><th>Quando você precisa de</th><th>Comece com</th><th>Exemplos</th></tr></thead><tbody>
+<tr><td>a maior capacidade disponível</td><td>Fable 5.2</td><td>sessões de agente de horas, pesquisa em várias etapas, análise levada até um documento pronto</td></tr>
+<tr><td>código agêntico complexo e trabalho corporativo</td><td>Opus 5.5</td><td>agentes de código autônomos, refatoração grande, fluxos com muita visão</td></tr>
+<tr><td>velocidade e capacidade no dia a dia</td><td>Sonnet 5.5</td><td>geração de código, análise de dados, uso de ferramentas</td></tr>
+<tr><td>a menor latência e o menor preço</td><td>Haiku 5.5</td><td>tempo real, processamento de alto volume, subagentes</td></tr>
+</tbody></table></div>
+<h3>A decisão é um experimento</h3>
+<p>A matriz diz por onde começar; quem decide é a avaliação. O roteiro da documentação começa pelo passo que ela chama de mais importante, criar testes específicos para o seu caso de uso, e segue com testar com prompts e dados reais, comparar precisão, qualidade e casos extremos, e pesar desempenho contra custo. O lab é a versão mínima desse roteiro: tarefas com gabarito (<code>tarefas.py</code>), um corretor por tipo de tarefa (<code>corrigir</code>), o custo de cada chamada a partir do <code>usage</code> (<code>custo_chamada</code>), um resumo por configuração (<code>resumir</code>) e uma regra de decisão escrita, e não um palpite (<code>escolher_modelo</code>).</p>
+<p>A regra do lab é simples de enunciar: entre as configurações que atendem aos requisitos (taxa mínima de acerto, latência máxima, custo máximo por acerto), escolha a de menor custo por acerto; em empate, a mais rápida.</p>
+<pre><code>def escolher_modelo(resumo: dict, requisitos: dict) -&gt; str | None:
+    candidatos = []
+    for config, r in resumo.items():
+        if r["custo_por_acerto"] is None:                        # nenhum acerto: fora
+            continue
+        if r["taxa_acerto"] &lt; requisitos.get("taxa_minima", 0):
+            continue
+        if r["latencia_mediana_ms"] &gt; requisitos.get("latencia_maxima_ms", float("inf")):
+            continue
+        candidatos.append((r["custo_por_acerto"], r["latencia_mediana_ms"], config))
+    return min(candidatos)[2] if candidatos else None             # tupla: custo, depois latência</code></pre>
+<h3>Quantas tarefas bastam?</h3>
+<p>Dez tarefas mostram diferenças grosseiras, e só. Um modelo que acerta 8 de 10 pode ter, de verdade, uma taxa bem diferente de 80%. O intervalo de Wilson, uma fórmula de planilha para proporções, mostra o tamanho da incerteza:</p>
+<div class="tbl"><table><thead><tr><th class="n">Acertos</th><th class="n">Taxa medida</th><th class="n">Intervalo de 95% (Wilson)</th></tr></thead><tbody>
+<tr><td class="n">8 de 10</td><td class="n">80%</td><td class="n">49% a 94%</td></tr>
+<tr><td class="n">9 de 10</td><td class="n">90%</td><td class="n">60% a 98%</td></tr>
+<tr><td class="n">10 de 10</td><td class="n">100%</td><td class="n">72% a 100%</td></tr>
+<tr><td class="n">90 de 100</td><td class="n">90%</td><td class="n">83% a 95%</td></tr>
+<tr><td class="n">97 de 100</td><td class="n">97%</td><td class="n">92% a 99%</td></tr>
+</tbody></table></div>
+<p>Com 10 tarefas, um modelo que acertou 8 e outro que acertou 10 têm intervalos que se sobrepõem: a diferença pode ser sorte. Com 100 tarefas, 90% e 97% já quase se separam. Para decidir algo que vai para produção, pense em centenas de exemplos, divididos por tipo de tarefa; a Aula 5.1 trata do desenho de conjuntos de avaliação, e a 1.7 mostra como não sobreajustar o prompt ao próprio conjunto.</p>
+<pre><code>import math
+
+def wilson(acertos: int, n: int, z: float = 1.96) -&gt; tuple[float, float]:
+    """Intervalo de confiança de 95% para uma taxa de acerto."""
+    p = acertos / n
+    centro = p + z * z / (2 * n)
+    margem = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (centro - margem) / (1 + z * z / n), (centro + margem) / (1 + z * z / n)</code></pre>
+<div class="box">Ordem prática para escolher: (1) defina o requisito de qualidade e de latência antes de rodar qualquer coisa; (2) rode o modelo do ponto de partida no esforço padrão; (3) varra o esforço desse modelo; (4) só então teste um modelo vizinho; (5) decida pelo custo por tarefa concluída, com o custo do erro na conta.</div>
+
+<h2 id="s-roteamento">11. Roteamento simples: uma prévia da Aula 4.7</h2>
+<p>Numa central de atendimento, o primeiro nível resolve o que é simples e passa o difícil para o especialista. Ninguém põe o especialista para atender todas as ligações, e ninguém deixa o primeiro nível sozinho com os casos complexos. Rotear modelos é a mesma ideia: cada pedido vai para o modelo (e o esforço) que resolve aquele tipo de pedido pelo menor custo.</p>
+<p>Dois arranjos simples cobrem muitos casos:</p>
+<ul>
+<li><strong>Roteamento por tipo</strong>: uma regra fixa no código. Classificação vai para o Haiku em <code>low</code>; extração com validação vai para o Haiku em <code>medium</code>; análise com várias etapas vai para o Sonnet ou o Opus. Barato, previsível e fácil de testar;</li>
+<li><strong>Cascata</strong>: todo pedido vai primeiro para o modelo barato; um verificador automático decide se a resposta passa; o que não passa vai para o modelo maior. É a política de "reexecutar as falhas" da seção 8, aplicada entre modelos.</li>
+</ul>
+<div class="exemplo"><span class="rot">Exemplo resolvido · cascata Haiku → Sonnet</span>
+<p>Os 10 mil chamados por mês da seção 5, com os custos por chamada do exemplo (Haiku US$ 0,000275, Sonnet US$ 0,0055). Um verificador reprova 15% das respostas do Haiku, que são reprocessadas no Sonnet. Suponha (hipótese para a conta) que o Haiku acerte 95% das que passaram e o Sonnet, 97% das escaladas.</p>
+<div class="conta"><span class="rot">A conta</span>
+<span>só Haiku     10.000 × 0,000275                       = US$  2,75</span>
+<span>só Sonnet    10.000 × 0,0055                         = US$ 55,00</span>
+<span>cascata      10.000 × 0,000275 + 1.500 × 0,0055      = US$ 11,00</span>
+<span>acerto       0,85 × 0,95 + 0,15 × 0,97               = 95,3%</span>
+</div>
+<p>Um quinto do custo do Sonnet, com acerto próximo. Mas só porque existe um verificador confiável. Sem ele, a cascata vira "Haiku com custo extra".</p>
+</div>
+<p>Quatro cuidados antes de montar uma cascata:</p>
+<ol>
+<li><strong>O verificador decide tudo.</strong> Um verificador que aprova resposta ruim deixa o erro passar com cara de acerto;</li>
+<li><strong>A latência dobra nas escaladas</strong>: o pedido reprovado paga as duas chamadas em sequência;</li>
+<li><strong>O cache é de cada modelo</strong>: alternar modelos no mesmo fluxo divide o tráfego em dois caches, e cada um esquenta sozinho;</li>
+<li><strong>Compare com o mais simples</strong>: antes da cascata, meça o modelo maior com esforço menor. A documentação nota que ajustar o esforço costuma ser melhor que trocar de modelo, e um modelo só é um cache só.</li>
+</ol>
+<p>Para agentes, a documentação descreve ainda um orquestrador que delega o trabalho em massa a trabalhadores mais baratos: na página de otimização, o Opus 5.5 com subagentes Sonnet 5.5 custou cerca de um terço a menos que o Opus 5.5 sozinho, com pontuação parecida. A Aula 4.7 constrói um roteador de atendimento, e a 5.5 mede o antes e o depois.</p>
+
+<h2 id="s-assinatura">12. Assinatura e API: o que muda na conta</h2>
+<p>No curso, você chama o Claude pelo Agent SDK e pelo Claude Code com a sua assinatura Pro ou Max, sem chave de API e sem custo extra. Uma <code>ANTHROPIC_API_KEY</code> no ambiente tem precedência sobre a assinatura e passa a cobrar por uso: por isso os labs nunca usam chave. Isso muda o que os números do lab significam:</p>
+<ul>
+<li><strong>Os tokens são reais.</strong> O <code>usage</code> gravado é o que o modelo processou, e a sua conta de custo é a que uma aplicação na API pagaria pelos mesmos tokens;</li>
+<li><strong>O <code>total_cost_usd</code> é estimativa.</strong> A documentação do SDK avisa que ele é calculado no cliente, com uma tabela de preços embutida, e pode divergir da cobrança real. No lab, você compara a sua conta com ele e explica as diferenças;</li>
+<li><strong>A sobrecarga do Claude Code entra em tudo.</strong> Cada chamada leva o prompt e as ferramentas do Claude Code (Aula 1.1), então os valores absolutos ficam maiores que os de uma chamada direta com um prompt enxuto. A comparação entre modelos continua válida: os dois carregam a mesma sobrecarga;</li>
+<li><strong>O TTL pode ser de 1 hora.</strong> Segundo a página de custos do SDK, numa assinatura dentro do uso incluído, as suas próprias rodadas recebem o TTL de 1 hora. Por isso o <code>bench.py</code> grava à parte as gravações de 1 hora (que na API custariam 2 vezes a entrada);</li>
+<li><strong>Você não paga por token, mas consome limite</strong>, em proporção ao trabalho.</li>
+</ul>
+<p>Em produção numa empresa, a conta passa a ser da API: chave por <em>workspace</em>, cobrança por token, limites de taxa por nível de uso (Start, Build e Scale, na página de preços) e lote para o que não é interativo. Nas nuvens de parceiros, os preços são delas, e endpoints regionais custam 10% a mais que os globais; na API, fixar a inferência nos Estados Unidos (<code>inference_geo: "us"</code>) multiplica os preços por 1,1. O que você aprende a medir aqui continua valendo; muda quem recebe a fatura.</p>
+
+<h2 id="s-agentes">13. O que isso muda para quem constrói agentes</h2>
+<p>Um agente é uma sequência de chamadas em que cada uma relê tudo o que veio antes. Isso transforma as contas desta aula de três jeitos.</p>
+<p><strong>O custo cresce com o quadrado dos turnos.</strong> A página de otimização resume: uma tarefa de 40 turnos envia o primeiro turno 40 vezes. Sem cache, se o contexto começa em <em>C</em> e cresce <em>Δ</em> por turno, a entrada total de <em>T</em> turnos é <em>T·C + Δ·T(T−1)/2</em>, com um termo quadrático. Na conta da seção 5, 8 turnos somam 105.200 tokens de entrada; 16 turnos, 332 mil; 40 turnos, 1,74 milhão. O cache troca o preço cheio pelo de leitura, e por isso a vantagem dele cresce com os turnos (2,7 vezes em 8, 6,9 em 40).</p>
+<p><strong>A latência soma.</strong> Oito turnos de 6 segundos são 48 segundos, mais o tempo das ferramentas. A alavanca mais forte costuma ser fazer menos turnos: ferramentas que devolvem o resumo certo de uma vez, chamadas em paralelo e esforço adequado (esforço menor leva a chamadas de ferramentas menos numerosas e mais concisas).</p>
+<p><strong>A cauda manda na fatura.</strong> A média engana mais em agentes que em chamadas isoladas, porque algumas tarefas entram em loops longos. A página de otimização recomenda calcular o preço da cauda, e não da mediana, e cita um exemplo em que dois problemas concentraram 43% do gasto. Também mostra o efeito de um <code>max_tokens</code> apertado: no Opus 5.5, com 16.384, 25% das tentativas foram cortadas pelo limite e 57,6% das tarefas foram resolvidas; com 64.000, nenhuma foi cortada e 75,6% foram resolvidas. Uma tarefa cortada no meio paga os tokens e não entrega nada.</p>
+<p>Daí uma lista de verificação para a revisão de arquitetura de qualquer agente:</p>
+<div class="tbl"><table><thead><tr><th>Pergunta</th><th>Onde está a resposta</th></tr></thead><tbody>
+<tr><td>Qual modelo e qual esforço em cada papel (orquestrador, trabalhadores, verificador)?</td><td>avaliação por papel, seções 8 e 10</td></tr>
+<tr><td>O prefixo é estável (sistema congelado, ferramentas em ordem fixa, nada de data no topo)?</td><td>seção 6</td></tr>
+<tr><td>O que cada ferramenta devolve tem limite de tamanho?</td><td>seções 2 e 3</td></tr>
+<tr><td>O <code>max_tokens</code> tem espaço para pensamento e resposta?</td><td>seção 8</td></tr>
+<tr><td>Há um sinal de falha para reexecutar ou escalar?</td><td>seções 8 e 11</td></tr>
+<tr><td>O custo é medido por tarefa concluída, com a cauda?</td><td>seção 5 e Aula 5.2</td></tr>
+<tr><td>A latência é medida por mediana e p95, de ponta a ponta?</td><td>seção 9</td></tr>
+</tbody></table></div>
+
+<h2 id="s-armadilhas">14. Armadilhas comuns</h2>
+<ul>
+<li><strong>Comparar preço por token.</strong> O token mais barato pode dar a tarefa mais cara, se o modelo erra e o erro custa caro, ou se precisa de mais turnos. Compare custo por tarefa concluída;</li>
+<li><strong>Esquecer o pensamento.</strong> Uma resposta de uma palavra pode custar centenas de tokens de saída;</li>
+<li><strong>Um multiplicador de cache só.</strong> A leitura custa 0,1 vez a entrada no Haiku 5.5, 0,05 no Sonnet 5.5 e no Opus 5.5, 0,025 no Fable 5.2;</li>
+<li><strong>Cache que não pega.</strong> Prefixo abaixo de 512 tokens, data no prompt de sistema, ferramentas fora de ordem, esforço trocado entre chamadas. Nada disso dá erro: só o <code>cache_read_input_tokens</code> em zero denuncia;</li>
+<li><strong>Cache em tráfego esparso.</strong> Chamadas mais espaçadas que o TTL gravam sempre e nunca leem: tudo fica 25% mais caro;</li>
+<li><strong>A faixa longa do Haiku.</strong> Acima de 100 mil tokens de prompt (contando o cache), todos os tokens da requisição custam cinco vezes mais;</li>
+<li><strong>Esforço herdado.</strong> Os níveis são recalibrados entre versões e o padrão muda (<code>medium</code> no Opus 5.5, <code>high</code> no Opus 5). Refaça a varredura;</li>
+<li><strong>Latência média e benchmark pequeno.</strong> A média esconde a cauda; dez tarefas não separam 90% de 97%; e um conjunto usado para ajustar o prompt deixa de medir a qualidade fora dele (Aula 1.7);</li>
+<li><strong><code>total_cost_usd</code> como fatura.</strong> É estimativa do cliente. Faça a conta pelo <code>usage</code> e confira com a cobrança da organização.</li>
+</ul>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. Os preços são os da seção 5.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · a faixa longa do Haiku</span>
+<p>Uma chamada ao Haiku 5.5 tem 30 mil tokens de entrada nova, 90 mil lidos do cache e 2 mil de saída. Quanto custa? E quanto você calcularia se esquecesse que a leitura de cache conta para o limite de 100 mil?</p>
+<details><summary>Resposta</summary>
+<p>O prompt tem 30.000 + 90.000 = 120 mil tokens, acima do limite: vale a faixa longa (entrada US$ 0,50, leitura 0,1 × 0,50 = US$ 0,05, saída US$ 2,50).</p>
+<div class="conta"><span>(30.000 × 0,50 + 90.000 × 0,05 + 2.000 × 2,50) / 10⁶ = (15.000 + 4.500 + 5.000) / 10⁶ = US$ 0,0245</span>
+<span>conta errada, na faixa normal: (30.000 × 0,10 + 90.000 × 0,01 + 2.000 × 0,50) / 10⁶ = US$ 0,0049</span></div>
+<p>O erro subestima a conta cinco vezes. É um dos testes do lab.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · 5 minutos ou 1 hora?</span>
+<p>Um relatório é gerado a cada 20 minutos, sempre com o mesmo prefixo de 10 mil tokens, no Sonnet 5.5. São 6 chamadas em 2 horas. Compare o custo do prefixo sem cache, com TTL de 5 minutos e com TTL de 1 hora.</p>
+<details><summary>Resposta</summary>
+<p>Com TTL de 5 minutos, o cache expira entre as chamadas: as 6 gravam (1,25 cada). Com 1 hora, a primeira grava (2,00) e as outras 5 leem (0,05 cada), e cada leitura renova o prazo, então o cache nunca expira nas 2 horas.</p>
+<div class="conta"><span>unidade = 10.000 × US$ 2 / 10⁶ = US$ 0,02</span>
+<span>sem cache   6 × 1,00          = 6,00 unidades = US$ 0,120</span>
+<span>TTL 5 min   6 × 1,25          = 7,50 unidades = US$ 0,150</span>
+<span>TTL 1 h     2,00 + 5 × 0,05   = 2,25 unidades = US$ 0,045</span></div>
+<p>O cache de 5 minutos deixa mais caro que não usar cache; o de 1 hora corta 62,5%.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · ler um mini-benchmark</span>
+<p>Num benchmark de 10 tarefas, o Haiku acertou 8, com custo total de US$ 0,0031; o Sonnet acertou 10, com US$ 0,052. O requisito é taxa mínima de 90%. Qual a escolha pela regra do lab? Você confia nela?</p>
+<details><summary>Resposta</summary>
+<p>Custo por acerto: Haiku 0,0031 / 8 = US$ 0,0003875; Sonnet 0,052 / 10 = US$ 0,0052. O Haiku tem 80%, abaixo dos 90%, e sai da disputa: a regra escolhe o Sonnet. Mas a confiança é baixa: os intervalos de 95% (49% a 94% para 8 de 10; 72% a 100% para 10 de 10) se sobrepõem. Abra os dois erros do Haiku (são do mesmo tipo?) e aumente o conjunto desse tipo antes de decidir.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · vale subir o esforço?</span>
+<p>Com os números do Opus 5.5 da seção 8, um time resolve 2 mil tarefas de código por mês e cada tarefa resolvida evita 30 minutos de um engenheiro (algo como US$ 25). Vale passar de <code>high</code> para <code>xhigh</code>?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>custo extra       2.000 × (0,74 − 0,29) = US$ 900 por mês</span>
+<span>tarefas a mais    2.000 × (0,967 − 0,953) = 28 tarefas</span>
+<span>valor a mais      28 × 25 = US$ 700</span></div>
+<p>Não vale: cada tarefa a mais custa cerca de US$ 32 e vale US$ 25. Se cada tarefa resolvida valesse US$ 50, valeria. E antes de qualquer nível fixo, teste a política de reexecutar as falhas em esforço mais alto, que na documentação resolveu mais por menos.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · cabe no tempo?</span>
+<p>Um assistente interno precisa responder em até 10 segundos. Números hipotéticos medidos: TTFT de 0,8 s e 60 tokens por segundo; a resposta tem 200 tokens. Em esforço <code>medium</code>, o pensamento médio é de 1.000 tokens; em <code>low</code>, de 200. Qual esforço atende? O streaming resolveria?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>medium   0,8 + (1.000 + 200) / 60 = 20,8 s</span>
+<span>low      0,8 + (200 + 200) / 60   ≈  7,5 s</span></div>
+<p>Só <code>low</code> atende. O streaming melhora a latência percebida da resposta visível, mas o pensamento vem antes do primeiro token de texto: em <code>medium</code>, o usuário ainda esperaria cerca de 17 segundos olhando para a tela vazia. Confirme na avaliação que a qualidade em <code>low</code> se mantém.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · diagnóstico de cache</span>
+<p>Um agente de dados roda o mesmo prompt de sistema de 8 mil tokens em todas as chamadas, com cache automático, mas o <code>cache_read_input_tokens</code> fica sempre em zero e o <code>cache_creation_input_tokens</code> é alto em toda chamada. O prompt de sistema começa com "Hoje é 27/11/2026, 14:32:05. Você é o agente de vendas da Loja Aurora...". O que está acontecendo e como corrigir?</p>
+<details><summary>Resposta</summary>
+<p>O horário com segundos muda a cada chamada e está no começo do prefixo. Como o acerto exige prefixo idêntico, todas as chamadas gravam (1,25 vez a entrada) e nenhuma lê: o agente paga 25% a mais do que sem cache. A correção é deixar o prompt de sistema estático e pôr a data (sem segundos) depois do último ponto de cache, por exemplo na mensagem do usuário. Depois, confira que o <code>cache_read_input_tokens</code> sobe a partir da segunda chamada.</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Os quatro modelos atuais têm a mesma janela (1 milhão de tokens); mudam capacidade, velocidade e preço, de US$ 0,10 / 0,50 no Haiku 5.5 a US$ 8 / 40 no Fable 5.2;</li>
+<li>Tudo ocupa a janela, inclusive ferramentas, pensamento e a resposta, e a qualidade cai antes de ela encher (<strong>context rot</strong>): cure o contexto;</li>
+<li>O <code>usage</code> é a fonte da verdade: entrada total = leitura + gravação + entrada nova; o pensamento é cobrado como saída, mesmo quando não aparece;</li>
+<li>Compare modelos pelo <strong>custo por tarefa concluída</strong>, com o custo do erro na conta, e não pelo preço do token;</li>
+<li>O <strong>cache</strong> exige prefixo idêntico (tools → system → messages) de pelo menos 512 tokens; lê a 0,1 / 0,05 / 0,025 da entrada e grava a 1,25 (5 min) ou 2 (1 h); paga-se a partir da primeira ou da segunda leitura;</li>
+<li>O <strong>lote</strong> custa metade, termina em geral em menos de 1 hora e no máximo em 24, e devolve resultados fora de ordem;</li>
+<li>O <strong>esforço</strong> é a primeira alavanca: afeta todos os tokens, tem padrão diferente por modelo e se escolhe com uma varredura nas suas avaliações; reexecutar falhas em esforço maior costuma vencer um nível fixo;</li>
+<li>Latência ≈ TTFT + (pensamento + resposta) / velocidade. Meça mediana e p95, no seu ambiente;</li>
+<li>Escolher é um experimento: requisitos antes, conjunto rotulado, regra de decisão escrita e intervalos de confiança que lembram o tamanho da amostra;</li>
+<li>Em agentes, o custo cresce com o quadrado dos turnos, a latência soma e a cauda manda na fatura.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Janela de contexto</td><td>Tudo o que o modelo consulta numa chamada, incluindo a resposta que está gerando</td></tr>
+<tr><td><em>Context rot</em></td><td>Queda de precisão e de recuperação de informação à medida que o contexto cresce</td></tr>
+<tr><td><code>usage</code></td><td>Campo da resposta com os tokens consumidos: entrada nova, gravação e leitura de cache, saída</td></tr>
+<tr><td>Cache de prompt</td><td>Reaproveitamento do processamento de um prefixo idêntico entre chamadas, a preço reduzido</td></tr>
+<tr><td>Lote (Batch API)</td><td>Processamento assíncrono de muitas requisições, com 50% de desconto</td></tr>
+<tr><td>Pensamento adaptativo</td><td>Modo em que o modelo decide se pensa e quanto, conforme a dificuldade e o esforço</td></tr>
+<tr><td>Esforço (<code>effort</code>)</td><td>Parâmetro de <code>low</code> a <code>max</code> que troca minúcia por custo e latência dentro de um modelo</td></tr>
+<tr><td>TTFT</td><td>Tempo até o primeiro token da resposta</td></tr>
+<tr><td>Custo por tarefa concluída</td><td>Custo total (inclusive tentativas e erros) dividido pelas tarefas que deram certo</td></tr>
+<tr><td>Cascata</td><td>Roteamento que tenta o modelo barato primeiro e escala só o que um verificador reprova</td></tr>
+</tbody></table></div>
