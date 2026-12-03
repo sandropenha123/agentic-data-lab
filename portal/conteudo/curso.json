@@ -138,7 +138,8 @@
         {
           "id": "2-2",
           "titulo": "Workflows e padrões de agentes",
-          "resumo": "Encadeamento, roteamento, paralelização, orquestrador-trabalhadores e avaliador-otimizador; workflow × agente e quando não usar agente."
+          "resumo": "Encadeamento, roteamento, paralelização, orquestrador-trabalhadores e avaliador-otimizador; workflow × agente e quando não usar agente.",
+          "liberada": true
         },
         {
           "id": "2-3",

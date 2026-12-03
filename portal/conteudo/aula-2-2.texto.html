@@ -1,0 +1,535 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-espectro">Do agente ao workflow: um espectro de autonomia</a></li>
+<li><a href="#s-bloco">O bloco básico e a régua de custo e latência</a></li>
+<li><a href="#s-encadeamento">Encadeamento (prompt chaining)</a></li>
+<li><a href="#s-roteamento">Roteamento</a></li>
+<li><a href="#s-paralelizacao">Paralelização: seções e votação</a></li>
+<li><a href="#s-orquestrador">Orquestrador-trabalhadores</a></li>
+<li><a href="#s-avaliador">Avaliador-otimizador</a></li>
+<li><a href="#s-decisao">Workflow ou agente? Como decidir</a></li>
+<li><a href="#s-codigo">Os padrões em código, com o LLM injetado</a></li>
+<li><a href="#s-teste">Testando sem gastar: o LLM falso</a></li>
+<li><a href="#s-compor">Compondo os padrões: a rotina diária da Loja Aurora</a></li>
+<li><a href="#s-confiabilidade">Confiabilidade: gates e o erro composto</a></li>
+<li><a href="#s-armadilhas">Armadilhas comuns</a></li>
+<li><a href="#s-dados">O que isso muda para quem constrói agentes de dados</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-espectro">1. Do agente ao workflow: um espectro de autonomia</h2>
+<p>Na Aula 2.1 você construiu o loop do agente: um modelo que pede ferramentas, um código que executa e devolve os resultados, e a repetição disso até o modelo concluir. Foi dito lá que existe uma fronteira: se o modelo decide quais ferramentas chamar e quando parar, é um agente; se o seu código decide a ordem dos passos, é um workflow. Esta aula fica do lado do workflow, que não é um agente "menor": na maioria dos problemas de dados, é a melhor escolha.</p>
+<p>A fonte do vocabulário é o artigo "Building effective agents", de Erik Schluntz e Barry Zhang, da Anthropic (19 de dezembro de 2024). Ele usa "sistemas agênticos" como termo guarda-chuva e separa dois grupos. <em>Workflows</em> são sistemas em que LLMs e ferramentas são orquestrados por caminhos de código predefinidos (<em>predefined code paths</em>). <em>Agentes</em> são sistemas em que o LLM dirige dinamicamente o próprio processo e o uso de ferramentas (<em>dynamically direct their own processes and tool usage</em>), mantendo o controle sobre como cumpre a tarefa. O artigo ainda lista cinco padrões de workflow, e é neles que a aula se organiza:</p>
+<ol>
+<li><strong>Encadeamento</strong> (<em>prompt chaining</em>): a saída de uma chamada é a entrada da próxima;</li>
+<li><strong>Roteamento</strong> (<em>routing</em>): uma chamada classifica a entrada e a envia para o tratamento certo;</li>
+<li><strong>Paralelização</strong> (<em>parallelization</em>): chamadas independentes ao mesmo tempo, por seções ou por votação;</li>
+<li><strong>Orquestrador-trabalhadores</strong> (<em>orchestrator-workers</em>): um LLM central divide a tarefa na hora e delega;</li>
+<li><strong>Avaliador-otimizador</strong> (<em>evaluator-optimizer</em>): um LLM gera, outro critica, e o ciclo se repete.</li>
+</ol>
+<p>Pense numa linha de trem e num táxi. O trem tem trilhos: a rota está decidida antes de a viagem começar, o horário é previsível, o custo por passageiro é baixo e, se algo sai errado, você sabe em qual estação. O táxi vai aonde a rua levar: o motorista decide em cada esquina, chega a lugares que nenhum trilho alcança, mas o tempo e o preço variam, e é mais difícil explicar depois por que foi por aquele caminho. O espectro de autonomia tem três pontos principais:</p>
+<div class="tbl"><table><thead><tr><th>Nível</th><th>Quem decide os passos</th><th>Exemplo com dados</th></tr></thead><tbody>
+<tr><td>Chamada única</td><td>O seu prompt</td><td>Classificar uma mensagem em 8 categorias</td></tr>
+<tr><td>Workflow</td><td>O seu código, com um LLM em cada etapa</td><td>Extrair, validar e redigir; classificar e rotear; resumir 8 ocorrências ao mesmo tempo</td></tr>
+<tr><td>Agente</td><td>O modelo, a cada turno</td><td>"Por que a margem do Sudeste caiu em março?"</td></tr>
+</tbody></table></div>
+<p>Cada passo para a direita troca previsibilidade, latência e custo por flexibilidade. O artigo é explícito sobre a ordem de tentativa: procure a solução mais simples possível e só aumente a complexidade quando necessário. Muitas vezes, otimizar uma chamada única, com bons exemplos e contexto recuperado (Aulas 1.7 a 1.9), já resolve. O workflow entra quando uma chamada só não dá conta; o agente, quando o caminho não pode ser escrito antes.</p>
+<div class="box">A Anthropic mantém implementações de referência dos padrões no repositório <em>claude-cookbooks</em> (pasta <code>patterns/agents</code>). O lab desta aula segue a mesma ideia, com uma diferença: o LLM entra como parâmetro, e por isso a lógica dos padrões se testa sem gastar uma chamada.</div>
+
+<h2 id="s-bloco">2. O bloco básico e a régua de custo e latência</h2>
+<p>O artigo chama de <em>LLM aumentado</em> o bloco de construção de todos os sistemas agênticos: um LLM com recuperação de documentos, ferramentas e memória. Você já construiu as partes: recuperação na Aula 1.9, ferramentas na Aula 2.1, contexto e memória na Aula 1.8. Um workflow liga vários desses blocos com código comum (<code>if</code>, <code>for</code>, funções, <code>asyncio</code>). O que muda é a contabilidade, e é ela que decide entre um padrão e outro.</p>
+<p>Para qualquer workflow, responda quatro perguntas antes de escrever uma linha:</p>
+<ol>
+<li><strong>Quantas chamadas?</strong> Cada chamada custa tokens e uma espera;</li>
+<li><strong>Quantas em sequência?</strong> A profundidade da cadeia define a latência;</li>
+<li><strong>Quantos tokens, e de qual modelo?</strong> O custo é a soma de tokens vezes o preço do modelo de cada chamada;</li>
+<li><strong>O que acontece quando uma etapa erra?</strong> O erro para o fluxo, passa adiante em silêncio ou é corrigido?</li>
+</ol>
+<p>A régua de latência é a da Aula 1.4: o tempo de uma chamada é o tempo até o primeiro token mais os tokens de saída divididos pelos tokens por segundo. Para as contas desta aula, vamos usar números ilustrativos, os mesmos do exemplo daquela aula: 0,8 s até o primeiro token e 70 tokens por segundo. No lab, você mede os seus. A régua de custo é a da Aula 1.6: o Haiku 5.5 custa US$ 0,10 por milhão de tokens de entrada e US$ 0,50 por milhão de saída (para prompts de até 100 mil tokens); o Sonnet 5.5, US$ 2 e US$ 10.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · uma chamada, para ter a régua</span>
+<div class="conta"><span class="rot">A conta · 1.000 tokens de entrada, 200 de saída</span>
+<span>latência  = 0,8 + 200 / 70                      = 3,66 s</span>
+<span>Haiku 5.5  = (1.000 × 0,10 + 200 × 0,50) / 1.000.000 = US$ 0,0002</span>
+<span>Sonnet 5.5 = (1.000 × 2 + 200 × 10) / 1.000.000     = US$ 0,0040</span>
+</div>
+<p>Repare que a latência é dominada pela saída (200 tokens levam 2,86 s dos 3,66 s). Uma classificação que devolve só uma palavra de 5 tokens leva 0,87 s. Isso será útil: etapas que devolvem pouco texto são baratas e rápidas, e etapas que escrevem muito são caras e lentas, no mesmo workflow.</p>
+</div>
+<p>A regra que organiza todo o resto cabe numa linha: <strong>em sequência, as latências somam; em paralelo, vale a maior; o custo sempre soma</strong>. Paralelizar compra tempo, e nunca dinheiro. Para volumes grandes em que ninguém espera a resposta, a Batch API dá 50% de desconto (Aula 1.6), e ela é o caminho certo em vez de paralelizar com <code>asyncio</code>. Esta é a tabela de preview, que as próximas seções preenchem com contas:</p>
+<div class="tbl"><table><thead><tr><th>Padrão</th><th class="n">Chamadas</th><th>Profundidade (latência)</th><th>O caminho é decidido por</th></tr></thead><tbody>
+<tr><td>Encadeamento</td><td class="n">n (uma por etapa)</td><td>soma das n etapas</td><td>o seu código</td></tr>
+<tr><td>Roteamento</td><td class="n">2 (classificar + tratar)</td><td>2 etapas</td><td>o classificador, entre rotas que você escreveu</td></tr>
+<tr><td>Paralelização</td><td class="n">n (uma por item ou voto)</td><td>a maior chamada (com limite de simultâneas, várias rodadas)</td><td>o seu código</td></tr>
+<tr><td>Orquestrador-trabalhadores</td><td class="n">1 + k + 1 (k decidido na hora)</td><td>plano + maior trabalhador + síntese</td><td>o LLM orquestrador</td></tr>
+<tr><td>Avaliador-otimizador</td><td class="n">2 por iteração, até max_iter</td><td>iterações × (gerar + avaliar)</td><td>a nota do avaliador</td></tr>
+</tbody></table></div>
+
+<h2 id="s-encadeamento">3. Encadeamento (prompt chaining)</h2>
+<p>No encadeamento, a tarefa é decomposta numa sequência de passos fixos, e cada chamada processa a saída da anterior. O artigo acrescenta um detalhe que faz toda a diferença: entre os passos, você pode colocar verificações feitas por código, os <em>gates</em> (portões). O padrão serve para tarefas que se decompõem de forma limpa em subtarefas fixas, e o que se troca é latência por precisão: cada chamada tem uma tarefa mais fácil, e por isso acerta mais. Os exemplos do artigo são escrever um texto de marketing e depois traduzi-lo, ou escrever um esboço, verificar se ele atende aos critérios e só então redigir o documento.</p>
+<p>O cenário de dados deste lab é o da Loja Aurora (uma distribuidora fictícia, a mesma da Aula 2.1): ocorrências de entrega escritas em texto livre pelo time de atendimento. Cada ocorrência passa por três etapas:</p>
+<ol>
+<li><strong>Extrair</strong> os dados em JSON (pedido, cliente, problema, valor). Gate: o JSON é válido e tem as quatro chaves?</li>
+<li><strong>Classificar a gravidade</strong>, de 1 a 5, acrescentando uma chave ao JSON. Gate: a gravidade é um inteiro de 1 a 5?</li>
+<li><strong>Redigir</strong> uma mensagem de duas frases ao cliente, pedindo desculpas se a gravidade for 4 ou 5.</li>
+</ol>
+<p>Por que não pedir tudo num prompt só? Porque são três tarefas de naturezas diferentes. A primeira é extração (precisa de fidelidade), a segunda é julgamento (precisa de critério) e a terceira é escrita (precisa de tom). Num prompt único, o modelo mistura as três, e você não consegue testar nem corrigir cada uma separadamente. Em cadeia, o JSON do meio é um contrato entre as etapas que o seu código confere com <code>json.loads</code>, de graça, antes de gastar a chamada seguinte.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · custo e latência da cadeia de três etapas</span>
+<p>Suponha os tamanhos abaixo (tokens de entrada e de saída de cada etapa). A entrada de cada etapa inclui o prompt fixo mais a saída da etapa anterior, por isso ela cresce.</p>
+<div class="tbl"><table><thead><tr><th>Etapa</th><th class="n">Entrada</th><th class="n">Saída</th><th class="n">Latência (0,8 + saída / 70)</th></tr></thead><tbody>
+<tr><td>1. extrair</td><td class="n">350</td><td class="n">60</td><td class="n">1,66 s</td></tr>
+<tr><td>2. gravidade</td><td class="n">400</td><td class="n">80</td><td class="n">1,94 s</td></tr>
+<tr><td>3. mensagem</td><td class="n">450</td><td class="n">90</td><td class="n">2,09 s</td></tr>
+<tr><td></td><td class="n"><strong>1.200</strong></td><td class="n"><strong>230</strong></td><td class="n"><strong>5,69 s</strong></td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · por ocorrência e por 10 mil ocorrências</span>
+<span>Haiku 5.5:  (1.200 × 0,10 + 230 × 0,50) / 1.000.000 = US$ 0,000235  →  10 mil: US$ 2,35</span>
+<span>Sonnet 5.5: (1.200 × 2 + 230 × 10) / 1.000.000     = US$ 0,0047    →  10 mil: US$ 47,00</span>
+</div>
+<p>Três chamadas, três etapas em sequência, 5,69 s. Se as etapas 1 e 2 (extração e gravidade) rodarem no Haiku e só a redação no Sonnet, o custo por ocorrência cai de US$ 0,0047 para US$ 0,0019 ((750 × 0,10 + 140 × 0,50) / 1.000.000 + (450 × 2 + 90 × 10) / 1.000.000), 41% do valor do Sonnet puro. Na régua desta aula, que usa a mesma velocidade para qualquer modelo, a latência não muda: ela depende de quanto cada etapa escreve. Na prática, as velocidades diferem (o Haiku é o modelo mais rápido da família, como você viu na Aula 1.6), e o tempo real se mede.</p>
+</div>
+<h3>O gate: a peça mais barata e mais valiosa</h3>
+<p>Um gate é uma função comum: recebe a saída da etapa e devolve <code>None</code> (está boa) ou o motivo da reprovação. Quando reprova, a cadeia para ali e as etapas seguintes não são chamadas, o que também economiza dinheiro. No lab, o gate da etapa 1 é este:</p>
+<pre><code>def gate_extracao(saida):
+    dados = json_da_saida(saida)                    # tolera cercas ```json
+    if not isinstance(dados, dict):
+        return "a saída não é um JSON válido"
+    faltam = [k for k in ("pedido", "cliente", "problema", "valor") if k not in dados]
+    return f"faltam as chaves: {', '.join(faltam)}" if faltam else None</code></pre>
+<p>Um gate pode ser qualquer coisa que o código consiga verificar: um JSON contra um esquema (Aula 1.8), um número dentro de uma faixa, uma data no formato certo, um total que bate com o banco, uma consulta SQL que executa sem erro. A regra é preferir o gate de código ao gate de LLM sempre que possível, porque o de código é exato, determinístico e custa zero chamadas. Quando o critério é de linguagem (o tom está adequado?), entra o avaliador-otimizador, na seção 7.</p>
+<h3>Variações</h3>
+<ul>
+<li><strong>Nova tentativa:</strong> se o gate reprovar, repita a etapa, incluindo o motivo da reprovação no prompt. Com 5% de reprovação e uma nova tentativa, o custo esperado de uma etapa é 1,05 chamada;</li>
+<li><strong>Etapas de código no meio:</strong> nada obriga todas as etapas a serem LLM. Entre o passo 1 e o 2, o seu código pode buscar o histórico do cliente no banco e colocá-lo no prompt do passo 2.</li>
+</ul>
+<p>O encadeamento aparece de novo nas Aulas 4.6 (estado, workflow e humano no circuito) e 10.3 (workflows analíticos com espinha determinística).</p>
+
+<h2 id="s-roteamento">4. Roteamento</h2>
+<p>No roteamento, uma primeira chamada classifica a entrada e a direciona para um tratamento especializado. O artigo o recomenda para tarefas com categorias distintas, que são melhor tratadas separadamente, e diz que a classificação pode ser feita por um LLM ou por um modelo tradicional. Os exemplos: direcionar consultas de atendimento (dúvidas gerais, reembolsos, suporte técnico) e enviar perguntas fáceis a modelos menores e mais baratos, e as difíceis a modelos maiores. Aqui, Haiku 5.5 e Sonnet 5.5.</p>
+<p>No cenário da Loja Aurora, as ocorrências são classificadas em <code>financeiro</code>, <code>logistica</code>, <code>produto</code> e <code>outros</code>. Cada rota tem um prompt especializado (e, nos módulos seguintes, as suas ferramentas e a sua base de conhecimento). Uma cobrança em duplicidade vai para o prompt do time financeiro; um caminhão atrasado vai para o de logística. O ganho vem de duas fontes: prompts curtos e focados acertam mais do que um prompt gigante que tenta cobrir tudo, e rotas diferentes podem usar modelos diferentes.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · roteamento por modelo, 100 mil chamados por mês</span>
+<p>Cada chamado tem cerca de 600 tokens de entrada e 150 de resposta. Uma triagem prévia, no Haiku, lê 300 tokens e devolve 5 (o nome da rota). Suponha que 70% dos chamados sejam simples o bastante para o Haiku, e 30% precisem do Sonnet.</p>
+<div class="conta"><span class="rot">A conta · custo mensal</span>
+<span>tudo no Sonnet:   100.000 × (600 × 2 + 150 × 10) / 1.000.000      = US$ 270,00</span>
+<span>classificador:     100.000 × (300 × 0,10 + 5 × 0,50) / 1.000.000    = US$   3,25</span>
+<span>70 mil no Haiku:    70.000 × (600 × 0,10 + 150 × 0,50) / 1.000.000  = US$   9,45</span>
+<span>30 mil no Sonnet:   30.000 × (600 × 2 + 150 × 10) / 1.000.000      = US$  81,00</span>
+<span>roteado: 3,25 + 9,45 + 81,00 = US$ 93,70   →   economia de 65,3%</span>
+</div>
+<p>A economia depende da fração f de chamados simples. Com a mesma conta: f = 20% economiza 17,8%; f = 40%, 36,8%; f = 60%, 55,8%; f = 80%, 74,8%. E se nenhum chamado for simples (f = 0), o roteamento custa 1,2% a mais (os US$ 3,25 do classificador). O que decide é a medição da fração real.</p>
+<p>Há também o custo em tempo: o classificador é uma chamada a mais, antes de qualquer trabalho útil. Com 5 tokens de saída, são cerca de 0,87 s a mais na régua desta aula.</p>
+</div>
+<h3>O que pode dar errado no roteamento</h3>
+<ul>
+<li><strong>Erros de classificação são assimétricos.</strong> Um chamado difícil enviado ao Haiku recebe uma resposta pior; um chamado simples enviado ao Sonnet só custa mais. Se a dúvida existe, errar para o lado do modelo mais forte é mais seguro. Na prática: peça ao classificador uma confiança, e abaixo de um limiar use a rota forte;</li>
+<li><strong>Entrada fora do escopo.</strong> O que o classificador não reconhece precisa ir para uma rota padrão (<code>outros</code>), que pode ser um prompt genérico ou uma fila para um humano. No código do lab, uma resposta que não é nenhuma rota cai na rota padrão, e a rota padrão precisa existir;</li>
+<li><strong>Roteador mais caro que a economia.</strong> O classificador deve ser a peça mais barata do sistema: um modelo pequeno, uma resposta de uma palavra, ou até nenhum LLM (regras sobre palavras-chave e padrões como "P" seguido de 5 dígitos, ou a busca vetorial por exemplos da Aula 1.2). Use o roteador mais barato que atinja a precisão que você precisa;</li>
+<li><strong>Roteador sem avaliação.</strong> O classificador é um modelo como outro qualquer: meça a acurácia dele num conjunto rotulado, com a matriz de confusão por rota (Aulas 1.7 e 5.1).</li>
+</ul>
+<p>A Aula 4.7 aprofunda o roteamento entre agentes e entre modelos, com um projeto de roteador de atendimento.</p>
+
+<h2 id="s-paralelizacao">5. Paralelização: seções e votação</h2>
+<p>A paralelização roda várias chamadas ao mesmo tempo e agrega as saídas por código. O artigo descreve duas variações. Na <strong>seção</strong> (<em>sectioning</em>), a tarefa é dividida em subtarefas independentes que rodam em paralelo. Na <strong>votação</strong> (<em>voting</em>), a mesma tarefa roda várias vezes para obter saídas diversas e mais confiança. O padrão serve quando as subtarefas podem ser paralelizadas para ganhar velocidade, ou quando várias perspectivas ou tentativas são necessárias para um resultado mais confiável.</p>
+<h3>Por seções: o tempo é o da maior chamada</h3>
+<p>Resumir 8 ocorrências é a tarefa ideal: cada resumo é independente dos outros. Se cada chamada leva 3 s, o laço sequencial leva 24 s. Com as 8 chamadas ao mesmo tempo, a espera é a da mais lenta, cerca de 3 s. Mas "ao mesmo tempo" tem limite, porque o provedor restringe requisições e tokens por minuto (acima do limite, a API devolve um erro de limite de taxa, HTTP 429) e a sua máquina também (no Agent SDK, cada chamada é um processo do Claude Code, como você viu na Aula 1.4). Por isso o código usa um limite de chamadas simultâneas.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o tempo com limite de simultâneas</span>
+<p>Com <em>n</em> itens, cada chamada de duração <em>L</em> e no máximo <em>m</em> simultâneas, o tempo é de aproximadamente o número de rodadas vezes L (se as chamadas tiverem duração parecida):</p>
+<div class="conta"><span class="rot">A conta · 8 itens, L = 3,0 s</span>
+<span>tempo ≈ teto(n / m) × L</span>
+<span>m = 1 (sequencial):  teto(8/1) = 8 rodadas →  24,0 s</span>
+<span>m = 4:               teto(8/4) = 2 rodadas →   6,0 s</span>
+<span>m = 8:               teto(8/8) = 1 rodada  →   3,0 s</span>
+<span>ganho com m = 4: 24 / 6 = 4 vezes; com m = 8: 8 vezes, o máximo possível</span>
+</div>
+<p>O custo em tokens é idêntico nos três casos. O ganho tem teto em duas pontas: o número de itens e a chamada mais lenta (uma chamada de 10 s no meio do lote segura o fim da rodada). E o resultado precisa vir na ordem dos itens, e não na ordem em que as chamadas terminam: quem usa <code>as_completed</code> e junta o que chega primeiro embaralha o relatório.</p>
+</div>
+<h3>Por votação: mais confiança, mais chamadas</h3>
+<p>Na votação, o mesmo prompt vai <em>n</em> vezes, e a resposta mais frequente vence (a agregação é por código: contar votos, ou tirar a união de problemas apontados). O artigo cita a revisão de código em busca de vulnerabilidades, com vários prompts sinalizando problemas, e a avaliação de conteúdo com limiares de voto diferentes para equilibrar falsos positivos e negativos. A conta da maioria é a binomial: se cada voto acerta com probabilidade <em>p</em>, e os votos são independentes, a chance de a maioria de <em>n</em> votos acertar é a soma das probabilidades de <em>k</em> acertos, para k acima da metade.</p>
+<div class="conta"><span class="rot">A conta · maioria de n votos, p = 0,8 por voto</span>
+<span>n = 3: 3 × 0,8² × 0,2 + 0,8³                           = 0,384 + 0,512 = 0,896</span>
+<span>n = 5: 10 × 0,8³ × 0,2² + 5 × 0,8⁴ × 0,2 + 0,8⁵          = 0,942</span>
+<span>n = 7:                                                       0,967</span>
+<span>com p = 0,6, n = 3: 0,648    com p = 0,5, n = 3: 0,500    com p = 0,4, n = 3: 0,352</span>
+</div>
+<p>Três lições saem da tabela. Primeira: a votação amplifica o que o modelo já faz bem, e piora o que ele faz mal (com p abaixo de 0,5, a maioria acerta menos que um voto só). Segunda: os ganhos decrescem, e passar de 3 para 5 votos adiciona só 4,6 pontos. Terceira, a mais importante: a conta supõe votos independentes, e não são. O mesmo prompt, no mesmo modelo, tende a errar do mesmo jeito (as causas de erro da Aula 1.5, como lacunas no dado de treino, não mudam de uma chamada para a outra). Como os modelos atuais não aceitam mudar a temperatura (Aula 1.4), a diversidade vem de prompts, ordens de exemplos ou modelos diferentes. Sem ela, três votos custam três chamadas e rendem pouco mais que um.</p>
+<div class="conta"><span class="rot">A conta · três votos baratos ou uma chamada cara (600 tokens de entrada, 5 de saída)</span>
+<span>3 votos no Haiku: 3 × (600 × 0,10 + 5 × 0,50) / 1.000.000 = US$ 0,0001875</span>
+<span>1 chamada no Sonnet:   (600 × 2    + 5 × 10)   / 1.000.000 = US$ 0,00125</span>
+<span>razão: 0,1875 / 1,25 = 0,15: os três votos custam 15% de uma chamada no Sonnet</span>
+</div>
+<p>A razão só é boa notícia se os três votos do Haiku chegarem à qualidade de uma chamada do Sonnet, o que se verifica medindo num conjunto de exemplos, e não supondo. A votação de 3 chamadas também tem custo de latência quase zero: elas rodam juntas, e o tempo é o de uma.</p>
+
+<h2 id="s-orquestrador">6. Orquestrador-trabalhadores</h2>
+<p>Parece paralelização, mas a diferença é essencial. Na paralelização, você sabe de antemão quais são as subtarefas (um resumo por ocorrência). No orquestrador-trabalhadores, um LLM central decompõe a tarefa dinamicamente, delega as partes a trabalhadores e sintetiza os resultados. O artigo o recomenda para tarefas complexas em que não se pode prever as subtarefas necessárias. Os exemplos são produtos de programação que fazem mudanças em vários arquivos (quais arquivos depende da tarefa) e buscas que reúnem informações de várias fontes.</p>
+<p>Em dados, o exemplo é a pergunta "por que a margem do Sudeste caiu em março?". O orquestrador lê a pergunta e decide as frentes de investigação: preço, mix de categorias, volume, custo logístico. Cada trabalhador recebe uma subtarefa com objetivo, formato de saída e ferramentas (cada um pode ser um pequeno agente da Aula 2.1, com consultas ao banco). Um sintetizador junta os achados numa resposta. Se a pergunta fosse outra, o plano teria outras frentes, e em outro número.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a conta do orquestrador com 4 trabalhadores</span>
+<div class="tbl"><table><thead><tr><th>Passo</th><th class="n">Chamadas</th><th class="n">Entrada</th><th class="n">Saída</th><th class="n">Latência</th></tr></thead><tbody>
+<tr><td>Plano (orquestrador)</td><td class="n">1</td><td class="n">500</td><td class="n">120</td><td class="n">2,51 s</td></tr>
+<tr><td>4 trabalhadores, em paralelo</td><td class="n">4</td><td class="n">4 × 900</td><td class="n">4 × 200</td><td class="n">3,66 s (a maior)</td></tr>
+<tr><td>Síntese (recebe 4 × 200 + 400)</td><td class="n">1</td><td class="n">1.200</td><td class="n">250</td><td class="n">4,37 s</td></tr>
+<tr><td></td><td class="n"><strong>6</strong></td><td class="n"><strong>5.300</strong></td><td class="n"><strong>1.170</strong></td><td class="n"><strong>10,54 s</strong></td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · tempo e custo</span>
+<span>paralelo:    2,51 + 3,66 + 4,37        = 10,54 s     sequencial: 2,51 + 4 × 3,66 + 4,37 = 21,52 s</span>
+<span>tudo no Sonnet:  (5.300 × 2 + 1.170 × 10) / 1.000.000 = US$ 0,0223</span>
+<span>trabalhadores no Haiku, plano e síntese no Sonnet:</span>
+<span>  Sonnet (1.700 in, 370 out): (1.700 × 2 + 370 × 10) / 1.000.000 = US$ 0,0071</span>
+<span>  Haiku  (3.600 in, 800 out): (3.600 × 0,10 + 800 × 0,50) / 1.000.000 = US$ 0,0008</span>
+<span>  total: US$ 0,0079 (35% do custo de tudo no Sonnet)</span>
+</div>
+</div>
+<p>A divisão de modelos é comum: o orquestrador e o sintetizador precisam de julgamento e usam o modelo mais forte; os trabalhadores fazem tarefas delimitadas e usam um mais barato.</p>
+<h3>O que a Anthropic mediu num sistema real</h3>
+<p>No artigo "How we built our multi-agent research system" (13 de junho de 2025), a Anthropic descreve um sistema de pesquisa com este padrão: um agente líder coordena subagentes que pesquisam em paralelo, e um agente de citação identifica onde cada afirmação deve ser citada. Os números do artigo, que valem como ordem de grandeza e não como promessa:</p>
+<ul>
+<li>o sistema com Claude Opus 4 como líder e Sonnet 4 como subagentes superou o Opus 4 de agente único em 90,2% na avaliação interna de pesquisa;</li>
+<li>agentes usam cerca de 4 vezes mais tokens que um chat, e sistemas multiagente cerca de 15 vezes;</li>
+<li>no teste BrowseComp, o uso de tokens, sozinho, explica 80% da variação de desempenho;</li>
+<li>paralelizar (o líder dispara vários subagentes juntos, e cada um usa várias ferramentas ao mesmo tempo) reduziu o tempo de pesquisa em até 90% nas consultas complexas.</li>
+</ul>
+<p>As conclusões do artigo para quem projeta: o custo é maior, então a tarefa precisa ter valor alto para compensar; domínios com muitas dependências entre os agentes não se encaixam bem; e o orquestrador precisa ser ensinado a delegar, porque sem descrições detalhadas de cada subtarefa (objetivo, formato de saída, ferramentas, limites) os subagentes duplicavam trabalho ou deixavam lacunas. O artigo também escala o esforço pela complexidade: uma busca simples usa um agente com 3 a 10 chamadas de ferramenta; comparações diretas, 2 a 4 subagentes; pesquisas complexas, mais de 10.</p>
+<div class="box alerta"><strong>Ponha um teto no orquestrador.</strong> Quem decide o número de trabalhadores é o modelo, e é o seu dinheiro. Todo orquestrador precisa de um máximo de subtarefas no código (no desafio do lab, são 4), de um orçamento de tokens ou de custo e de uma validação do plano (um gate: o plano é um JSON válido? o número de itens cabe no limite?).</div>
+<p>No Claude Code e no Agent SDK, os subagentes implementam este padrão: cada um roda num contexto isolado, e só a resposta final volta ao agente principal, que por isso cresce com um resumo, e não com a transcrição da subtarefa. A Aula 2.3 apresenta o mecanismo, e as Aulas 4.4 e 4.5 constroem sistemas multiagente de verdade.</p>
+
+<h2 id="s-avaliador">7. Avaliador-otimizador</h2>
+<p>No avaliador-otimizador, um LLM gera uma resposta e outro a avalia e dá feedback, num ciclo. O artigo indica o padrão quando existem critérios de avaliação claros e o refinamento iterativo traz ganho mensurável. Dois sinais de bom encaixe: as respostas melhoram quando uma pessoa dá feedback, e o LLM consegue dar esse mesmo tipo de feedback. É o ciclo do redator e do editor. Os exemplos do artigo são a tradução literária, em que o avaliador critica nuances que o tradutor deixou passar, e buscas complexas, em que o avaliador decide se mais uma rodada de pesquisa é necessária.</p>
+<p>No cenário da Loja Aurora: um resumo executivo das ocorrências do dia, de no máximo 30 palavras, que cite pelo menos dois números e termine com uma ação recomendada. O gerador escreve; o avaliador dá uma nota de 1 a 10 e uma frase de feedback; se a nota for 8 ou mais, termina; senão, o gerador reescreve com o feedback, até um máximo de 3 iterações.</p>
+<h3>As três paradas</h3>
+<p>Um ciclo sem condição de parada é o mesmo incidente do loop sem <code>max_turns</code> da Aula 2.1. O avaliador-otimizador tem três paradas, e o lab implementa as duas primeiras:</p>
+<ol>
+<li><strong>Aprovado:</strong> a nota atinge o limiar;</li>
+<li><strong>Esgotado:</strong> chegou a <code>max_iter</code>. Nesse caso, devolva o rascunho de <em>maior nota</em>, e não o último: a terceira versão pode ter piorado em relação à segunda;</li>
+<li><strong>Sem progresso:</strong> a nota não melhorou em duas iterações seguidas. Continuar só gasta chamadas.</li>
+</ol>
+<div class="exemplo"><span class="rot">Exemplo resolvido · quantas iterações se espera</span>
+<p>Suponha que, em cada iteração, a chance de o rascunho passar no limiar é <em>q</em> = 0,5, com no máximo 3 iterações. A distribuição do número de iterações é: para em 1 com probabilidade 0,5; para em 2 com 0,5 × 0,5 = 0,25; e vai a 3 (aprovando ou esgotando) com 0,5 × 0,5 = 0,25.</p>
+<div class="conta"><span class="rot">A conta · iterações e chamadas esperadas</span>
+<span>E[iterações] = 1 × 0,5 + 2 × 0,25 + 3 × 0,25 = 1,75    →   E[chamadas] = 2 × 1,75 = 3,5</span>
+<span>q = 0,3: 2,19 iterações    q = 0,5: 1,75    q = 0,7: 1,39    q = 0,9: 1,11</span>
+<span>custo de uma iteração no Haiku (gerar 300 in / 150 out; avaliar 500 in / 40 out):</span>
+<span>  (800 × 0,10 + 190 × 0,50) / 1.000.000 = US$ 0,000175</span>
+<span>latência de uma iteração: (0,8 + 150/70) + (0,8 + 40/70) = 2,94 + 1,37 = 4,31 s  →  3 iterações: 12,9 s</span>
+</div>
+<p>O ciclo é barato em dinheiro e caro em tempo: as duas chamadas de cada iteração não podem ser paralelizadas, porque a avaliação depende do rascunho, e o rascunho seguinte depende da avaliação.</p>
+</div>
+<h3>O avaliador é a parte difícil</h3>
+<p>O padrão só funciona se o avaliador for confiável. Um avaliador LLM tem os vieses que a Aula 5.1 estuda: tende a aprovar, prefere respostas mais longas e se influencia pela ordem. Quatro defesas:</p>
+<ul>
+<li><strong>Critérios explícitos e verificáveis</strong> na tarefa ("no máximo 30 palavras", "cita dois números"), em vez de "ficou bom?";</li>
+<li><strong>Feedback acionável.</strong> "Melhore" não serve; "o resumo cita só um número; acrescente o prazo do atraso" serve;</li>
+<li><strong>Avaliador objetivo, quando existir.</strong> Num agente de código, o avaliador é o teste automatizado; o artigo observa que agentes de código funcionam bem porque a solução é verificável por testes. Em dados, o avaliador pode ser executar o SQL e comparar o total com o do banco (Aula 10.2);</li>
+<li><strong>Avaliador diferente do gerador,</strong> com outro prompt (e, se o orçamento permitir, outro modelo), para não repetir o mesmo ponto cego.</li>
+</ul>
+<div class="box">A melhor versão do padrão costuma ser híbrida: o código verifica o que é verificável (contagem de palavras, números presentes, SQL executando) e o LLM critica só o que é de linguagem (clareza, tom). O LLM só avalia o que o código não consegue.</div>
+
+<h2 id="s-decisao">8. Workflow ou agente? Como decidir</h2>
+<p>Os cinco padrões e o agente da Aula 2.1 respondem a perguntas diferentes. A tabela resume os eixos da decisão:</p>
+<div class="tbl"><table><thead><tr><th>Eixo</th><th>Workflow</th><th>Agente</th></tr></thead><tbody>
+<tr><td>Quem decide a ordem dos passos</td><td>O seu código</td><td>O modelo, a cada turno</td></tr>
+<tr><td>Número de chamadas</td><td>Conhecido (ou limitado) de antemão</td><td>Imprevisível: de 2 a dezenas</td></tr>
+<tr><td>Latência e custo</td><td>Contas fechadas, antes de rodar</td><td>Medidos depois; crescem com os turnos (Aula 2.1, seção 5)</td></tr>
+<tr><td>Testabilidade</td><td>Alta: cada etapa e cada padrão é uma função</td><td>Menor: avalia-se a trajetória (Aula 5.2)</td></tr>
+<tr><td>Onde o erro aparece</td><td>No gate da etapa que errou</td><td>Em qualquer turno, muitas vezes em silêncio</td></tr>
+<tr><td>Flexibilidade</td><td>Só o que você previu</td><td>Perguntas abertas, caminhos novos</td></tr>
+</tbody></table></div>
+<p>Um roteiro de quatro perguntas, na ordem:</p>
+<ol>
+<li><strong>Uma chamada resolve?</strong> Se sim, pare aqui (prompt bom, exemplos, contexto recuperado);</li>
+<li><strong>Dá para escrever os passos antes?</strong> Se sim, é workflow. Escolha o padrão pelo formato do problema: etapas dependentes (encadeamento), categorias diferentes (roteamento), partes independentes ou necessidade de confiança (paralelização), qualidade que melhora com crítica (avaliador-otimizador);</li>
+<li><strong>O número de subtarefas depende da entrada?</strong> Se sim, orquestrador-trabalhadores, com teto;</li>
+<li><strong>O caminho todo depende do que cada resultado mostrar?</strong> Aí é agente, com ferramentas de leitura, limite de turnos e log (Aula 2.1).</li>
+</ol>
+<div class="exemplo"><span class="rot">Exemplo resolvido · seis tarefas de dados, seis escolhas</span>
+<div class="tbl"><table><thead><tr><th>Tarefa</th><th>Escolha</th><th>Por quê</th></tr></thead><tbody>
+<tr><td>Classificar 100 mil mensagens em 8 categorias</td><td>Chamada única (Batch API)</td><td>Uma chamada por item, formato fixo, ninguém espera a resposta</td></tr>
+<tr><td>Extrair campos de contratos e validar</td><td>Encadeamento com gates</td><td>Etapas fixas, contrato de dados entre elas (Aula 6.4)</td></tr>
+<tr><td>Atendimento com times diferentes</td><td>Roteamento</td><td>Categorias distintas, prompts e modelos por rota</td></tr>
+<tr><td>Relatório com um texto por região</td><td>Paralelização por seções</td><td>Partes independentes, conta de latência a favor</td></tr>
+<tr><td>"Por que a margem caiu?"</td><td>Orquestrador-trabalhadores ou agente</td><td>As frentes dependem do que os dados mostrarem</td></tr>
+<tr><td>Narrativa executiva com números conferidos</td><td>Avaliador-otimizador híbrido</td><td>Critérios verificáveis por código mais crítica de linguagem</td></tr>
+</tbody></table></div>
+</div>
+<p>As escolhas não são exclusivas. A prática comum em produção é o <strong>workflow com etapas agênticas</strong>: uma espinha determinística (agenda, SQL, validação, entrega) e, em uma ou duas etapas, um agente com ferramentas e limite de turnos. A Aula 10.3 constrói isso.</p>
+
+<h2 id="s-codigo">9. Os padrões em código, com o LLM injetado</h2>
+<p>O desenho que torna os padrões testáveis é simples: <strong>o LLM entra como parâmetro</strong>. Cada padrão é uma função que recebe <code>llm</code>, uma função assíncrona de prompt para texto. Em produção, ela chama o Claude; nos testes, é um objeto falso, sem rede e sem custo. A lógica do padrão (ordem, desvio, paralelismo, parada) é a mesma nos dois casos.</p>
+<h3>Async em cinco minutos</h3>
+<p>Chamar um LLM é esperar uma resposta de rede, e enquanto uma chamada espera o programa pode iniciar outras. O <code>asyncio</code> do Python faz isso numa única thread, com quatro peças:</p>
+<ul>
+<li><code>async def f(): ...</code> define uma <em>corrotina</em>: uma função que pode ser pausada;</li>
+<li><code>await g()</code> pausa a corrotina atual até <code>g</code> terminar, e deixa as outras rodarem enquanto isso;</li>
+<li><code>asyncio.run(f())</code> é o ponto de entrada: roda a corrotina até o fim;</li>
+<li><code>asyncio.gather(a, b, c)</code> roda várias corrotinas juntas e devolve os resultados <strong>na ordem em que foram passadas</strong>.</li>
+</ul>
+<pre><code>import asyncio, time
+
+async def chamada(n):
+    await asyncio.sleep(1)               # finge uma chamada de 1 s
+    return n
+
+async def sequencial():
+    return [await chamada(n) for n in range(5)]            # uma espera depois da outra: 5 s
+
+async def paralelo():
+    return await asyncio.gather(*(chamada(n) for n in range(5)))   # esperas sobrepostas: 1 s
+
+for f in (sequencial, paralelo):
+    t0 = time.perf_counter(); asyncio.run(f()); print(f.__name__, round(time.perf_counter() - t0, 1))
+# sequencial 5.0
+# paralelo 1.0</code></pre>
+<p>O erro clássico é o <code>await</code> dentro de um <code>for</code> (ou de uma compreensão de lista): parece paralelo, mas cada <code>await</code> espera a chamada terminar antes de iniciar a próxima. O teste de tempo do lab existe para pegar esse erro. Para limitar quantas chamadas rodam juntas, o <code>asyncio.Semaphore(m)</code> é um porteiro com <em>m</em> crachás: <code>async with vagas:</code> espera um crachá livre e o devolve ao sair.</p>
+<h3>O contrato do LLM e as cinco funções</h3>
+<pre><code># contrato: async def llm(prompt):  devolve o texto da resposta
+# em produção chama o Claude (rodar_real.py); nos testes é um objeto falso
+
+async def encadear(entrada, etapas, llm):
+    atual, passos = entrada, []
+    for etapa in etapas:
+        # replace, e não format: o prompt pode ter chaves literais (um exemplo de JSON)
+        saida = await llm(etapa["prompt"].replace("{entrada}", atual))
+        passos.append({"etapa": etapa["nome"], "saida": saida})
+        gate = etapa.get("gate")
+        motivo = gate(saida) if gate else None
+        if motivo:                                   # o gate reprovou: a cadeia PARA aqui
+            return {"ok": False, "saida": None, "passos": passos, "parou_em": etapa["nome"],
+                    "motivo": motivo, "chamadas": len(passos)}
+        atual = saida                                # a saída desta etapa é a entrada da próxima
+    return {"ok": True, "saida": atual, "passos": passos, "parou_em": None,
+            "motivo": None, "chamadas": len(passos)}</code></pre>
+<pre><code>async def rotear(entrada, rotas, llm, rota_padrao="outros"):
+    if rota_padrao not in rotas:
+        raise ValueError(f"rota_padrao {rota_padrao!r} precisa ser uma das rotas")
+    bruta = await llm(PROMPT_CLASSIFICAR.format(rotas=", ".join(rotas), entrada=entrada))
+    por_nome = {nome.lower(): nome for nome in rotas}
+    rota = por_nome.get(normalizar(bruta), rota_padrao)    # resposta estranha cai na rota padrão
+    saida = await llm(rotas[rota].replace("{entrada}", entrada))
+    return {"rota": rota, "saida": saida, "chamadas": 2, "classificacao_bruta": bruta}</code></pre>
+<pre><code>async def paralelizar(itens, llm, limite=5, modelo="{item}"):
+    vagas = asyncio.Semaphore(limite)               # no máximo `limite` chamadas ao mesmo tempo
+
+    async def um(item):
+        async with vagas:
+            try:
+                saida = await llm(modelo.replace("{item}", str(item)))
+            except Exception as e:                  # uma falha não pode derrubar as outras
+                return {"item": item, "ok": False, "saida": None, "erro": f"{type(e).__name__}: {e}"}
+            return {"item": item, "ok": True, "saida": saida, "erro": None}
+
+    return list(await asyncio.gather(*(um(i) for i in itens)))   # gather mantém a ordem dos itens
+
+
+async def votar(prompt, llm, n=3):
+    respostas = await asyncio.gather(*(llm(prompt) for _ in range(n)))
+    votos = [normalizar(r) for r in respostas]      # 'Alta.' e ' alta' são o mesmo voto
+    contagem = Counter(votos)
+    topo = max(contagem.values())
+    vencedor = next(v for v in votos if contagem[v] == topo)   # empate: o primeiro a aparecer
+    return {"vencedor": vencedor, "votos": votos, "contagem": dict(contagem),
+            "unanimidade": topo == n, "chamadas": n}</code></pre>
+<pre><code>async def avaliar_otimizar(tarefa, llm, max_iter=3, limiar=8):
+    historico, rascunho, feedback = [], None, None
+    for _ in range(max_iter):
+        prompt = tarefa if rascunho is None else PROMPT_REFAZER.format(
+            tarefa=tarefa, rascunho=rascunho, feedback=feedback)
+        rascunho = await llm(prompt)                                        # gerar
+        nota, feedback = ler_avaliacao(await llm(PROMPT_AVALIAR.format(      # avaliar
+            tarefa=tarefa, rascunho=rascunho)))
+        historico.append({"rascunho": rascunho, "nota": nota, "feedback": feedback})
+        if nota &gt;= limiar:                                                  # parada 1: aprovado
+            break
+    melhor = max(reversed(historico), key=lambda h: h["nota"])   # parada 2: o MELHOR, não o último
+    return {"saida": melhor["rascunho"], "nota": melhor["nota"], "iteracoes": len(historico),
+            "aprovado": melhor["nota"] &gt;= limiar, "historico": historico, "chamadas": 2 * len(historico)}</code></pre>
+<p>A nota do avaliador vem de texto livre ("NOTA: 8"), e o parser tem de ser tolerante: sem a linha "NOTA:", a avaliação vale 0 e o loop segue, em vez de quebrar.</p>
+<pre><code>def ler_avaliacao(texto):
+    achou = re.search(r"NOTA:\s*(\d+)", texto)
+    if not achou:
+        return 0, "avaliação ilegível"
+    fb = re.search(r"FEEDBACK:\s*(.+)", texto, re.S)
+    return max(0, min(10, int(achou.group(1)))), (fb.group(1).strip() if fb else "")</code></pre>
+<p>Três detalhes que o código esconde, e que os testes do lab conferem. Os prompts <code>PROMPT_CLASSIFICAR</code>, <code>PROMPT_AVALIAR</code> e <code>PROMPT_REFAZER</code> são seus e não têm chaves soltas, então <code>.format</code> é seguro neles; os prompts de etapas que o usuário escreve podem ter um exemplo de JSON, e ali só <code>replace</code> funciona. O <code>max(reversed(...))</code> funciona porque o <code>max</code> devolve o primeiro máximo que encontra: ao percorrer do mais recente para o mais antigo, o empate de notas fica com o rascunho mais recente. E a <code>normalizar</code> (pronta no lab) tira espaços e pontuação das pontas e passa para minúsculas, porque modelos respondem "Alta.", " alta" e "ALTA" para o mesmo conceito, e a contagem de votos precisa tratá-los como um só.</p>
+<h3>O LLM de verdade</h3>
+<p>No <code>rodar_real.py</code>, <code>llm</code> é uma chamada ao Haiku pelo Agent SDK, com uma só volta e nenhuma ferramenta:</p>
+<pre><code>opcoes = ClaudeAgentOptions(model="haiku", system_prompt=SISTEMA, max_turns=1,
+                            tools=[], setting_sources=[])
+async for msg in query(prompt=prompt, options=opcoes):
+    if isinstance(msg, ResultMessage):
+        texto = msg.result                      # o texto final; msg.usage traz os tokens</code></pre>
+<p>Duas opções são novas em relação à Aula 2.1: <code>tools=[]</code> (texto puro, nenhuma ferramenta integrada no contexto) e <code>setting_sources=[]</code>, que impede o SDK de carregar as configurações do disco, como o <code>CLAUDE.md</code> da pasta do curso, que não deve influenciar uma classificação. Cada chamada é registrada com tokens, custo, início e fim: é com esse registro que você mede o ganho da paralelização.</p>
+
+<h2 id="s-teste">10. Testando sem gastar: o LLM falso</h2>
+<p>Workflows são código determinístico em volta de uma chamada não determinística. A estratégia de teste explora isso: troque a chamada por um objeto previsível e teste o código em volta. O objeto do lab tem 15 linhas:</p>
+<pre><code>class LLMFalso:
+    def __init__(self, resposta, atraso=0.0):
+        self.resposta, self.atraso = resposta, atraso      # resposta: lista (uma por chamada) ou função(prompt)
+        self.prompts, self.ativas, self.pico = [], 0, 0    # guarda o que recebeu e o pico de simultâneas
+
+    async def __call__(self, prompt):
+        self.prompts.append(prompt)
+        self.ativas += 1; self.pico = max(self.pico, self.ativas)
+        try:
+            if self.atraso:
+                await asyncio.sleep(self.atraso)           # simula a latência de rede
+            r = self.resposta(prompt) if callable(self.resposta) else self.resposta.pop(0)
+            if isinstance(r, Exception):
+                raise r                                    # simula uma chamada que falha
+            return r
+        finally:
+            self.ativas -= 1</code></pre>
+<p>Com ele, cada padrão ganha testes que seriam impossíveis ou caros com o modelo real:</p>
+<div class="tbl"><table><thead><tr><th>Padrão</th><th>O que o teste prova</th><th>Como</th></tr></thead><tbody>
+<tr><td>Encadeamento</td><td>Cada etapa recebe a saída da anterior; o gate interrompe; chaves literais não quebram</td><td>Conferir a lista <code>prompts</code> do falso; gate que reprova; prompt com JSON de exemplo</td></tr>
+<tr><td>Roteamento</td><td>A resposta é normalizada; resposta estranha cai na rota padrão; são 2 chamadas</td><td>Falso que responde "  Logistica.\n" e depois "reclamação"</td></tr>
+<tr><td>Paralelização</td><td>Paralelismo real, limite respeitado, ordem e isolamento de falhas</td><td>6 chamadas de 0,2 s terminam em menos de 0,6 s; <code>pico</code> igual ao limite; um item que levanta exceção</td></tr>
+<tr><td>Votação</td><td>Maioria, normalização, desempate e paralelismo</td><td>Respostas "Alta", " alta.", "baixa"; atraso e medida de tempo</td></tr>
+<tr><td>Avaliador-otimizador</td><td>Para no limiar, esgota <code>max_iter</code>, devolve o melhor, repassa o feedback</td><td>Falso roteirizado por notas [4, 7, 9] e [3, 6, 5]</td></tr>
+</tbody></table></div>
+<p>Medir paralelismo pelo relógio parece frágil, mas não é, se as margens forem folgadas: seis chamadas de 0,2 s levam 1,2 s em sequência e cerca de 0,2 s em paralelo, e um limite de 0,6 s distingue as duas com sobra. O contador <code>pico</code> é determinístico: só passa de 3 se o limite de 3 não for respeitado.</p>
+<div class="box alerta">Estes testes provam a <strong>lógica</strong> do padrão, e não a <strong>qualidade</strong> das respostas. Se o roteador acerta a rota, se o avaliador dá notas coerentes e se a votação chega ao resultado do modelo maior são perguntas sobre o LLM, respondidas com exemplos rotulados e o modelo real (Aulas 5.1 e 5.2). Separe as camadas: a lógica se testa de graça a cada mudança; a qualidade se mede de vez em quando, com custo.</div>
+
+<h2 id="s-compor">11. Compondo os padrões: a rotina diária da Loja Aurora</h2>
+<p>Como cada padrão é uma função, compor é chamar funções. A rotina diária de um relatório de vendas, por exemplo, combina três coisas com um pedaço de SQL:</p>
+<ol>
+<li><strong>SQL determinístico</strong> (zero chamadas): as vendas do dia por região, calculadas pelo banco, com os números já conferidos;</li>
+<li><strong>Paralelização por seções:</strong> uma narração curta por região (5 regiões, 5 chamadas ao mesmo tempo);</li>
+<li><strong>Avaliador-otimizador:</strong> uma síntese executiva das 5 narrações, avaliada contra critérios, com até 2 iterações.</li>
+</ol>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a conta da rotina diária</span>
+<div class="tbl"><table><thead><tr><th>Etapa</th><th class="n">Chamadas</th><th class="n">Entrada</th><th class="n">Saída</th><th class="n">Latência</th></tr></thead><tbody>
+<tr><td>SQL (banco)</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0,1 s</td></tr>
+<tr><td>5 narrações em paralelo (700 in, 120 out cada)</td><td class="n">5</td><td class="n">3.500</td><td class="n">600</td><td class="n">2,51 s</td></tr>
+<tr><td>Iteração 1: gerar síntese (900 in, 200 out) e avaliar (1.100 in, 40 out)</td><td class="n">2</td><td class="n">2.000</td><td class="n">240</td><td class="n">3,66 + 1,37 = 5,03 s</td></tr>
+<tr><td>Iteração 2: refazer (1.240 in, 200 out) e avaliar (1.100 in, 40 out)</td><td class="n">2</td><td class="n">2.340</td><td class="n">240</td><td class="n">5,03 s</td></tr>
+<tr><td></td><td class="n"><strong>9</strong></td><td class="n"><strong>7.840</strong></td><td class="n"><strong>1.080</strong></td><td class="n"><strong>12,67 s</strong></td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · custo e o valor de paralelizar</span>
+<span>Haiku 5.5:  (7.840 × 0,10 + 1.080 × 0,50) / 1.000.000 = US$ 0,001324</span>
+<span>Sonnet 5.5: (7.840 × 2    + 1.080 × 10)   / 1.000.000 = US$ 0,02648</span>
+<span>latência com as narrações em paralelo:    0,1 + 2,51 + 5,03 + 5,03 = 12,67 s</span>
+<span>latência com as narrações em sequência:   0,1 + 5 × 2,51 + 5,03 + 5,03 = 22,73 s</span>
+<span>se a síntese for aprovada de primeira (7 chamadas): 7,64 s e US$ 0,00097 no Haiku</span>
+</div>
+</div>
+<p>Três coisas se aprendem com a tabela. A paralelização economiza 10 s dos 22,7 s, e não custa um token a mais. O avaliador-otimizador domina o tempo (10 dos 12,7 s): é ali que vale limitar as iterações. E o SQL, que é a parte que precisa ser exata, não passa por LLM nenhum: os números chegam conferidos ao texto, e o modelo só escreve em torno deles. É o princípio que a Aula 10.7 leva às narrativas executivas: o exato vem do código, e o LLM redige.</p>
+
+<h2 id="s-confiabilidade">12. Confiabilidade: gates e o erro composto</h2>
+<p>Na Aula 2.1 você viu que, numa cadeia de <em>n</em> passos que acertam com probabilidade <em>p</em> cada, a chance de acertar todos é p elevado a n, e que os erros silenciosos são os que fazem mal. Num workflow, a sua arma contra isso é o gate: ele transforma um erro silencioso em uma falha visível, que você trata (nova tentativa, fila para um humano, alerta). Veja a conta com uma cadeia de 4 etapas, cada uma acertando 95% das vezes:</p>
+<div class="conta"><span class="rot">A conta · erro silencioso com e sem gate (n = 4, p = 0,95)</span>
+<span>sem gate: acerta tudo com 0,95⁴ = 0,815; erro silencioso = 1 − 0,815 = 18,5%</span>
+<span>com um gate que reprova 80% dos erros de cada etapa:</span>
+<span>  erro silencioso por etapa: 0,05 × 0,20 = 0,01  →  1 − 0,99⁴ = 3,9%</span>
+<span>  falha visível por etapa:   0,05 × 0,80 = 0,04  →  1 − 0,96⁴ = 15,1%</span>
+<span>n = 3: silencioso cai de 14,3% para 3,0%    n = 5: de 22,6% para 4,9%</span>
+</div>
+<p>O gate não conserta nada: ele troca 18,5% de erros que ninguém vê por 3,9% de erros que ninguém vê e 15,1% de falhas que o sistema vê e pode tratar. Com uma nova tentativa depois de cada reprovação, boa parte das falhas visíveis vira acerto, ao custo de uma chamada a mais em alguns casos (seção 3).</p>
+<p>Onde colocar os gates, por ordem de valor:</p>
+<ul>
+<li><strong>Depois de uma extração:</strong> JSON válido, tipos certos, valores em faixas plausíveis;</li>
+<li><strong>Depois de gerar SQL:</strong> a consulta executa, devolve linhas, e o total bate com uma conferência independente (Aula 10.2);</li>
+<li><strong>Antes de uma ação irreversível:</strong> enviar e-mail, gravar numa tabela de produção, acionar um pagamento (Aula 4.6: humano no circuito);</li>
+<li><strong>Na saída final:</strong> a mensagem cita só números que estão no resultado do banco (Aula 10.7).</li>
+</ul>
+
+<h2 id="s-armadilhas">13. Armadilhas comuns</h2>
+<div class="tbl"><table><thead><tr><th>Armadilha</th><th>Sintoma</th><th>Correção</th></tr></thead><tbody>
+<tr><td><code>str.format</code> num prompt com JSON de exemplo</td><td><code>KeyError</code> na primeira chamada</td><td><code>str.replace</code> no marcador</td></tr>
+<tr><td><code>await</code> dentro de um <code>for</code></td><td>O "paralelo" leva o mesmo tempo do sequencial</td><td><code>asyncio.gather</code>, e um teste de tempo</td></tr>
+<tr><td>Paralelizar sem limite</td><td>Erros de limite de taxa (429) e máquina travada</td><td><code>Semaphore</code> e nova tentativa com espera</td></tr>
+<tr><td>Uma falha derruba o lote</td><td>7 resumos prontos e uma exceção, e nada é devolvido</td><td>Capturar a exceção por item e devolver <code>ok: False</code></td></tr>
+<tr><td>Roteador sem rota padrão</td><td>Resposta estranha do classificador vira erro</td><td>Rota padrão obrigatória; normalizar a resposta</td></tr>
+<tr><td>Votar com o mesmo prompt e esperar diversidade</td><td>Os três votos erram juntos</td><td>Prompts ou modelos diferentes; medir o ganho</td></tr>
+<tr><td>Avaliador que sempre aprova</td><td>O ciclo termina na 1ª iteração e a qualidade não sobe</td><td>Critérios verificáveis; avaliador objetivo; conjunto de notas conhecidas</td></tr>
+<tr><td>Devolver o último rascunho</td><td>A saída é pior que uma versão anterior</td><td>Devolver o de maior nota</td></tr>
+<tr><td>Ciclo sem <code>max_iter</code></td><td>Chamadas sem fim quando o avaliador nunca aprova</td><td>Limite de iterações e parada sem progresso</td></tr>
+<tr><td>Orquestrador sem teto</td><td>O modelo planeja 30 trabalhadores</td><td>Máximo de subtarefas no código e validação do plano</td></tr>
+</tbody></table></div>
+<p>Há uma armadilha de processo: escolher um padrão complexo por ele parecer sofisticado. Se um encadeamento de duas etapas resolve, não há razão para um orquestrador: cada chamada a mais é custo, latência e um ponto a mais de erro.</p>
+
+<h2 id="s-dados">14. O que isso muda para quem constrói agentes de dados</h2>
+<ul>
+<li><strong>A rotina recorrente é workflow.</strong> O relatório de toda segunda-feira, a conferência diária de pedidos, a entrada de chamados: o caminho é conhecido, e é melhor ter etapas testáveis, contas fechadas e gates do que um agente que decide tudo de novo todo dia. A Aula 10.1 chama isso de automação determinística, e a 10.3 mostra como pôr etapas agênticas dentro dela;</li>
+<li><strong>Cada padrão tem um lugar nos módulos seguintes.</strong> O roteamento volta na Aula 4.7; o orquestrador-trabalhadores, a paralelização e o avaliador-otimizador, na Aula 4.5 (sistemas multiagente); o estado e o humano no circuito, na 4.6;</li>
+<li><strong>O gate é o contrato entre as etapas.</strong> Em engenharia de dados, você já conhece a ideia: contratos, testes de qualidade e quarentena (Aula 6.5). Um gate entre duas etapas de LLM é o mesmo que um teste de qualidade entre duas tabelas;</li>
+<li><strong>Medir antes de otimizar.</strong> A conta dá uma estimativa; o log de chamadas dá o real. Sem o registro de cada chamada (como o <code>lab.padroes_chamadas</code>), não há como saber para onde vão o tempo e o dinheiro, nem comparar um workflow com um agente (Aulas 5.2 e 5.5);</li>
+<li><strong>O exato é do código.</strong> Totais, filtros, datas e comparações vão para SQL e funções; o LLM classifica, extrai, resume e redige. Quase todo workflow bom de dados tem essa divisão.</li>
+</ul>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. Use a régua da seção 2 (0,8 s até o primeiro token e 70 tokens por segundo; Haiku 5.5 a US$ 0,10 e 0,50, Sonnet 5.5 a US$ 2 e 10 por milhão).</p>
+<div class="exemplo"><span class="rot">Exercício 1 · latência e custo de uma cadeia</span>
+<p>Uma cadeia tem 4 etapas, com (entrada, saída) em tokens: (300, 50), (350, 70), (400, 60) e (450, 100). Qual é a latência total e o custo por execução no Haiku e no Sonnet?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>latências: 0,8 + 50/70 = 1,51 · 0,8 + 70/70 = 1,80 · 0,8 + 60/70 = 1,66 · 0,8 + 100/70 = 2,23</span>
+<span>total: 1,51 + 1,80 + 1,66 + 2,23 = 7,20 s (as etapas dependem uma da outra)</span>
+<span>tokens: 1.500 de entrada e 280 de saída</span>
+<span>Haiku:  (1.500 × 0,10 + 280 × 0,50) / 1.000.000 = US$ 0,00029</span>
+<span>Sonnet: (1.500 × 2    + 280 × 10)   / 1.000.000 = US$ 0,0058</span></div>
+<p>Quatro chamadas, 7,2 s. Paralelizar não é possível: cada etapa usa a saída da anterior. O que se pode fazer é encurtar as saídas intermediárias e mandar as etapas fáceis para o Haiku.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · paralelização com limite</span>
+<p>Doze ocorrências, 3,0 s por chamada. Qual é o tempo com limite de 1, 4, 6 e 12 simultâneas? E se uma das 12 chamadas levar 10 s, com limite 12?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>tempo ≈ teto(12 / m) × 3,0</span>
+<span>m = 1: 12 rodadas → 36 s · m = 4: 3 rodadas → 9 s · m = 6: 2 rodadas → 6 s · m = 12: 1 rodada → 3 s</span></div>
+<p>Com limite 12 e uma chamada de 10 s, o tempo é de 10 s: o fim da rodada é definido pela mais lenta. Em lotes grandes, uma chamada travada segura tudo, e por isso se usa um tempo máximo por chamada (<code>asyncio.wait_for</code>) com nova tentativa.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · a partir de que fração o roteamento compensa</span>
+<p>Com os números da seção 4 (100 mil chamados; US$ 270 tudo no Sonnet; US$ 3,25 de classificador; US$ 0,000135 por chamado no Haiku; US$ 0,0027 no Sonnet), qual fração f de chamados simples dá uma economia de pelo menos 40%?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>custo(f) = 3,25 + 100.000 × f × 0,000135 + 100.000 × (1 − f) × 0,0027</span>
+<span>         = 3,25 + 13,5 f + 270 − 270 f = 273,25 − 256,5 f</span>
+<span>economia de 40% → custo ≤ 0,6 × 270 = 162  →  273,25 − 256,5 f ≤ 162  →  f ≥ 0,4337</span></div>
+<p>Pelo menos 43,4% dos chamados precisam ser simples. Conferindo: com f = 0,4, o custo é US$ 170,65 (economia de 36,8%); com f = 0,4337, US$ 162,01. Antes de construir o roteador, meça numa amostra rotulada quanto dos chamados reais é "simples" de verdade.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · votos que não ajudam</span>
+<p>Um classificador acerta 70% das vezes por voto. Qual é a chance de a maioria de 3 votos acertar, e de 5? E se ele acertasse 45%? O que isso diz sobre votar?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>p = 0,70, n = 3: 3 × 0,7² × 0,3 + 0,7³ = 0,441 + 0,343 = 0,784</span>
+<span>p = 0,70, n = 5: 10 × 0,7³ × 0,3² + 5 × 0,7⁴ × 0,3 + 0,7⁵ = 0,3087 + 0,3602 + 0,1681 = 0,837</span>
+<span>p = 0,45, n = 3: 3 × 0,45² × 0,55 + 0,45³ = 0,3341 + 0,0911 = 0,425      (n = 5: 0,407)</span></div>
+<p>Com 70%, votar sobe para 78% (3 votos) e 84% (5 votos), com ganhos decrescentes. Com 45%, votar piora: 42,5% e 40,7%. Votar só ajuda quando cada voto acerta mais da metade das vezes, e só na medida em que os erros forem independentes, o que o mesmo prompt no mesmo modelo não garante. A conta é o ponto de partida; o teste com dados reais é a resposta.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · iterações esperadas do avaliador</span>
+<p>Um avaliador-otimizador aprova um rascunho com probabilidade 0,4 em cada iteração, com no máximo 3 iterações. Quantas iterações e quantas chamadas se esperam? Qual é a chance de terminar sem aprovação?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>para na 1ª: 0,4 · na 2ª: 0,6 × 0,4 = 0,24 · vai à 3ª: 0,6 × 0,6 = 0,36</span>
+<span>E[iterações] = 1 × 0,4 + 2 × 0,24 + 3 × 0,36 = 0,4 + 0,48 + 1,08 = 1,96</span>
+<span>E[chamadas] = 2 × 1,96 = 3,92</span>
+<span>sem aprovação: 0,6³ = 0,216</span></div>
+<p>Cerca de 4 chamadas por tarefa, e em 21,6% dos casos o ciclo esgota as 3 iterações sem aprovar. Nesses casos, o sistema devolve o melhor rascunho e deve marcar a saída como "não aprovada" (o campo <code>aprovado</code> do lab), para que um humano ou uma etapa seguinte decida o que fazer. Se a taxa de não aprovação for alta demais, o problema costuma estar no gerador ou nos critérios, e não no número de iterações.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · escolha o padrão</span>
+<p>Para cada caso, escolha entre chamada única, encadeamento, roteamento, paralelização, orquestrador-trabalhadores, avaliador-otimizador ou agente: (a) todo dia, ler 5 planilhas de filiais, calcular totais e escrever um parágrafo por filial; (b) responder a perguntas livres do time comercial sobre qualquer tabela do banco; (c) revisar um contrato em busca de cláusulas de risco, com mais confiança.</p>
+<details><summary>Resposta</summary>
+<p>(a) Paralelização por seções: as 5 filiais são independentes e o número é fixo. Os totais saem de SQL, e o LLM só escreve o parágrafo. (b) Agente: as perguntas são abertas, o número de consultas é imprevisível e cada resultado orienta o próximo; com ferramentas de leitura, limite de turnos e log (Aula 2.1). (c) Paralelização por votação: vários prompts com perspectivas diferentes (prazo, multa, rescisão) e a união dos riscos apontados, com revisão humana. É o exemplo de revisão de código do artigo, aplicado a um contrato (Aula 6.4).</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um <strong>workflow</strong> é um sistema em que o seu código decide a ordem dos passos; num <strong>agente</strong>, quem decide é o modelo. A regra do artigo da Anthropic: chamada única primeiro, depois workflow, depois agente;</li>
+<li>Cinco padrões: <strong>encadeamento</strong> (saída vira entrada, com gates), <strong>roteamento</strong> (classificar e tratar), <strong>paralelização</strong> (seções e votação), <strong>orquestrador-trabalhadores</strong> (subtarefas decididas na hora) e <strong>avaliador-otimizador</strong> (gerar, criticar, refazer);</li>
+<li>A régua de qualquer workflow: chamadas, profundidade, tokens por modelo e o efeito de um erro. <strong>Em sequência, as latências somam; em paralelo, vale a maior; o custo sempre soma</strong>;</li>
+<li>O <strong>gate</strong> (verificação por código entre etapas) transforma erro silencioso em falha visível e custa zero chamadas; prefira-o ao gate de LLM;</li>
+<li>No <strong>roteamento</strong>, o classificador é a peça mais barata, com rota padrão e acurácia medida; errar para o modelo mais forte sai mais barato que errar para o mais fraco;</li>
+<li>Na <strong>paralelização</strong>, o tempo é teto(n / m) × L, com <code>asyncio.gather</code> e <code>Semaphore</code>; a votação só ajuda se cada voto acerta mais de 50% e os erros forem diferentes;</li>
+<li>No <strong>orquestrador</strong>, ponha teto nos trabalhadores e valide o plano; sistemas multiagente gastam cerca de 15 vezes os tokens de um chat (Anthropic) e só valem para tarefas de valor alto;</li>
+<li>No <strong>avaliador-otimizador</strong>, use critérios verificáveis, pare no limiar ou em <code>max_iter</code> e devolva o melhor rascunho, e não o último;</li>
+<li>Com o <strong>LLM injetado</strong>, a lógica dos padrões se testa sem gastar nada; a qualidade das respostas se mede à parte, com dados;</li>
+<li>Em dados, o exato é do código (SQL e funções) e o LLM classifica, extrai, resume e redige. A rotina recorrente é workflow; o agente fica para o caminho que não dá para escrever antes.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Workflow</td><td>LLMs e ferramentas orquestrados por caminhos de código predefinidos</td></tr>
+<tr><td>Encadeamento (<em>prompt chaining</em>)</td><td>Sequência de chamadas em que cada uma processa a saída da anterior</td></tr>
+<tr><td>Gate</td><td>Verificação feita por código entre duas etapas; reprovando, a cadeia para</td></tr>
+<tr><td>Roteamento (<em>routing</em>)</td><td>Classificar a entrada e enviá-la para um tratamento especializado</td></tr>
+<tr><td>Paralelização por seções (<em>sectioning</em>)</td><td>Subtarefas independentes executadas ao mesmo tempo</td></tr>
+<tr><td>Votação (<em>voting</em>)</td><td>A mesma tarefa executada várias vezes e decidida por maioria</td></tr>
+<tr><td>Orquestrador-trabalhadores</td><td>Um LLM central decompõe a tarefa na hora, delega e sintetiza</td></tr>
+<tr><td>Avaliador-otimizador</td><td>Um LLM gera, outro avalia e dá feedback, num ciclo com parada</td></tr>
+<tr><td>Corrotina</td><td>Função <code>async def</code> que pode ser pausada em um <code>await</code></td></tr>
+<tr><td><code>asyncio.gather</code></td><td>Roda várias corrotinas juntas e devolve os resultados na ordem em que foram passadas</td></tr>
+<tr><td><code>Semaphore</code></td><td>Porteiro que limita quantas corrotinas entram ao mesmo tempo numa região</td></tr>
+<tr><td>LLM falso</td><td>Objeto determinístico no lugar do modelo, para testar a lógica sem custo</td></tr>
+</tbody></table></div>

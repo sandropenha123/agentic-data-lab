@@ -1,0 +1,3695 @@
+{
+ "id": "2-2",
+ "modulo": "2",
+ "titulo": "Workflows e padrões de agentes",
+ "horas": 3,
+ "objetivos": [
+  "Distinguir chamada única, workflow e agente, e escolher o mais simples que resolve",
+  "Explicar os cinco padrões de workflow (encadeamento, roteamento, paralelização, orquestrador-trabalhadores e avaliador-otimizador) com um exemplo de dados para cada",
+  "Calcular chamadas, latência e custo de cada padrão, incluindo rodadas com limite de simultâneas e iterações esperadas",
+  "Implementar os padrões em Python com o LLM injetado, asyncio, gates e paradas, e testá-los sem chamar o modelo",
+  "Medir os padrões com o Haiku e decidir entre workflow e agente em casos de dados"
+ ],
+ "video": {
+  "cenas": [
+   {
+    "titulo": "O trem e o táxi",
+    "beats": [
+     {
+      "fala": "Imagine dois jeitos de atravessar uma cidade. No trem, a rota está decidida antes da partida. No táxi, o motorista decide em cada esquina. Sistemas com LLM se dividem assim.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 200,
+        "txt": "trem",
+        "tam": 42,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "linha",
+        "de": [
+         80,
+         262
+        ],
+        "para": [
+         520,
+         262
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         80,
+         292
+        ],
+        "para": [
+         520,
+         292
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         110,
+         252
+        ],
+        "para": [
+         110,
+         302
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "linha",
+        "de": [
+         200,
+         252
+        ],
+        "para": [
+         200,
+         302
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "linha",
+        "de": [
+         290,
+         252
+        ],
+        "para": [
+         290,
+         302
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "linha",
+        "de": [
+         380,
+         252
+        ],
+        "para": [
+         380,
+         302
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "linha",
+        "de": [
+         470,
+         252
+        ],
+        "para": [
+         470,
+         302
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 960,
+        "y": 200,
+        "txt": "táxi",
+        "tam": 42,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "linha",
+        "de": [
+         720,
+         300
+        ],
+        "para": [
+         800,
+         235
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         800,
+         235
+        ],
+        "para": [
+         890,
+         310
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         890,
+         310
+        ],
+        "para": [
+         990,
+         240
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         990,
+         240
+        ],
+        "para": [
+         1080,
+         300
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         1080,
+         300
+        ],
+        "para": [
+         1190,
+         245
+        ],
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "A Anthropic chama de workflow o sistema em que o seu código define o caminho, com o modelo trabalhando em algumas paradas. É o trem: previsível e fácil de testar.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 340,
+        "w": 440,
+        "h": 76,
+        "rot": "workflow: o código decide",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 462,
+        "txt": "previsível e testável",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Já o agente é o táxi. O próprio modelo decide, a cada turno, o que fazer em seguida, como no loop da aula dois ponto um. Chega onde o trilho não chega, com preço e tempo variáveis.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 740,
+        "y": 340,
+        "w": 440,
+        "h": 76,
+        "rot": "agente: o modelo decide",
+        "tam": 32,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 960,
+        "y": 462,
+        "txt": "flexível, custo variável",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Antes dos dois existe o ponto de partida: uma chamada só, com um bom pedido. O conselho da Anthropic é procurar a solução mais simples e só subir quando precisar.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         80,
+         575
+        ],
+        "para": [
+         1200,
+         575
+        ]
+       },
+       {
+        "t": "circulo",
+        "x": 200,
+        "y": 575,
+        "d": 22,
+        "cor": "verde",
+        "preench": true
+       },
+       {
+        "t": "circulo",
+        "x": 640,
+        "y": 575,
+        "d": 22,
+        "cor": "azul",
+        "preench": true
+       },
+       {
+        "t": "circulo",
+        "x": 1060,
+        "y": 575,
+        "d": 22,
+        "cor": "laranja",
+        "preench": true
+       },
+       {
+        "t": "texto",
+        "x": 200,
+        "y": 625,
+        "txt": "uma chamada",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 625,
+        "txt": "workflow",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1060,
+        "y": 625,
+        "txt": "agente",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Cada passo para a direita troca previsibilidade, tempo e dinheiro por flexibilidade. Aqui você conhece cinco desenhos de workflow, com a conta de cada um.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 535,
+        "txt": "mais flexível, mais caro, menos previsível",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 685,
+        "txt": "suba só quando precisar",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Antes da obra, a trena",
+    "beats": [
+     {
+      "fala": "Antes de levantar uma parede, o pedreiro mede. Antes de montar um workflow, pergunte: quantas chamadas, quantas em fila, quantos tokens de cada modelo e o que acontece num erro.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 160,
+        "w": 1120,
+        "h": 44,
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         120,
+         160
+        ],
+        "para": [
+         120,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         200,
+         160
+        ],
+        "para": [
+         200,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         280,
+         160
+        ],
+        "para": [
+         280,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         360,
+         160
+        ],
+        "para": [
+         360,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         440,
+         160
+        ],
+        "para": [
+         440,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         520,
+         160
+        ],
+        "para": [
+         520,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         600,
+         160
+        ],
+        "para": [
+         600,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         680,
+         160
+        ],
+        "para": [
+         680,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         760,
+         160
+        ],
+        "para": [
+         760,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         840,
+         160
+        ],
+        "para": [
+         840,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         920,
+         160
+        ],
+        "para": [
+         920,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         1000,
+         160
+        ],
+        "para": [
+         1000,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         1080,
+         160
+        ],
+        "para": [
+         1080,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "linha",
+        "de": [
+         1160,
+         160
+        ],
+        "para": [
+         1160,
+         184
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "lista",
+        "x": 80,
+        "y": 275,
+        "itens": [
+         "quantas chamadas?",
+         "quantas em fila?",
+         "quantos tokens, de qual modelo?",
+         "o que acontece num erro?"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Para o tempo, use a régua da aula um ponto quatro: a espera pelo primeiro token mais a saída dividida pela velocidade. Vamos supor zero vírgula oito segundo e setenta tokens por segundo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 660,
+        "y": 245,
+        "w": 560,
+        "h": 90,
+        "rot": "tempo = 0,8 + saída ÷ 70",
+        "tam": 36,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 370,
+        "txt": "valores ilustrativos: meça os seus",
+        "tam": 24,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Com mil tokens de entrada e duzentos de saída, a chamada leva uns três segundos e sete décimos. Quase tudo vem da saída. Uma classificação de uma palavra sai em menos de um segundo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 430,
+        "txt": "200 tokens de saída: 3,66 s",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 480,
+        "txt": "5 tokens (um rótulo): 0,87 s",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O custo é token vezes preço. Nessa chamada, o Haiku sai por dois centésimos de centavo de dólar, e o Sonnet, por vinte vezes isso.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 520,
+        "txt": "Haiku 5.5:  US$ 0,0002",
+        "tam": 34,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 575,
+        "txt": "Sonnet 5.5: US$ 0,0040",
+        "tam": 34,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 550,
+        "txt": "20 ×",
+        "tam": 48,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       },
+       {
+        "t": "elipse",
+        "x": 640,
+        "y": 535,
+        "w": 170,
+        "h": 100,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Um último item da trena: quando ninguém está esperando a resposta, o processamento em lote faz o mesmo trabalho pela metade do preço.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "relogio",
+        "x": 300,
+        "y": 650,
+        "s": 0.6,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 360,
+        "y": 662,
+        "txt": "ninguém esperando? lote: metade do preço",
+        "tam": 32,
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Somar ou pegar o maior?",
+    "beats": [
+     {
+      "fala": "Pense numa cozinha. Com uma boca de fogão, três panelas de três minutos levam nove. Com três bocas, ficam prontas em três. O gás gasto é o mesmo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 215,
+        "txt": "em fila",
+        "tam": 36,
+        "fonte": "tit"
+       },
+       {
+        "t": "caixa",
+        "x": 300,
+        "y": 175,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30
+       },
+       {
+        "t": "caixa",
+        "x": 500,
+        "y": 175,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30
+       },
+       {
+        "t": "caixa",
+        "x": 700,
+        "y": 175,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 218,
+        "txt": "total: 9 min",
+        "tam": 38,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 385,
+        "txt": "juntas",
+        "tam": 36,
+        "fonte": "tit"
+       },
+       {
+        "t": "caixa",
+        "x": 300,
+        "y": 280,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 300,
+        "y": 350,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 300,
+        "y": 420,
+        "w": 190,
+        "h": 60,
+        "rot": "3 min",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 540,
+        "y": 392,
+        "txt": "total: 3 min",
+        "tam": 38,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Essa é a regra da aula. Em sequência, os tempos das chamadas se somam. Em paralelo, vale o tempo da mais lenta. O custo em tokens soma sempre.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 565,
+        "txt": "em sequência: os tempos somam",
+        "tam": 32
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 620,
+        "txt": "em paralelo: vale o mais lento",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 595,
+        "txt": "custo: soma sempre",
+        "tam": 36,
+        "anc": "meio",
+        "cor": "laranja"
+       },
+       {
+        "t": "elipse",
+        "x": 900,
+        "y": 583,
+        "w": 360,
+        "h": 90,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Por isso, paralelizar compra tempo, e nunca compra dinheiro. Se a conta está alta, o caminho é modelo menor, saída mais curta, cache ou lote, e não mais tarefas ao mesmo tempo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 685,
+        "txt": "paralelo compra tempo, não dinheiro",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Com essa régua na mão, vamos percorrer os cinco desenhos: encadear, rotear, paralelizar, orquestrar e avaliar. Começamos pelo mais simples.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 850,
+        "y": 300,
+        "txt": "cinco desenhos:",
+        "tam": 32,
+        "fonte": "tit"
+       },
+       {
+        "t": "lista",
+        "x": 850,
+        "y": 345,
+        "itens": [
+         "encadear",
+         "rotear",
+         "paralelizar",
+         "orquestrar",
+         "avaliar"
+        ],
+        "tam": 28,
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A linha de montagem",
+    "beats": [
+     {
+      "fala": "O primeiro desenho é o encadeamento. Imagine uma linha de montagem: cada estação recebe a peça da anterior, faz uma tarefa e passa adiante. A peça aqui é uma ocorrência de entrega.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 100,
+        "y": 320,
+        "s": 1.0
+       },
+       {
+        "t": "texto",
+        "x": 100,
+        "y": 405,
+        "txt": "ocorrência",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "caixa",
+        "x": 240,
+        "y": 270,
+        "w": 220,
+        "h": 100,
+        "rot": "1. extrair",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 580,
+        "y": 270,
+        "w": 220,
+        "h": 100,
+        "rot": "2. gravidade",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 920,
+        "y": 270,
+        "w": 220,
+        "h": 100,
+        "rot": "3. mensagem",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "seta",
+        "de": [
+         150,
+         320
+        ],
+        "para": [
+         235,
+         320
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         465,
+         320
+        ],
+        "para": [
+         575,
+         320
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         805,
+         320
+        ],
+        "para": [
+         915,
+         320
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         60,
+         420
+        ],
+        "para": [
+         1220,
+         420
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "circulo",
+        "x": 200,
+        "y": 438,
+        "d": 30,
+        "cor": "cinza"
+       },
+       {
+        "t": "circulo",
+        "x": 520,
+        "y": 438,
+        "d": 30,
+        "cor": "cinza"
+       },
+       {
+        "t": "circulo",
+        "x": 860,
+        "y": 438,
+        "d": 30,
+        "cor": "cinza"
+       },
+       {
+        "t": "circulo",
+        "x": 1180,
+        "y": 438,
+        "d": 30,
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Na primeira estação, o modelo transforma o texto num JSON com pedido, cliente, problema e valor. Na segunda, dá uma gravidade de um a cinco. Na terceira, escreve a mensagem ao cliente.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 350,
+        "y": 495,
+        "txt": "JSON com 4 chaves",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 690,
+        "y": 495,
+        "txt": "nota de 1 a 5",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 1030,
+        "y": 495,
+        "txt": "duas frases",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Por que não pedir tudo de uma vez? Porque extrair pede fidelidade, julgar pede critério e escrever pede tom. Com uma tarefa por chamada, cada uma fica mais fácil de acertar e de testar.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 350,
+        "y": 550,
+        "txt": "fidelidade",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 690,
+        "y": 550,
+        "txt": "critério",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 1030,
+        "y": 550,
+        "txt": "tom",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Entre as estações mora o detalhe mais importante, o portão, que o artigo chama de gate: uma verificação feita por código. O JSON é válido? A gravidade está na faixa?",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "cadeado",
+        "x": 520,
+        "y": 225,
+        "s": 0.7,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 520,
+        "y": 175,
+        "txt": "gate",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "icone",
+        "nome": "cadeado",
+        "x": 860,
+        "y": 225,
+        "s": 0.7,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 860,
+        "y": 175,
+        "txt": "gate",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Se o portão reprova, a cadeia para ali. As estações seguintes nem são chamadas, o que economiza dinheiro, e o erro não vira uma mensagem errada na caixa de um cliente.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "xis",
+        "x": 250,
+        "y": 620,
+        "s": 0.8,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 320,
+        "y": 632,
+        "txt": "reprovou: a cadeia para ali, sem novas chamadas",
+        "tam": 32,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 690,
+        "txt": "ganha precisão, paga em tempo",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A nota fiscal da cadeia",
+    "beats": [
+     {
+      "fala": "Vamos somar como numa nota de padaria. A primeira etapa lê trezentos e cinquenta tokens e escreve sessenta. A segunda lê quatrocentos e escreve oitenta. A terceira, um pouco mais.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 165,
+        "w": 650,
+        "h": 440,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 215,
+        "txt": "etapa",
+        "tam": 30,
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 215,
+        "txt": "entra",
+        "tam": 30,
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 450,
+        "y": 215,
+        "txt": "sai",
+        "tam": 30,
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 215,
+        "txt": "tempo",
+        "tam": 30,
+        "fonte": "tit"
+       },
+       {
+        "t": "linha",
+        "de": [
+         80,
+         235
+        ],
+        "para": [
+         690,
+         235
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 290,
+        "txt": "extrair",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 290,
+        "txt": "350",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 450,
+        "y": 290,
+        "txt": "60",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 355,
+        "txt": "gravidade",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 355,
+        "txt": "400",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 450,
+        "y": 355,
+        "txt": "80",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 420,
+        "txt": "mensagem",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 420,
+        "txt": "450",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 450,
+        "y": 420,
+        "txt": "90",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Com a nossa régua, os tempos dão perto de um segundo e sete décimos, um e nove e dois e um. Como uma etapa espera a outra, somamos: quase cinco segundos e sete décimos por ocorrência.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 290,
+        "txt": "1,66 s",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 355,
+        "txt": "1,94 s",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 420,
+        "txt": "2,09 s",
+        "tam": 30
+       },
+       {
+        "t": "linha",
+        "de": [
+         80,
+         455
+        ],
+        "para": [
+         690,
+         455
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 90,
+        "y": 510,
+        "txt": "total",
+        "tam": 34,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 510,
+        "txt": "1.200",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 450,
+        "y": 510,
+        "txt": "230",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 510,
+        "txt": "5,69 s",
+        "tam": 34,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Em dinheiro, dez mil ocorrências custam dois dólares e trinta e cinco centavos no Haiku, ou quarenta e sete dólares no Sonnet. O mesmo desenho, com vinte vezes de diferença.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 760,
+        "y": 195,
+        "txt": "10 mil ocorrências",
+        "tam": 34,
+        "fonte": "tit"
+       },
+       {
+        "t": "caixa",
+        "x": 760,
+        "y": 215,
+        "w": 460,
+        "h": 80,
+        "rot": "no Haiku: US$ 2,35",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 760,
+        "y": 320,
+        "w": 460,
+        "h": 80,
+        "rot": "no Sonnet: US$ 47,00",
+        "tam": 32,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Há um meio-termo: extração e gravidade no Haiku, só a redação no Sonnet. O custo cai para uns quarenta e um por cento do Sonnet puro. Na nossa régua, o tempo nem muda.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 760,
+        "y": 425,
+        "w": 460,
+        "h": 80,
+        "rot": "misto: US$ 19,45",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 990,
+        "y": 550,
+        "txt": "41% do Sonnet puro",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 990,
+        "y": 600,
+        "txt": "meça o tempo real no lab",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 670,
+        "txt": "modelo forte só onde o julgamento pede",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O inspetor da esteira",
+    "beats": [
+     {
+      "fala": "Agora o motivo para gostar dos portões. Em quatro estações que acertam noventa e cinco vezes em cem cada, só uns oitenta e um por cento saem certos. E ninguém vê os errados.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 230,
+        "w": 110,
+        "h": 80,
+        "rot": "95%",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 240,
+        "y": 230,
+        "w": 110,
+        "h": 80,
+        "rot": "95%",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 400,
+        "y": 230,
+        "w": 110,
+        "h": 80,
+        "rot": "95%",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 560,
+        "y": 230,
+        "w": 110,
+        "h": 80,
+        "rot": "95%",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         192,
+         270
+        ],
+        "para": [
+         236,
+         270
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         352,
+         270
+        ],
+        "para": [
+         396,
+         270
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         512,
+         270
+        ],
+        "para": [
+         556,
+         270
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 970,
+        "y": 255,
+        "txt": "0,95⁴ = 81,5% certo",
+        "tam": 36,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 970,
+        "y": 320,
+        "txt": "18,5% de erro silencioso",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Coloque um inspetor depois de cada estação, um que reconhece oitenta por cento dos erros. Agora cada estação deixa passar escondido um por cento, e para, à vista de todos, quatro por cento.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 214,
+        "y": 185,
+        "s": 0.5,
+        "cor": "azul"
+       },
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 374,
+        "y": 185,
+        "s": 0.5,
+        "cor": "azul"
+       },
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 534,
+        "y": 185,
+        "s": 0.5,
+        "cor": "azul"
+       },
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 694,
+        "y": 185,
+        "s": 0.5,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 380,
+        "y": 370,
+        "txt": "por etapa: 1% escondido, 4% visível",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "No fim, o erro silencioso cai de dezoito e meio para perto de quatro por cento. Uns quinze por cento viram falha visível, que dá para tratar.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 100,
+        "y": 450,
+        "w": 360,
+        "h": 160,
+        "valores": [
+         18.5,
+         3.9
+        ],
+        "rotulos": [
+         "sem gate",
+         "com gate"
+        ],
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 201,
+        "y": 435,
+        "txt": "18,5%",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 381,
+        "y": 560,
+        "txt": "3,9%",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 440,
+        "txt": "15,1% viram falha visível",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 495,
+        "txt": "nova tentativa ou fila humana",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "O inspetor não conserta nada. Ele troca um erro que ninguém vê por um alarme que toca. Em engenharia de dados, é o mesmo papel do teste de qualidade entre duas tabelas.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 900,
+        "y": 550,
+        "s": 0.6,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 625,
+        "txt": "gate é teste de qualidade",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "E prefira o inspetor de código: conferir um JSON, uma faixa ou um total contra o banco é exato e não custa chamada. Deixe o modelo julgar só o que o código não consegue.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 685,
+        "txt": "por código: exato e sem chamada",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A central dos correios",
+    "beats": [
+     {
+      "fala": "O segundo desenho é o roteamento. Pense na central dos correios: alguém lê o endereço e joga cada carta no malote certo. Uma chamada só classifica, e a seguinte trata o caso.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 100,
+        "y": 420,
+        "s": 1.0
+       },
+       {
+        "t": "texto",
+        "x": 100,
+        "y": 505,
+        "txt": "ocorrência",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "caixa",
+        "x": 260,
+        "y": 365,
+        "w": 240,
+        "h": 110,
+        "rot": "classificador",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "seta",
+        "de": [
+         150,
+         420
+        ],
+        "para": [
+         255,
+         420
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 820,
+        "y": 175,
+        "w": 300,
+        "h": 85,
+        "rot": "financeiro",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 820,
+        "y": 305,
+        "w": 300,
+        "h": 85,
+        "rot": "logística",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 820,
+        "y": 435,
+        "w": 300,
+        "h": 85,
+        "rot": "produto",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 820,
+        "y": 575,
+        "w": 300,
+        "h": 85,
+        "rot": "outros",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         505,
+         390
+        ],
+        "para": [
+         815,
+         218
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         505,
+         405
+        ],
+        "para": [
+         815,
+         348
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         505,
+         430
+        ],
+        "para": [
+         815,
+         478
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         505,
+         455
+        ],
+        "para": [
+         815,
+         615
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Cobrança em duplicidade vai para o time financeiro. Caminhão atrasado, para o de logística. Cada rota tem um texto curto e focado, que acerta mais que um texto gigante.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 200,
+        "txt": "cobrança dupla: financeiro",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 245,
+        "txt": "caminhão atrasado: logística",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "E o que o classificador não reconhecer? Vai para a rota padrão, o malote de outros, que pode ser uma fila para uma pessoa. Sem ela, uma resposta estranha vira erro.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         590,
+         655
+        ],
+        "para": [
+         810,
+         640
+        ],
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 380,
+        "y": 668,
+        "txt": "rota padrão obrigatória",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Um cuidado prático: modelos respondem com maiúscula, ponto final ou espaço sobrando. Normalize a resposta antes de comparar com o nome das rotas.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 305,
+        "txt": "\"  Logistica.\" vira logistica",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "E o classificador deve ser a peça mais barata: um modelo pequeno que responde uma palavra, ou uma regra simples. Meça o acerto dele com exemplos rotulados.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 380,
+        "y": 535,
+        "txt": "pequeno, uma palavra, medido",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O pedágio do roteador",
+    "beats": [
+     {
+      "fala": "O roteador é um pedágio: você paga um pouco em cada carta para economizar no caminho. São cem mil chamados por mês, com setenta por cento simples o bastante para o modelo pequeno.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 185,
+        "w": 180,
+        "h": 100,
+        "rot": "pedágio",
+        "tam": 34,
+        "cor": "laranja"
+       },
+       {
+        "t": "seta",
+        "de": [
+         265,
+         235
+        ],
+        "para": [
+         380,
+         235
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 620,
+        "y": 245,
+        "txt": "100 mil chamados, 70% simples",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Mandando tudo ao Sonnet, são duzentos e setenta dólares. Roteando, o classificador custa três dólares e vinte e cinco, os simples, nove e quarenta e cinco, e os difíceis, oitenta e um.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 395,
+        "txt": "tudo no Sonnet: US$ 270,00",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 455,
+        "txt": "classificador: US$ 3,25",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 505,
+        "txt": "70 mil no Haiku: US$ 9,45",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 555,
+        "txt": "30 mil no Sonnet: US$ 81,00",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Somando, noventa e três dólares e setenta centavos: uns sessenta e cinco por cento de economia. Mas tudo depende da fração de casos simples, que você mede numa amostra com rótulos.",
+      "desenhar": [
+       {
+        "t": "linha",
+        "de": [
+         80,
+         580
+        ],
+        "para": [
+         520,
+         580
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 635,
+        "txt": "roteado: US$ 93,70 (65% menos)",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "barras",
+        "x": 700,
+        "y": 380,
+        "w": 480,
+        "h": 220,
+        "valores": [
+         17.8,
+         36.8,
+         55.8,
+         74.8
+        ],
+        "rotulos": [
+         "20%",
+         "40%",
+         "60%",
+         "80%"
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 766,
+        "y": 535,
+        "txt": "18%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 886,
+        "y": 480,
+        "txt": "37%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1006,
+        "y": 425,
+        "txt": "56%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1126,
+        "y": 368,
+        "txt": "75%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 672,
+        "txt": "economia por fração de simples",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Se nenhum chamado for simples, o roteamento ainda custa um pouco mais, porque o pedágio continua sendo cobrado. E há o tempo: classificar soma quase um segundo antes do trabalho útil.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 335,
+        "txt": "classificar: mais 0,87 s",
+        "tam": 26,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 1040,
+        "y": 180,
+        "txt": "nenhum simples: +1,2%",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Por fim, os erros do roteador não pesam igual. Um caso difícil no modelo pequeno estraga a resposta. Um caso fácil no modelo grande só custa mais. Na dúvida, mande ao mais forte.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 800,
+        "y": 308,
+        "txt": "na dúvida, o modelo mais forte",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Os caixas do mercado",
+    "beats": [
+     {
+      "fala": "O terceiro desenho é a paralelização. Imagine oito clientes na fila do mercado. Com um caixa só, cada um espera o anterior. Com oito caixas abertos, todos são atendidos ao mesmo tempo.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 150,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 290,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 430,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 570,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 710,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 850,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 990,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 1130,
+        "y": 220,
+        "s": 0.8
+       },
+       {
+        "t": "linha",
+        "de": [
+         90,
+         280
+        ],
+        "para": [
+         1200,
+         280
+        ],
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Na Loja Aurora, são oito ocorrências para resumir, cada uma independente, com chamadas de uns três segundos. Em fila, vinte e quatro segundos. Com as oito juntas, três.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 360,
+        "txt": "1 por vez: 8 rodadas, 24 s",
+        "tam": 34,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 420,
+        "txt": "8 juntas: 1 rodada, 3 s",
+        "tam": 34,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Só que não há caixas infinitos. O provedor limita pedidos e tokens por minuto, e a sua máquina também. Com um limite de quatro ao mesmo tempo, são duas rodadas: seis segundos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 480,
+        "txt": "4 juntas: 2 rodadas, 6 s",
+        "tam": 34,
+        "cor": "laranja"
+       },
+       {
+        "t": "caixa",
+        "x": 660,
+        "y": 325,
+        "w": 540,
+        "h": 95,
+        "rot": "tempo ≈ teto(n ÷ m) × L",
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "O ganho tem teto: o número de itens e a chamada mais lenta. Uma de dez segundos segura a rodada inteira. Em lotes grandes, ponha tempo máximo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 700,
+        "y": 455,
+        "w": 150,
+        "h": 45,
+        "rot": "3 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 700,
+        "y": 510,
+        "w": 150,
+        "h": 45,
+        "rot": "3 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 700,
+        "y": 565,
+        "w": 480,
+        "h": 45,
+        "rot": "10 s",
+        "tam": 28,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 660,
+        "txt": "a mais lenta manda",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "E duas regras de código: o resultado volta na ordem dos itens, e não na ordem de chegada. E a falha de um item é capturada ali mesmo, sem derrubar os outros sete.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 80,
+        "y": 580,
+        "itens": [
+         "resultado na ordem dos itens",
+         "falha isolada em cada item"
+        ],
+        "tam": 30
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Três jurados",
+    "beats": [
+     {
+      "fala": "A outra forma de paralelizar é a votação. Imagine três jurados julgando o mesmo caso ao mesmo tempo. No código, o mesmo pedido vai três vezes, e quem conta os votos é o seu programa.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 180,
+        "y": 220,
+        "s": 0.9
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 380,
+        "y": 220,
+        "s": 0.9
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 580,
+        "y": 220,
+        "s": 0.9
+       },
+       {
+        "t": "texto",
+        "x": 180,
+        "y": 315,
+        "txt": "alta",
+        "tam": 34,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 380,
+        "y": 315,
+        "txt": "alta",
+        "tam": 34,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 580,
+        "y": 315,
+        "txt": "baixa",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "seta",
+        "de": [
+         660,
+         240
+        ],
+        "para": [
+         805,
+         240
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 815,
+        "y": 190,
+        "w": 340,
+        "h": 100,
+        "rot": "maioria: alta",
+        "tam": 36,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Se cada voto acerta oitenta por cento das vezes, e os erros forem independentes, a maioria de três acerta quase noventa. Com cinco votos, uns noventa e quatro. Com sete, quase noventa e sete.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 80,
+        "y": 440,
+        "w": 440,
+        "h": 190,
+        "valores": [
+         80,
+         89.6,
+         94.2,
+         96.7
+        ],
+        "rotulos": [
+         "1",
+         "3",
+         "5",
+         "7"
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 142,
+        "y": 455,
+        "txt": "80%",
+        "tam": 24,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 252,
+        "y": 437,
+        "txt": "90%",
+        "tam": 24,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 362,
+        "y": 427,
+        "txt": "94%",
+        "tam": 24,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 472,
+        "y": 420,
+        "txt": "97%",
+        "tam": 24,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 695,
+        "txt": "número de votos (p = 0,8)",
+        "tam": 24,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Agora o outro lado. Se cada voto acerta só quarenta por cento, a maioria de três acerta uns trinta e cinco: pior que um voto sozinho. A votação amplifica o que o modelo faz bem, e o que faz mal.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 400,
+        "txt": "p = 0,4: maioria cai para 35%",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "E a suposição mais frágil é a independência. O mesmo pedido, no mesmo modelo, tende a errar do mesmo jeito. Para diversificar, mude o texto do pedido, a ordem dos exemplos ou o modelo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 480,
+        "txt": "mesmo pedido, mesmo erro",
+        "tam": 32,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 530,
+        "txt": "varie texto, exemplos ou modelo",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "No bolso, três votos no Haiku saem por quinze por cento de uma única chamada no Sonnet. Só vale se a qualidade empatar, e isso se descobre medindo em exemplos com resposta conhecida.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 615,
+        "txt": "3 votos no Haiku custam",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 660,
+        "txt": "15% de 1 chamada no Sonnet",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O mestre de obras",
+    "beats": [
+     {
+      "fala": "O quarto desenho é o orquestrador com trabalhadores. Pense num mestre de obras que chega ao terreno, olha o problema e só então decide quantos pedreiros precisa e o que cada um fará.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 640,
+        "y": 215,
+        "s": 0.9,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 300,
+        "txt": "mestre de obras: o orquestrador",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Em dados, a pergunta é: por que a margem caiu em março? O orquestrador planeja as frentes: preço, mistura de categorias, volume e custo de entrega. Outra pergunta daria outro plano.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 240,
+        "y": 205,
+        "txt": "por que a margem caiu?",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "laranja"
+       },
+       {
+        "t": "icone",
+        "nome": "balao",
+        "x": 240,
+        "y": 280,
+        "s": 0.8,
+        "cor": "laranja"
+       },
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 420,
+        "w": 250,
+        "h": 85,
+        "rot": "preço",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 370,
+        "y": 420,
+        "w": 250,
+        "h": 85,
+        "rot": "mix",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 660,
+        "y": 420,
+        "w": 250,
+        "h": 85,
+        "rot": "volume",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 950,
+        "y": 420,
+        "w": 250,
+        "h": 85,
+        "rot": "entrega",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         610,
+         315
+        ],
+        "para": [
+         205,
+         415
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         630,
+         315
+        ],
+        "para": [
+         495,
+         415
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         650,
+         315
+        ],
+        "para": [
+         785,
+         415
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         670,
+         315
+        ],
+        "para": [
+         1075,
+         415
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Cada trabalhador recebe um objetivo, um formato de resposta e as suas ferramentas, e trabalha em paralelo com os outros. No fim, um sintetizador junta os achados numa resposta só.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 440,
+        "y": 590,
+        "w": 400,
+        "h": 80,
+        "rot": "sintetizador",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         205,
+         510
+        ],
+        "para": [
+         480,
+         586
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         495,
+         510
+        ],
+        "para": [
+         580,
+         586
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         785,
+         510
+        ],
+        "para": [
+         700,
+         586
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         1075,
+         510
+        ],
+        "para": [
+         800,
+         586
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "A diferença para a paralelização simples é quem decide as partes. Lá, você já sabia que eram oito resumos. Aqui, as subtarefas nascem na hora, escolhidas pelo modelo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1030,
+        "y": 190,
+        "txt": "as partes nascem na hora",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Por isso, todo orquestrador precisa de um teto escrito no código: um máximo de trabalhadores, um orçamento e um portão que confira se o plano veio no formato certo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1030,
+        "y": 250,
+        "txt": "teto: máx. 4 subtarefas",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 1030,
+        "y": 295,
+        "txt": "gate no plano",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A conta da obra",
+    "beats": [
+     {
+      "fala": "Hora da conta. O plano lê quinhentos tokens e escreve cento e vinte: dois segundos e meio. Os quatro trabalhadores correm juntos: pouco menos de quatro segundos. A síntese leva mais uns quatro e meio.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 250,
+        "w": 240,
+        "h": 80,
+        "rot": "plano: 2,51 s",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 350,
+        "y": 170,
+        "w": 360,
+        "h": 52,
+        "rot": "trabalhador: 3,66 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 350,
+        "y": 232,
+        "w": 360,
+        "h": 52,
+        "rot": "trabalhador: 3,66 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 350,
+        "y": 294,
+        "w": 360,
+        "h": 52,
+        "rot": "trabalhador: 3,66 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 350,
+        "y": 356,
+        "w": 360,
+        "h": 52,
+        "rot": "trabalhador: 3,66 s",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 760,
+        "y": 250,
+        "w": 400,
+        "h": 80,
+        "rot": "síntese: 4,37 s",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         302,
+         290
+        ],
+        "para": [
+         346,
+         290
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         714,
+         290
+        ],
+        "para": [
+         756,
+         290
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "No relógio, dez segundos e meio. Se os trabalhadores rodassem um depois do outro, seriam vinte e um e meio. O paralelismo corta o tempo pela metade, sem mudar um token.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 480,
+        "txt": "juntos: 10,54 s",
+        "tam": 40,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 80,
+        "y": 540,
+        "txt": "em fila: 21,52 s",
+        "tam": 36,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "No dinheiro, com tudo no Sonnet, são pouco mais de dois centavos de dólar. Com os trabalhadores no Haiku, e o plano e a síntese no Sonnet, cai para cerca de um terço disso.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 480,
+        "txt": "tudo no Sonnet: US$ 0,0223",
+        "tam": 32
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 540,
+        "txt": "misto: US$ 0,0079 (35%)",
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A Anthropic mediu um sistema de pesquisa assim: superou um agente sozinho em noventa vírgula dois por cento na avaliação interna, gastando cerca de quinze vezes os tokens de uma conversa.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "grafico",
+        "x": 130,
+        "y": 640,
+        "s": 0.7,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 200,
+        "y": 625,
+        "txt": "pesquisa multiagente: +90,2% na avaliação",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 200,
+        "y": 672,
+        "txt": "cerca de 15 vezes os tokens de um chat",
+        "tam": 30,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Só compensa quando a tarefa vale muito e as partes não dependem demais umas das outras. Para uma pergunta simples, seria contratar uma equipe de obra para trocar uma lâmpada.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 1040,
+        "y": 610,
+        "s": 0.7,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1040,
+        "y": 685,
+        "txt": "vale o preço?",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O redator e o editor",
+    "beats": [
+     {
+      "fala": "O quinto desenho é o avaliador com otimizador. Imagine um redator e um editor. Um escreve, o outro dá nota e sugestão, e o redator reescreve. O ciclo repete até o texto passar.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 180,
+        "y": 300,
+        "s": 1.0,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 180,
+        "y": 395,
+        "txt": "redator",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 680,
+        "y": 300,
+        "s": 1.0,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 680,
+        "y": 395,
+        "txt": "editor",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "seta",
+        "de": [
+         250,
+         270
+        ],
+        "para": [
+         620,
+         270
+        ],
+        "rotulo": "rascunho",
+        "curva": -60
+       },
+       {
+        "t": "seta",
+        "de": [
+         620,
+         335
+        ],
+        "para": [
+         250,
+         335
+        ],
+        "rotulo": "nota e sugestão",
+        "curva": -60
+       }
+      ]
+     },
+     {
+      "fala": "Na Loja Aurora, a tarefa é um resumo de até trinta palavras, com dois números e uma ação no fim. Com nota oito ou mais, termina. Abaixo disso, volta com o comentário.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 870,
+        "y": 185,
+        "w": 350,
+        "h": 230,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 1045,
+        "y": 235,
+        "txt": "até 30 palavras",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1045,
+        "y": 285,
+        "txt": "dois números",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1045,
+        "y": 335,
+        "txt": "uma ação",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1045,
+        "y": 390,
+        "txt": "passa com nota 8",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "O ciclo precisa de paradas: aprovou, chegou ao máximo de voltas ou parou de melhorar. Sem isso, um editor exigente demais faz o texto girar para sempre, gastando dinheiro.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 60,
+        "y": 520,
+        "itens": [
+         "aprovado: nota no limiar",
+         "esgotado: máximo de voltas",
+         "sem progresso: nota parada"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "E um detalhe que derruba muita implementação: quando o ciclo esgota, a saída é o rascunho de maior nota, e não o último. A terceira versão pode ter piorado em relação à segunda.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 580,
+        "y": 500,
+        "w": 330,
+        "h": 140,
+        "valores": [
+         3,
+         6,
+         5
+        ],
+        "rotulos": [
+         "v1",
+         "v2",
+         "v3"
+        ],
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 645,
+        "y": 555,
+        "txt": "3",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 755,
+        "y": 485,
+        "txt": "6",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 865,
+        "y": 508,
+        "txt": "5",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "seta",
+        "de": [
+         1000,
+         468
+        ],
+        "para": [
+         792,
+         478
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 1105,
+        "y": 478,
+        "txt": "devolva a v2",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O ciclo é barato em dinheiro e caro em tempo, porque escrever e avaliar acontecem sempre em fila. Três voltas levam uns treze segundos na nossa régua.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1090,
+        "y": 610,
+        "txt": "3 voltas: 12,9 s",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1090,
+        "y": 660,
+        "txt": "custo: fração de centavo",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O dublê de testes",
+    "beats": [
+     {
+      "fala": "Como testar tudo isso sem gastar uma chamada? Como no cinema, com um dublê. Cada padrão recebe o modelo como parâmetro: uma função assíncrona em que entra um texto e sai outro.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 200,
+        "w": 340,
+        "h": 120,
+        "rot": "encadear(..., llm)",
+        "tam": 30
+       },
+       {
+        "t": "caixa",
+        "x": 560,
+        "y": 170,
+        "w": 330,
+        "h": 75,
+        "rot": "Haiku de verdade",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 560,
+        "y": 285,
+        "w": 330,
+        "h": 75,
+        "rot": "dublê: LLM falso",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         405,
+         235
+        ],
+        "para": [
+         555,
+         208
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         405,
+         290
+        ],
+        "para": [
+         555,
+         322
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Nos testes, o dublê responde exatamente o que o roteiro manda, guarda cada pedido recebido e conta quantas chamadas ficaram abertas ao mesmo tempo. Assim a lógica é conferida de graça.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 920,
+        "y": 215,
+        "itens": [
+         "segue o roteiro",
+         "guarda pedidos",
+         "conta o pico"
+        ],
+        "tam": 28,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Atenção ao erro clássico: esperar a resposta dentro de um laço parece paralelo, mas cria uma fila. O certo é lançar todas e juntar com a função gather, da biblioteca asyncio.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 430,
+        "txt": "await dentro do for: 1,2 s",
+        "tam": 32,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 485,
+        "txt": "asyncio.gather: 0,2 s",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 535,
+        "txt": "seis chamadas falsas de 0,2 s",
+        "tam": 24,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Para limitar quantas rodam juntas, usa-se o semáforo do asyncio, um porteiro com poucos crachás: só entra quem pega um, e devolve ao sair.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "cadeado",
+        "x": 700,
+        "y": 460,
+        "s": 0.8,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 760,
+        "y": 455,
+        "txt": "Semaphore(3):",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 760,
+        "y": 500,
+        "txt": "três crachás",
+        "tam": 32,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "E um tropeço comum: um pedido com exemplo de JSON tem chaves de verdade, e a função format quebra. Troque o marcador com replace.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 595,
+        "txt": "exemplo de JSON + format: KeyError",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 645,
+        "txt": "replace no marcador: funciona",
+        "tam": 30,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Lembre que o dublê prova a lógica, e não a qualidade. Se o roteador acerta, ou se o editor é justo, só o modelo real, medido em exemplos rotulados, responde.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 920,
+        "y": 600,
+        "txt": "dublê: testa a lógica",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 920,
+        "y": 650,
+        "txt": "modelo real: mede qualidade",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A estrada das quatro placas",
+    "beats": [
+     {
+      "fala": "Hora de decidir. Imagine uma estrada com quatro placas em sequência. A primeira pergunta: uma chamada resolve? Se resolve, pare ali, com um bom pedido, exemplos e contexto.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 165,
+        "w": 520,
+        "h": 80,
+        "rot": "1. uma chamada resolve?",
+        "tam": 30
+       },
+       {
+        "t": "seta",
+        "de": [
+         605,
+         205
+        ],
+        "para": [
+         750,
+         205
+        ],
+        "rotulo": "sim"
+       },
+       {
+        "t": "texto",
+        "x": 775,
+        "y": 215,
+        "txt": "chamada única",
+        "tam": 34,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "A segunda placa: dá para escrever os passos antes de rodar? Então é workflow, e o formato do problema escolhe o desenho: etapas que dependem, categorias ou partes soltas.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         340,
+         248
+        ],
+        "para": [
+         340,
+         283
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 288,
+        "w": 520,
+        "h": 80,
+        "rot": "2. passos conhecidos antes?",
+        "tam": 30
+       },
+       {
+        "t": "seta",
+        "de": [
+         605,
+         328
+        ],
+        "para": [
+         750,
+         328
+        ],
+        "rotulo": "sim"
+       },
+       {
+        "t": "texto",
+        "x": 775,
+        "y": 322,
+        "txt": "encadear, rotear,\nparalelizar, avaliar",
+        "tam": 30,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A terceira: o número de subtarefas muda conforme a entrada? Aí vale o orquestrador, com teto de trabalhadores e portão no plano.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         340,
+         371
+        ],
+        "para": [
+         340,
+         406
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 411,
+        "w": 520,
+        "h": 80,
+        "rot": "3. nº de partes varia?",
+        "tam": 30
+       },
+       {
+        "t": "seta",
+        "de": [
+         605,
+         451
+        ],
+        "para": [
+         750,
+         451
+        ],
+        "rotulo": "sim"
+       },
+       {
+        "t": "texto",
+        "x": 775,
+        "y": 461,
+        "txt": "orquestrador, com teto",
+        "tam": 34,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Só a última placa leva ao agente: quando o caminho inteiro depende do que cada resultado mostrar. Nesse caso, ferramentas de leitura, limite de turnos e registro de cada chamada.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         340,
+         494
+        ],
+        "para": [
+         340,
+         529
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 534,
+        "w": 520,
+        "h": 80,
+        "rot": "4. caminho depende dos achados?",
+        "tam": 30
+       },
+       {
+        "t": "seta",
+        "de": [
+         605,
+         574
+        ],
+        "para": [
+         750,
+         574
+        ],
+        "rotulo": "sim"
+       },
+       {
+        "t": "texto",
+        "x": 775,
+        "y": 570,
+        "txt": "agente: leitura,\nlimite de turnos e log",
+        "tam": 30,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Na produção, a mistura é comum: uma espinha fixa, com agenda, consultas e validação, e um ou dois trechos em que um agente trabalha com limites.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 685,
+        "txt": "espinha determinística com trechos agênticos",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Mãos à obra",
+    "beats": [
+     {
+      "fala": "No laboratório, você vai escrever cinco funções: encadear, rotear, paralelizar, votar e avaliar com otimização. Todas recebem o modelo como parâmetro.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 80,
+        "y": 220,
+        "itens": [
+         "encadear, com portões",
+         "rotear, com rota padrão",
+         "paralelizar, com limite",
+         "votar, com desempate",
+         "avaliar e otimizar"
+        ],
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Os testes usam o dublê: medem o paralelismo no relógio, conferem o desvio para a rota padrão e verificam se a saída do ciclo é mesmo o melhor rascunho.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "check",
+        "x": 720,
+        "y": 270,
+        "s": 1.0,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 720,
+        "y": 365,
+        "txt": "testes sem modelo",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Depois, as suas funções rodam no Haiku, pela sua assinatura, em até vinte e cinco chamadas sobre ocorrências fictícias, com tempo, tokens e custo registrados.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 1060,
+        "y": 260,
+        "s": 1.0,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 1060,
+        "y": 365,
+        "txt": "até 25 chamadas",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 860,
+        "y": 420,
+        "w": 380,
+        "h": 80,
+        "rot": "tempo, tokens, custo",
+        "tam": 30,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Feche com o relatório: o que cada desenho custou, quanto a paralelização ganhou e qual você escolheria em três casos. Na aula dois ponto três, vem o ecossistema do Claude Code.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 200,
+        "y": 580,
+        "s": 0.9
+       },
+       {
+        "t": "texto",
+        "x": 280,
+        "y": 595,
+        "txt": "RELATORIO.md e depois: corrige a aula 2.2",
+        "tam": 34,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 680,
+        "txt": "próxima: Aula 2.3, o ecossistema",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "leituras": [
+  {
+   "titulo": "Microsoft Learn: padrões de orquestração de agentes de IA",
+   "url": "https://learn.microsoft.com/pt-br/azure/architecture/ai-ml/guide/ai-agent-design-patterns",
+   "idioma": "pt",
+   "nota": "começa pelo nível certo de complexidade e compara padrões sequencial, simultâneo e outros, com quando usar e quando evitar"
+  },
+  {
+   "titulo": "Claude Code: visão geral do Agent SDK",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/overview",
+   "idioma": "pt",
+   "nota": "a biblioteca que o rodar_real.py usa para chamar o Haiku pela sua assinatura"
+  },
+  {
+   "titulo": "Claude Code: subagentes",
+   "url": "https://code.claude.com/docs/pt/sub-agents",
+   "idioma": "pt",
+   "nota": "o mecanismo de orquestrador e trabalhadores com contexto isolado (Aulas 2.3, 4.4 e 4.5)"
+  },
+  {
+   "titulo": "Documentação da API Claude: processamento em lote",
+   "url": "https://platform.claude.com/docs/pt/build-with-claude/batch-processing",
+   "idioma": "pt",
+   "nota": "a alternativa a paralelizar quando ninguém espera a resposta: metade do preço"
+  },
+  {
+   "titulo": "Documentação do Python: corrotinas e tarefas (asyncio)",
+   "url": "https://docs.python.org/pt-br/3/library/asyncio-task.html",
+   "idioma": "pt",
+   "nota": "gather, ordem dos resultados, wait_for e TaskGroup; parte dos títulos está em inglês"
+  },
+  {
+   "titulo": "Anthropic: Building effective agents",
+   "url": "https://www.anthropic.com/engineering/building-effective-agents",
+   "idioma": "en",
+   "nota": "a fonte desta aula: definições de workflow e agente e os cinco padrões; só em inglês"
+  },
+  {
+   "titulo": "Anthropic: How we built our multi-agent research system",
+   "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+   "idioma": "en",
+   "nota": "o orquestrador-trabalhadores num sistema real, com números de custo e lições de delegação"
+  },
+  {
+   "titulo": "claude-cookbooks: padrões de agentes em notebooks",
+   "url": "https://github.com/anthropics/claude-cookbooks/tree/main/patterns/agents",
+   "idioma": "en",
+   "nota": "implementações de referência dos padrões em Python, para comparar com as suas"
+  }
+ ],
+ "quiz": [
+  {
+   "topico": "Latência de uma cadeia",
+   "secao": "s-bloco",
+   "pergunta": "Com a régua da aula (0,8 s até o primeiro token e 70 tokens por segundo), uma cadeia de duas chamadas dependentes escreve 140 tokens na primeira e 70 na segunda. Qual é a latência aproximada?",
+   "opcoes": [
+    "2,8 s, porque vale a chamada mais lenta",
+    "3,0 s, porque só a saída conta: 210 / 70",
+    "4,6 s, porque as latências somam: 2,8 s + 1,8 s",
+    "3,8 s, porque o tempo até o primeiro token é pago uma vez só"
+   ],
+   "correta": 2,
+   "explicacao": "Em sequência as latências somam, e cada chamada paga o seu tempo até o primeiro token: (0,8 + 140/70) + (0,8 + 70/70) = 2,8 + 1,8 = 4,6 s. A maior chamada (2,8 s) só valeria se as duas fossem independentes e rodassem juntas."
+  },
+  {
+   "topico": "Gate no encadeamento",
+   "secao": "s-encadeamento",
+   "pergunta": "Numa cadeia extrair, gravidade, mensagem, a etapa 2 devolve \"gravidade\": 9, e o gate dela exige um inteiro de 1 a 5, sem nova tentativa. O que a função encadear deve fazer?",
+   "opcoes": [
+    "Chamar a etapa 3 e anexar um aviso à mensagem",
+    "Parar na etapa 2, com ok falso e o motivo, depois de 2 chamadas",
+    "Trocar o 9 por 5 e seguir a cadeia",
+    "Voltar à etapa 1 e refazer tudo até o gate aprovar"
+   ],
+   "correta": 1,
+   "explicacao": "O gate reprovou, então a cadeia para ali: foram feitas 2 chamadas, a etapa 3 não é chamada e o resultado informa onde parou e por quê. Consertar o valor em silêncio esconde o erro, e repetir sem limite gasta chamadas sem controle."
+  },
+  {
+   "topico": "Conta do roteamento",
+   "secao": "s-roteamento",
+   "pergunta": "São 10.000 pedidos. O classificador custa US$ 0,0001 por pedido; a rota barata, US$ 0,001; a rota forte, US$ 0,01. Metade dos pedidos é simples. Quanto o roteamento economiza em relação a mandar tudo para a rota forte?",
+   "opcoes": [
+    "50%",
+    "56%",
+    "45%",
+    "44%"
+   ],
+   "correta": 3,
+   "explicacao": "Tudo na rota forte: 10.000 × 0,01 = US$ 100. Roteado: classificador 1 + 5.000 × 0,001 = 5 + 5.000 × 0,01 = 50, total US$ 56. A economia é 1 − 56/100 = 44%. Esquecer o classificador daria 45%, e 56% é o custo que sobra, não a economia."
+  },
+  {
+   "topico": "Erros do roteador",
+   "secao": "s-roteamento",
+   "pergunta": "Um roteador manda chamados fáceis ao Haiku e difíceis ao Sonnet. Em alguns casos o classificador fica em dúvida. Qual é a decisão de projeto mais defensável?",
+   "opcoes": [
+    "Na dúvida, usar a rota forte, e medir a acurácia do classificador num conjunto rotulado",
+    "Na dúvida, usar o Haiku, porque os erros custam menos em dinheiro",
+    "Usar o modelo mais forte também como classificador, para nunca errar a rota",
+    "Remover a rota padrão, para que respostas estranhas virem erro e sejam notadas"
+   ],
+   "correta": 0,
+   "explicacao": "Os erros são assimétricos: um caso difícil no modelo pequeno estraga a resposta, e um caso fácil no modelo grande só custa um pouco mais. O classificador deve ser a peça mais barata, e a rota padrão trata o que ele não reconhece."
+  },
+  {
+   "topico": "Tempo com limite de simultâneas",
+   "secao": "s-paralelizacao",
+   "pergunta": "São 20 chamadas independentes de cerca de 2 s cada, com limite de 6 simultâneas. Qual é o tempo total aproximado?",
+   "opcoes": [
+    "2 s",
+    "8 s",
+    "6,7 s",
+    "40 s"
+   ],
+   "correta": 1,
+   "explicacao": "São teto(20 / 6) = 4 rodadas de 2 s, ou seja, 8 s. Dividir 40 s por 6 (6,7 s) ignora que a última rodada, com só 2 chamadas, também leva 2 s. Sequencial seriam 40 s, e sem limite, cerca de 2 s."
+  },
+  {
+   "topico": "Votação",
+   "secao": "s-paralelizacao",
+   "pergunta": "Um time propõe perguntar 3 vezes o mesmo prompt ao mesmo modelo e seguir a maioria. Num conjunto rotulado, um voto sozinho acerta 40%. O que esperar?",
+   "opcoes": [
+    "Uns 65% de acerto, porque três tentativas somam informação e uma corrige a outra",
+    "Uns 90% de acerto, como no exemplo da aula, porque a maioria sempre amplifica",
+    "Nenhum ganho: entre uns 35% (votos independentes) e 40% (votos sempre iguais)",
+    "Uns 78% de acerto, porque basta que um dos três votos esteja certo"
+   ],
+   "correta": 2,
+   "explicacao": "A maioria de 3 com p = 0,4 é 3 × 0,4² × 0,6 + 0,4³ = 0,352: abaixo de 0,5, votar piora. O mesmo prompt no mesmo modelo dá votos correlacionados, que na melhor hipótese repetem os 40% de um voto só. Os 78% são a chance de ao menos um acertar, e a maioria não é isso."
+  },
+  {
+   "topico": "Orquestrador-trabalhadores",
+   "secao": "s-orquestrador",
+   "pergunta": "Um orquestrador planeja em 2 s, dispara 3 trabalhadores em paralelo que levam 3 s, 4 s e 5 s, e uma síntese de 3 s fecha a resposta. Quantas chamadas e qual a latência?",
+   "opcoes": [
+    "5 chamadas e 17 s",
+    "3 chamadas e 5 s",
+    "4 chamadas e 10 s",
+    "5 chamadas e 10 s"
+   ],
+   "correta": 3,
+   "explicacao": "São 1 plano + 3 trabalhadores + 1 síntese = 5 chamadas. Os trabalhadores rodam juntos, então vale o maior: 2 + 5 + 3 = 10 s. Os 17 s seriam o caso de os trabalhadores rodarem em fila."
+  },
+  {
+   "topico": "Avaliador-otimizador",
+   "secao": "s-avaliador",
+   "pergunta": "Com limiar 9 e no máximo 3 iterações, as notas dos rascunhos são 5, 7 e 6. O que a função deve devolver?",
+   "opcoes": [
+    "O 2º rascunho, com aprovado falso e 6 chamadas",
+    "O 3º rascunho, porque é a versão mais refinada",
+    "Nada, porque nenhum rascunho atingiu o limiar",
+    "O 2º rascunho, com aprovado verdadeiro e 4 chamadas"
+   ],
+   "correta": 0,
+   "explicacao": "Nenhuma nota chegou a 9, então o ciclo esgota as 3 iterações (3 gerações + 3 avaliações = 6 chamadas). A saída é o rascunho de maior nota (o 2º, nota 7), marcado como não aprovado, para que alguém decida o que fazer."
+  },
+  {
+   "topico": "Paralelismo no código",
+   "secao": "s-codigo",
+   "pergunta": "Um colega escreveu [await llm(p) for p in prompts] e reclama que 10 chamadas de 2 s levam 20 s. Qual é a causa e o conserto?",
+   "opcoes": [
+    "O asyncio não sobrepõe chamadas de rede; é preciso distribuir o trabalho entre várias máquinas",
+    "Cada await espera a chamada terminar antes de iniciar a próxima; juntar todas com asyncio.gather",
+    "Falta a palavra async dentro da compreensão; o certo é escrever [async llm(p) for p in prompts]",
+    "O limite de taxa do provedor força a fila; criar um Semaphore(10) em volta do laço resolve"
+   ],
+   "correta": 1,
+   "explicacao": "O await dentro do laço serializa as chamadas. asyncio.gather inicia todas e devolve os resultados na ordem pedida, e o Semaphore limita quantas rodam juntas, para não bater no limite de taxa."
+  },
+  {
+   "topico": "O que o LLM falso prova",
+   "secao": "s-teste",
+   "pergunta": "Todos os testes com o LLM falso passam. O que isso garante sobre o roteador em produção?",
+   "opcoes": [
+    "Que ele escolhe a rota certa na grande maioria dos chamados reais que chegarem",
+    "Que o prompt do classificador está bom, já que nenhuma resposta caiu fora das rotas",
+    "Que a lógica do código funciona; a acurácia só se mede com o modelo real e rótulos",
+    "Nada, porque um teste que não chama o modelo real não tem valor para um roteador"
+   ],
+   "correta": 2,
+   "explicacao": "O falso devolve o que o roteiro manda, então testa o código em volta da chamada. Se o modelo classifica bem é outra pergunta, respondida medindo o modelo real num conjunto rotulado (Aulas 5.1 e 5.2)."
+  },
+  {
+   "topico": "Erro composto com gates",
+   "secao": "s-confiabilidade",
+   "pergunta": "Uma cadeia de 3 etapas acerta 90% em cada uma, e um gate em cada etapa pega 80% dos erros dela. Qual é a chance de sair um erro silencioso no fim, sem e com os gates?",
+   "opcoes": [
+    "Cerca de 10% sem gates e 2% com gates",
+    "Cerca de 27% sem gates e 21% com gates",
+    "Cerca de 30% sem gates e 0% com gates",
+    "Cerca de 27% sem gates e 6% com gates"
+   ],
+   "correta": 3,
+   "explicacao": "Sem gates: 1 − 0,9³ = 27,1%. Com gates, o erro escondido por etapa é 0,1 × 0,2 = 0,02, e no fim 1 − 0,98³ ≈ 5,9%. Os outros erros viram falhas visíveis, que dá para tentar de novo ou escalar."
+  },
+  {
+   "topico": "Workflow ou agente",
+   "secao": "s-decisao",
+   "pergunta": "O time quer um sistema que, toda segunda, calcule os mesmos dez indicadores no banco, escreva um parágrafo para cada uma das 5 regiões e envie o relatório. Qual é o desenho adequado?",
+   "opcoes": [
+    "Um agente com acesso total ao banco, que decide a cada semana o que calcular e para quem enviar",
+    "Um workflow: indicadores em SQL, parágrafos em paralelo por região e um gate antes do envio",
+    "Um orquestrador-trabalhadores sem teto, para o modelo criar quantas análises achar úteis",
+    "Uma votação de três chamadas com o mesmo prompt, para o modelo calcular os totais no texto"
+   ],
+   "correta": 1,
+   "explicacao": "Os passos são conhecidos e se repetem, então o código decide o caminho. O que precisa ser exato sai do SQL, os parágrafos são independentes (paralelização) e a ação de enviar pede uma verificação antes. Um agente só acrescentaria custo, variação e risco."
+  }
+ ],
+ "lab": {
+  "pasta": "labs/aula-2-2",
+  "comando": "corrige a aula 2.2",
+  "missao": [
+   {
+    "titulo": "Encadeamento com gates",
+    "html": "<p>Abra <code>labs/aula-2-2/padroes.py</code>: as funções estão definidas, com o contrato no docstring, mas vazias. Implemente <code>encadear</code> (seções 3 e 9 do texto): a saída de cada etapa vira a entrada da seguinte, e a cadeia para no primeiro gate que reprovar. Troque o marcador <code>{entrada}</code> com <code>str.replace</code>: o prompt da etapa 1 tem um exemplo de JSON com chaves literais.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-2-2 -k encadear</pre>"
+   },
+   {
+    "titulo": "Roteamento",
+    "html": "<p>Implemente <code>rotear</code> (seções 4 e 9): uma chamada classifica, a resposta é normalizada e comparada com as rotas, o que não for reconhecido cai na rota padrão (que precisa existir), e a segunda chamada trata o caso.</p><pre>uv run pytest aula-2-2 -k rotear</pre>"
+   },
+   {
+    "titulo": "Paralelização e votação",
+    "html": "<p>Implemente <code>paralelizar</code> e <code>votar</code> (seções 5 e 9) com <code>asyncio.gather</code> e <code>asyncio.Semaphore</code>. Os testes medem o tempo no relógio, conferem o pico de chamadas simultâneas, a ordem do resultado e o isolamento de falhas.</p><pre>uv run pytest aula-2-2 -k \"paralelizar or votar\"</pre>"
+   },
+   {
+    "titulo": "Avaliador-otimizador",
+    "html": "<p>Implemente <code>avaliar_otimizar</code> (seção 7): gera, avalia e refaz com o feedback até a nota atingir o limiar ou as iterações acabarem. Uma avaliação sem a linha <code>NOTA:</code> vale zero, e a saída é o rascunho de maior nota, e não necessariamente o último.</p><pre>uv run pytest aula-2-2 -k avaliador</pre>"
+   },
+   {
+    "titulo": "Rode no Haiku e meça",
+    "html": "<pre>uv run aula-2-2/rodar_real.py</pre><p>São no máximo 25 chamadas ao Haiku pela sua assinatura, sobre ocorrências de entrega fictícias da Loja Aurora: 3 no encadeamento, 6 no roteamento, 5 na paralelização, 3 na votação e de 2 a 6 no avaliador-otimizador. Chamadas e execuções vão para <code>lab.padroes_chamadas</code> e <code>lab.padroes_execucoes</code>. Compare o tempo total de cada padrão com a soma dos tempos das suas chamadas (o comando está no <code>LAB.md</code>).</p>"
+   },
+   {
+    "titulo": "Relatório e entrega",
+    "html": "<p>Escreva <code>labs/aula-2-2/RELATORIO.md</code> com as seções <code>## Os padrões</code>, <code>## Medições</code> (os seus números, o ganho da paralelização e o teto dele) e <code>## Decisão</code> (três casos, com a escolha justificada por custo, latência e previsibilidade).</p><pre>uv run pytest aula-2-2</pre><p>Depois, no Claude Code: <strong>corrige a aula 2.2</strong>. Desafio extra: o orquestrador-trabalhadores com teto de subtarefas, descrito no <code>LAB.md</code>.</p>"
+   }
+  ],
+  "criterios": [
+   [
+    "Testes automáticos (pytest)",
+    "70%",
+    "encadeamento com gates e chaves literais, roteamento com normalização e rota padrão, paralelismo real com limite e falha isolada, votação, avaliador-otimizador com paradas e melhor rascunho, medições do Haiku gravadas e relatório com as três seções"
+   ],
+   [
+    "Análise do Claude",
+    "30%",
+    "código dos padrões correto e legível (replace no marcador, gather e Semaphore, paradas claras), leitura das medições com os números das tabelas (soma × total, teto do ganho, custo da votação) e decisão dos três casos coerente com as contas da aula"
+   ]
+  ]
+ }
+}

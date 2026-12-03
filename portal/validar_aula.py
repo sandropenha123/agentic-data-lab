@@ -94,7 +94,12 @@ def validar(aid):
                 if "x" in d and "y" in d:
                     x, y = d["x"], d["y"]
                     pts.append((x, y))
-                    if "w" in d and "h" in d: pts.append((x + d["w"], y + d["h"]))
+                    # elipse e círculo são desenhados a partir do CENTRO; caixa e marca, do canto
+                    if t == "elipse" and "w" in d and "h" in d:
+                        pts += [(x - d["w"] / 2, y - d["h"] / 2), (x + d["w"] / 2, y + d["h"] / 2)]
+                    elif t == "circulo" and "d" in d:
+                        pts += [(x - d["d"] / 2, y - d["d"] / 2), (x + d["d"] / 2, y + d["d"] / 2)]
+                    elif "w" in d and "h" in d: pts.append((x + d["w"], y + d["h"]))
                     if t == "texto":
                         w = largura(d.get("txt", ""), d.get("tam", 34))
                         anc = d.get("anc")
