@@ -77,7 +77,9 @@ async def rodar(nome: str, prompt: str) -> dict:
         model="haiku", cwd=str(SANDBOX), max_turns=15,
         plugins=[{"type": "local", "path": str(PLUGIN)}],
         allowed_tools=["Read", "Grep", "Glob", "Bash", "Agent", "Task"],
-        env={"AUDITORIA_ARQUIVO": str(LOG)},
+        env={"AUDITORIA_ARQUIVO": str(LOG), "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
+        setting_sources=[],                      # só o plugin do lab, sem as suas configurações
+        strict_mcp_config=True,                  # sem conectores MCP do claude.ai
     )
     ferramentas, subagente, bloqueio, carregado, fim = [], False, False, False, None
     async for msg in query(prompt=prompt, options=opcoes):

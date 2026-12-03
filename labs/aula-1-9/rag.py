@@ -61,11 +61,16 @@ def prompt_com_contexto(pergunta: str, ids: list[str], base: dict[str, tuple[str
             f"\n\n<pergunta>{pergunta}</pergunta>")
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 async def chamar_claude(prompt: str) -> tuple[str, dict, int, bool]:
     """Uma chamada ao Haiku. Devolve (texto, usage, duração em ms, houve erro)."""
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query  # importado aqui: --mostrar não precisa
 
-    opcoes = ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=SISTEMA)
+    opcoes = ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=SISTEMA, tools=[], **ISOLAMENTO)
     inicio, fim = time.perf_counter(), None
     async for msg in query(prompt=prompt, options=opcoes):
         if isinstance(msg, ResultMessage):

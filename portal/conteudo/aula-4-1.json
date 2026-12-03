@@ -1,0 +1,2433 @@
+{
+ "id": "4-1",
+ "modulo": "4",
+ "titulo": "Seu primeiro agente com o Agent SDK",
+ "horas": 3,
+ "objetivos": [
+  "Desenhar ferramentas de agente a partir de perguntas de negócio, com esquema, validação, erros que ensinam e resultado limitado",
+  "Detectar e corrigir um erro de grão (mercado somado em dobro) reconciliando a ferramenta com um SQL independente",
+  "Configurar o Agent SDK para um agente isolado: ferramentas, permissões, configurações, turnos e prompt de sistema",
+  "Transformar o fluxo de mensagens num trace gravado em DuckDB e tratar o limite de turnos e a exceção que vem depois",
+  "Calcular o custo por pergunta a partir dos tokens e explicar por que a estimativa do SDK não é fatura"
+ ],
+ "video": {
+  "cenas": [
+   {
+    "titulo": "Do laboratório ao balcão",
+    "beats": [
+     {
+      "fala": "Na Aula dois ponto um você montou um agente de laboratório: ele rodava, respondia, e o que importava era entender o loop. Agora ele sai da bancada e vai atender no balcão.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 180,
+        "y": 290,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 180,
+        "y": 420,
+        "txt": "agente da 2.1",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Do outro lado do balcão está o time comercial, que vai consultar o agente toda semana. É como contratar um atendente novo: antes de deixá-lo sozinho, você quer saber algumas coisas.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         290,
+         290
+        ],
+        "para": [
+         450,
+         290
+        ],
+        "rotulo": "agora"
+       },
+       {
+        "t": "icone",
+        "nome": "predio",
+        "x": 560,
+        "y": 290,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 420,
+        "txt": "time comercial",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "O que ele pode fazer, o que fez em cada atendimento, quanto custou, e como se comporta quando não sabe a resposta. São as quatro perguntas desta aula, e cada uma vai ter uma evidência.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 720,
+        "y": 180,
+        "w": 500,
+        "h": 80,
+        "rot": "o que ele pode fazer?",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 720,
+        "y": 285,
+        "w": 500,
+        "h": 80,
+        "rot": "o que ele fez?",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 720,
+        "y": 390,
+        "w": 500,
+        "h": 80,
+        "rot": "quanto custou?",
+        "tam": 32,
+        "cor": "laranja"
+       },
+       {
+        "t": "caixa",
+        "x": 720,
+        "y": 495,
+        "w": 500,
+        "h": 80,
+        "rot": "como ele falha?",
+        "tam": 32,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Para responder, você vai construir um agente de inteligência de mercado de ponta a ponta: as ferramentas, o registro de cada passo, as opções do SDK e a conta do custo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 650,
+        "txt": "um agente que você sabe operar",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O caso: a Vale Verde Bebidas",
+    "beats": [
+     {
+      "fala": "A Vale Verde Bebidas é uma fabricante inventada de sucos, água, isotônicos e chás. Pense num mapa na parede do escritório, com cinco regiões e três concorrentes disputando cada prateleira.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "predio",
+        "x": 140,
+        "y": 245,
+        "s": 1.1
+       },
+       {
+        "t": "texto",
+        "x": 140,
+        "y": 340,
+        "txt": "Vale Verde",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "lista",
+        "x": 260,
+        "y": 215,
+        "itens": [
+         "Norte",
+         "Nordeste",
+         "Centro-Oeste",
+         "Sudeste",
+         "Sul"
+        ],
+        "tam": 28
+       }
+      ]
+     },
+     {
+      "fala": "O banco tem doze meses em quatro tabelas: nossas vendas, o mercado inteiro, os preços de prateleira e o catálogo. Em cada uma, o detalhe mais importante é o grão, ou seja, o que uma linha representa.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 180,
+        "w": 420,
+        "h": 62,
+        "rot": "vendas: mês, região, produto",
+        "tam": 24
+       },
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 255,
+        "w": 420,
+        "h": 62,
+        "rot": "mercado: mês, região, categoria",
+        "tam": 24
+       },
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 330,
+        "w": 420,
+        "h": 62,
+        "rot": "preços: ... e marca",
+        "tam": 24
+       },
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 405,
+        "w": 420,
+        "h": 62,
+        "rot": "produtos: o catálogo",
+        "tam": 24
+       },
+       {
+        "t": "texto",
+        "x": 1110,
+        "y": 300,
+        "txt": "grão: o que é\numa linha",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Os dados escondem duas histórias. A primeira: em março, uma concorrente corta o preço do suco no Nordeste, e a nossa participação cai de dezoito por cento para onze vírgula seis.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 520,
+        "txt": "suco, Nordeste",
+        "tam": 28
+       },
+       {
+        "t": "barras",
+        "x": 60,
+        "y": 540,
+        "w": 180,
+        "h": 110,
+        "valores": [
+         18.0,
+         11.6
+        ],
+        "rotulos": [
+         "fev",
+         "mar"
+        ],
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 265,
+        "y": 605,
+        "txt": "18,0% → 11,6%",
+        "tam": 32,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "A segunda é boa notícia: no Sul, a participação em isotônicos cresce quase todo mês, saindo de oito vírgula oito em julho e chegando a catorze vírgula seis em junho.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 520,
+        "txt": "isotônico, Sul",
+        "tam": 28
+       },
+       {
+        "t": "barras",
+        "x": 560,
+        "y": 540,
+        "w": 240,
+        "h": 110,
+        "valores": [
+         8.8,
+         11.5,
+         14.6
+        ],
+        "rotulos": [
+         "jul",
+         "dez",
+         "jun"
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 825,
+        "y": 605,
+        "txt": "8,8% → 14,6%",
+        "tam": 32,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "E há a armadilha da estação: de dezembro a fevereiro vende-se muito mais. Quem olha só a receita de junho acha que perdeu mercado, quando pode ter sido apenas o inverno chegando.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 1140,
+        "y": 480,
+        "s": 0.8,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1130,
+        "y": 560,
+        "txt": "alta estação:\ndez a fev",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Ferramentas nascem das perguntas",
+    "beats": [
+     {
+      "fala": "Quais ferramentas dar ao agente? Pense num canivete: cada lâmina existe porque há um trabalho para ela. Comece pelas perguntas de quem usa, e não pelas tabelas de quem construiu o banco.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 195,
+        "txt": "comece pela pergunta, não pela tabela",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A primeira pergunta é de descoberta: o que existe aqui? Quais regiões, categorias, marcas e meses? Ela vira a ferramenta de catálogo, que evita o modelo chutar um valor que não existe.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 240,
+        "w": 470,
+        "h": 70,
+        "rot": "o que existe no banco?",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         540,
+         275
+        ],
+        "para": [
+         740,
+         275
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 750,
+        "y": 240,
+        "w": 470,
+        "h": 70,
+        "rot": "catalogo",
+        "tam": 30,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Depois vêm as três de negócio: como está a nossa fatia, se estamos mais caros que a concorrência, e se a receita cresceu ou caiu. Cada família de perguntas ganha uma ferramenta.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 340,
+        "w": 470,
+        "h": 70,
+        "rot": "como está a nossa fatia?",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         540,
+         375
+        ],
+        "para": [
+         740,
+         375
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 750,
+        "y": 340,
+        "w": 470,
+        "h": 70,
+        "rot": "participacao_mercado",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 440,
+        "w": 470,
+        "h": 70,
+        "rot": "estamos mais caros?",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         540,
+         475
+        ],
+        "para": [
+         740,
+         475
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 750,
+        "y": 440,
+        "w": 470,
+        "h": 70,
+        "rot": "comparar_precos",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 540,
+        "w": 470,
+        "h": 70,
+        "rot": "a receita caiu?",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         540,
+         575
+        ],
+        "para": [
+         740,
+         575
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 750,
+        "y": 540,
+        "w": 470,
+        "h": 70,
+        "rot": "variacao_vendas",
+        "tam": 30,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Região, período e agrupamento entram como parâmetros, em vez de virar ferramentas novas. São quatro, poucas o bastante para o modelo enxergar todas de uma vez e escolher bem.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 670,
+        "txt": "uma por família de pergunta, parâmetros para as variações",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Por que não um executar_sql?",
+    "beats": [
+     {
+      "fala": "E se déssemos uma única ferramenta que roda qualquer consulta? Seria como pedir um número ao bibliotecário e receber a estante inteira despejada na sua mesa.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "banco",
+        "x": 150,
+        "y": 300,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 420,
+        "txt": "480 linhas",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Um SELECT de tudo na tabela de vendas devolve quase quarenta e cinco mil caracteres, perto de dezoito mil tokens. É a estante inteira, para o modelo procurar nela a resposta.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         235,
+         300
+        ],
+        "para": [
+         420,
+         300
+        ],
+        "rotulo": "SELECT *"
+       },
+       {
+        "t": "caixa",
+        "x": 430,
+        "y": 200,
+        "w": 330,
+        "h": 220,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 595,
+        "y": 280,
+        "txt": "44.966",
+        "tam": 56,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 595,
+        "y": 335,
+        "txt": "caracteres",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 595,
+        "y": 390,
+        "txt": "≈ 18 mil tokens",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "A ferramenta de participação agrega no próprio banco e entrega só os doze meses que respondem à pergunta: mil trezentos e cinquenta e nove caracteres, uns quinhentos e quarenta tokens.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 150,
+        "y": 560,
+        "s": 1.1
+       },
+       {
+        "t": "seta",
+        "de": [
+         235,
+         555
+        ],
+        "para": [
+         420,
+         555
+        ],
+        "rotulo": "agregar"
+       },
+       {
+        "t": "caixa",
+        "x": 430,
+        "y": 495,
+        "w": 330,
+        "h": 130,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 595,
+        "y": 550,
+        "txt": "1.359 caracteres",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 595,
+        "y": 600,
+        "txt": "≈ 540 tokens",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "São trinta e três vezes menos. E o resultado é relido em todos os turnos seguintes. O preço é a flexibilidade: pergunta sem ferramenta fica sem resposta, e a saída é criar outra, com teste.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1020,
+        "y": 300,
+        "txt": "33 vezes",
+        "tam": 64,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1020,
+        "y": 360,
+        "txt": "menos para reler",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "lista",
+        "x": 810,
+        "y": 480,
+        "itens": [
+         "relido a cada turno",
+         "agregue no banco",
+         "faltou? nova ferramenta"
+        ],
+        "tam": 28
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Três camadas, testes em pirâmide",
+    "beats": [
+     {
+      "fala": "Um motor se testa na bancada antes de ir para o carro. No agente é igual: a lógica fica em funções comuns de Python, e o SDK entra só como uma casca fina por cima.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 190,
+        "txt": "o motor se testa na bancada",
+        "tam": 36,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Na base ficam as ferramentas, que recebem uma conexão e um dicionário e devolvem outro. Os testes comparam cada número com uma consulta escrita à parte, sem chamar modelo nenhum.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 140,
+        "y": 570,
+        "w": 1000,
+        "h": 80,
+        "rot": "ferramentas.py: funções puras, testadas com o banco",
+        "tam": 28,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "No segundo andar está o registro. As mensagens do SDK são objetos simples, então o teste monta uma chamada de ferramenta à mão e confere o que vira no histórico.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 240,
+        "y": 475,
+        "w": 800,
+        "h": 80,
+        "rot": "registro.py: mensagens montadas à mão",
+        "tam": 28,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Acima vem o agente. O teste troca a função de consulta por uma falsa, que entrega mensagens combinadas, inclusive um erro no fim. E no topo, só ali, o modelo de verdade roda e grava o que fez.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 340,
+        "y": 380,
+        "w": 600,
+        "h": 80,
+        "rot": "agente.py: com uma query() falsa",
+        "tam": 28,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 440,
+        "y": 285,
+        "w": 400,
+        "h": 80,
+        "rot": "rodar_lab.py: o modelo",
+        "tam": 28,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 1070,
+        "y": 320,
+        "txt": "só aqui\nchama o Claude",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Uma ferramenta que ensina a corrigir",
+    "beats": [
+     {
+      "fala": "Pense num bom atendente de cartório. Ele não diz apenas que o formulário está errado: ele aponta o campo, mostra o que você escreveu e diz o que é aceito.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 120,
+        "y": 290,
+        "s": 1.2
+       },
+       {
+        "t": "texto",
+        "x": 120,
+        "y": 390,
+        "txt": "modelo",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "seta",
+        "de": [
+         185,
+         285
+        ],
+        "para": [
+         260,
+         285
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "A primeira conferência é o esquema de entrada. Com uma lista fechada de categorias, o próprio SDK recusa um valor inventado antes de a sua função rodar, e devolve ao modelo as opções válidas.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 270,
+        "y": 230,
+        "w": 330,
+        "h": 110,
+        "rot": "esquema JSON",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 435,
+        "y": 385,
+        "txt": "o SDK confere\nantes do handler",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A segunda conferência é a sua função. O esquema não conhece regra de negócio: um mês de dois mil e vinte e sete tem o formato certo e está fora dos dados. Por isso ela valida de novo.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         610,
+         285
+        ],
+        "para": [
+         710,
+         285
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 720,
+        "y": 230,
+        "w": 330,
+        "h": 110,
+        "rot": "sua função",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 885,
+        "y": 385,
+        "txt": "regras de negócio:\nperíodo e ordem",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Compare duas mensagens. Uma diz apenas erro de validação, e o modelo tenta de novo no escuro ou desiste.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 490,
+        "w": 520,
+        "h": 70,
+        "rot": "\"Erro de validação\"",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "icone",
+        "nome": "xis",
+        "x": 650,
+        "y": 525,
+        "s": 0.7,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "A outra traz o campo, o que chegou, o que é aceito e um exemplo. Com isso, o agente corrige na chamada seguinte ou avisa o usuário de que aquilo não existe.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 590,
+        "w": 1040,
+        "h": 70,
+        "rot": "campo + o que chegou + o que é aceito + exemplo",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "icone",
+        "nome": "check",
+        "x": 1175,
+        "y": 625,
+        "s": 0.8,
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A porta única: executar",
+    "beats": [
+     {
+      "fala": "Todas as chamadas passam por um guichê único, a função executar. Ela recebe o nome da ferramenta e os argumentos, e devolve sempre o mesmo formato que o SDK espera.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 140,
+        "y": 250,
+        "s": 0.9
+       },
+       {
+        "t": "seta",
+        "de": [
+         210,
+         250
+        ],
+        "para": [
+         470,
+         250
+        ],
+        "rotulo": "nome + args"
+       },
+       {
+        "t": "caixa",
+        "x": 480,
+        "y": 200,
+        "w": 320,
+        "h": 100,
+        "rot": "executar()",
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Se deu certo, sai o resultado em JSON compacto, limitado a quinze linhas e com os filtros aplicados. Se a entrada estava errada, sai a mensagem que ensina, marcada como erro.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         530,
+         305
+        ],
+        "para": [
+         270,
+         420
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 50,
+        "y": 425,
+        "w": 400,
+        "h": 80,
+        "rot": "JSON, até 15 linhas",
+        "tam": 28,
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         640,
+         305
+        ],
+        "para": [
+         640,
+         420
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 480,
+        "y": 425,
+        "w": 320,
+        "h": 80,
+        "rot": "Erro: mensagem",
+        "tam": 28,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Se estourou algo inesperado, como o banco fora do ar, o modelo recebe só o tipo da exceção. Sem essa captura, o SDK repassaria a mensagem bruta, com caminhos e nomes internos.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         750,
+         305
+        ],
+        "para": [
+         1010,
+         420
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 830,
+        "y": 425,
+        "w": 390,
+        "h": 80,
+        "rot": "Erro interno: tipo",
+        "tam": 28,
+        "cor": "vermelho"
+       },
+       {
+        "t": "icone",
+        "nome": "cadeado",
+        "x": 1025,
+        "y": 570,
+        "s": 0.8
+       },
+       {
+        "t": "texto",
+        "x": 1025,
+        "y": 650,
+        "txt": "sem detalhes do banco",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "As quatro ferramentas são anotadas como somente leitura, o que permite chamadas em paralelo. Mas a anotação é só uma etiqueta: quem impõe a regra é o código e a conexão aberta só para leitura.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 580,
+        "txt": "somente leitura:",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "lista",
+        "x": 60,
+        "y": 625,
+        "itens": [
+         "a anotação é etiqueta",
+         "a conexão impõe"
+        ],
+        "tam": 28
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O mercado contado duas vezes",
+    "beats": [
+     {
+      "fala": "Agora o erro mais perigoso da aula. Imagine contar os moradores de um prédio uma vez para cada elevador: com dois elevadores, o prédio parece ter o dobro de gente.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "predio",
+        "x": 1130,
+        "y": 560,
+        "s": 1.2
+       },
+       {
+        "t": "texto",
+        "x": 1130,
+        "y": 665,
+        "txt": "2 elevadores",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Nas vendas há uma linha por produto, e o suco tem dois produtos. No mercado há uma única linha por categoria. Os dois lados da divisão moram em grãos diferentes.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 200,
+        "txt": "vendas: por produto",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 220,
+        "w": 300,
+        "h": 60,
+        "rot": "suco de uva",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 300,
+        "w": 300,
+        "h": 60,
+        "rot": "suco de laranja",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 560,
+        "y": 260,
+        "w": 340,
+        "h": 60,
+        "rot": "mercado: 77.003",
+        "tam": 28,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 560,
+        "y": 240,
+        "txt": "mercado: por categoria",
+        "tam": 28
+       }
+      ]
+     },
+     {
+      "fala": "Se você junta direto pela categoria, a linha do mercado casa com cada produto e entra duas vezes na soma. Setenta e sete mil viram cento e cinquenta e quatro mil.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         365,
+         250
+        ],
+        "para": [
+         555,
+         280
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         365,
+         330
+        ],
+        "para": [
+         555,
+         300
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 1090,
+        "y": 260,
+        "txt": "somado\nduas vezes:\n154.006",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Veja a conta de março no Nordeste. A certa divide oito mil, novecentas e cinquenta e oito unidades por setenta e sete mil e três, e dá onze vírgula seis por cento.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 450,
+        "txt": "certo: 8.958 ÷ 77.003 = 11,6%",
+        "tam": 40,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "A errada usa o mercado dobrado e dá cinco vírgula oito. O número continua plausível, continua caindo de fevereiro para março, e ninguém desconfia só de olhar. O agente repetiria tudo com segurança.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 530,
+        "txt": "errado: 8.958 ÷ 154.006 = 5,8%",
+        "tam": 40,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "A correção é agregar as vendas por mês e região antes de juntar. Assim os dois lados chegam ao mesmo grão, com uma linha de cada.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 630,
+        "txt": "agregue ao mesmo grão, depois junte",
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Como pegar um erro silencioso",
+    "beats": [
+     {
+      "fala": "Esse tipo de erro não quebra nada: não há exceção nem aviso. É como um caixa que fecha o dia sem reclamar, mas com o dinheiro errado. Só quem confere descobre.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 160,
+        "y": 300,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 160,
+        "y": 420,
+        "txt": "nada quebra",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "A defesa mais barata é conferir o grão das duas tabelas antes de escrever a junção. A segunda é desconfiar da ordem de grandeza: cinco vírgula oito, quando os meses anteriores rondavam dezoito.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 200,
+        "w": 880,
+        "h": 90,
+        "rot": "1. confira o grão das duas tabelas",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 320,
+        "w": 880,
+        "h": 90,
+        "rot": "2. desconfie da ordem de grandeza",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "A mais forte é reconciliar: calcular o mesmo número com uma consulta independente, escrita de outro jeito, e exigir que os dois batam, mês a mês.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 440,
+        "w": 880,
+        "h": 90,
+        "rot": "3. reconcilie com um SQL escrito à parte",
+        "tam": 32,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "É exatamente o que o teste do lab faz. Se a sua ferramenta contar o mercado duas vezes, ele falha e diz o que conferir. Todo número de agente merece esse segundo caminho.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 630,
+        "txt": "é isso que o teste do lab faz",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O fluxo de mensagens",
+    "beats": [
+     {
+      "fala": "Quando o agente roda, o SDK entrega mensagens uma a uma, como peças numa esteira de fábrica. O seu código fica ao lado da esteira, olhando cada peça que passa.",
+      "desenhar": [
+       {
+        "t": "linha",
+        "de": [
+         50,
+         335
+        ],
+        "para": [
+         1230,
+         335
+        ],
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 200,
+        "txt": "uma esteira: cada peça é uma mensagem",
+        "tam": 34,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Primeiro vem a mensagem de início, com o modelo e as ferramentas disponíveis. Depois, cada pedido de ferramenta chega como uma mensagem própria do assistente.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 255,
+        "w": 150,
+        "h": 70,
+        "rot": "início",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 240,
+        "y": 255,
+        "w": 200,
+        "h": 70,
+        "rot": "chamada",
+        "tam": 28,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 470,
+        "y": 255,
+        "w": 200,
+        "h": 70,
+        "rot": "chamada",
+        "tam": 28,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Os resultados voltam como mensagem do usuário, o modelo escreve o texto, e a mensagem de resultado fecha a execução com turnos, tokens e custo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 700,
+        "y": 255,
+        "w": 220,
+        "h": 70,
+        "rot": "resultados",
+        "tam": 28,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 950,
+        "y": 255,
+        "w": 120,
+        "h": 70,
+        "rot": "texto",
+        "tam": 28
+       },
+       {
+        "t": "caixa",
+        "x": 1100,
+        "y": 255,
+        "w": 120,
+        "h": 70,
+        "rot": "fim",
+        "tam": 28,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Repare no detalhe: as duas chamadas feitas na mesma resposta carregam o mesmo identificador de mensagem. Contar eventos daria passos demais. Conte identificadores distintos.",
+      "desenhar": [
+       {
+        "t": "elipse",
+        "x": 455,
+        "y": 290,
+        "w": 470,
+        "h": 130,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 455,
+        "y": 420,
+        "txt": "mesmo message_id: um passo só",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "No exemplo de comparar fevereiro com março, são duas chamadas e apenas dois passos: o pedido e a resposta final. O trace fica com sete eventos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 530,
+        "txt": "2 chamadas, 2 passos, 7 eventos",
+        "tam": 46,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "Duas regras evitam bugs: do pensamento, guarde só o tamanho. E mensagem de tipo desconhecido vira lista vazia, nunca uma exceção que derruba o seu agente.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 330,
+        "y": 615,
+        "itens": [
+         "pensamento: só o tamanho",
+         "tipo desconhecido: lista vazia"
+        ],
+        "tam": 30
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O crachá do agente",
+    "beats": [
+     {
+      "fala": "As opções do SDK são o crachá do agente. Num prédio, uma coisa é quais salas existem para você. Outra é quais você abre sem pedir licença ao porteiro.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 130,
+        "y": 300,
+        "s": 1.2
+       },
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 400,
+        "w": 160,
+        "h": 60,
+        "rot": "crachá",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "A opção tools decide o que existe. Passando uma lista vazia, todas as ferramentas embutidas do Claude Code somem do contexto: nada de terminal, nada de leitura de arquivos.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 195,
+        "w": 420,
+        "h": 90,
+        "rot": "tools = []",
+        "tam": 36,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 740,
+        "y": 250,
+        "txt": "o que existe no mapa",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "A lista de ferramentas permitidas decide o que roda sem aprovação. Nela vão as quatro ferramentas de mercado, com o nome completo do servidor. Sozinha, ela não restringe nada.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 320,
+        "w": 420,
+        "h": 90,
+        "rot": "allowed_tools",
+        "tam": 36,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 740,
+        "y": 375,
+        "txt": "o que abre sem pedir",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "O modo de não perguntar fecha o resto: tudo o que pediria aprovação é negado. Leituras que não pedem aprovação continuam passando, e por isso a primeira opção é indispensável.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 445,
+        "w": 420,
+        "h": 90,
+        "rot": "dontAsk",
+        "tam": 36,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 740,
+        "y": 500,
+        "txt": "o que pediria: negado",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Há ainda o limite de turnos e o modelo. No lab usamos o Haiku, o mais rápido e barato, com no máximo oito turnos. Trocar de modelo é uma decisão que se mede.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 130,
+        "y": 620,
+        "s": 0.9,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 220,
+        "y": 635,
+        "txt": "allowed_tools sozinha não restringe",
+        "tam": 36,
+        "cor": "vermelho"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Fechar as portas da máquina",
+    "beats": [
+     {
+      "fala": "O mesmo código deve se comportar igual no seu notebook, no do colega e no servidor. Pense numa cozinha de testes: nada do que está na sua casa pode entrar na receita.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "casa",
+        "x": 140,
+        "y": 320,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 140,
+        "y": 440,
+        "txt": "sua máquina",
+        "tam": 28,
+        "anc": "meio"
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 1140,
+        "y": 320,
+        "s": 1.3
+       },
+       {
+        "t": "texto",
+        "x": 1140,
+        "y": 440,
+        "txt": "o agente",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "A primeira porta são as fontes de configuração. Com a lista vazia, o agente não carrega as suas configurações, o arquivo de instruções do projeto nem as suas skills.",
+      "desenhar": [
+       {
+        "t": "seta",
+        "de": [
+         235,
+         320
+        ],
+        "para": [
+         320,
+         320
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 190,
+        "w": 620,
+        "h": 75,
+        "rot": "setting_sources=[]: settings e CLAUDE.md",
+        "tam": 26,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Isso não fecha tudo. Numa conta do claude.ai, os conectores continuam entrando, e a memória automática também. Mais duas travas resolvem: configuração estrita de MCP e memória desligada.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 285,
+        "w": 620,
+        "h": 75,
+        "rot": "strict_mcp_config: sem conectores da conta",
+        "tam": 26,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 380,
+        "w": 620,
+        "h": 75,
+        "rot": "env: memória automática desligada",
+        "tam": 26,
+        "cor": "azul"
+       },
+       {
+        "t": "seta",
+        "de": [
+         960,
+         320
+        ],
+        "para": [
+         1055,
+         320
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Por fim, desligamos a busca de ferramentas. Ela é ótima quando há dezenas, mas com quatro é mais simples deixar todos os esquemas no contexto desde o primeiro turno.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 540,
+        "txt": "o que não vem do código precisa estar listado",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 630,
+        "txt": "quatro esquemas cabem no contexto: sem busca",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Prompt curto, passos ao vivo",
+    "beats": [
+     {
+      "fala": "O prompt de sistema é o bilhete que o novo analista cola no monitor: só números das ferramentas, sem previsão fora dos dados, atenção à alta estação e citar a fonte.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 130,
+        "y": 280,
+        "s": 1.3
+       },
+       {
+        "t": "lista",
+        "x": 240,
+        "y": 220,
+        "itens": [
+         "só números das ferramentas",
+         "sem previsão fora dos dados",
+         "dez a fev é alta estação",
+         "termine com Fonte:"
+        ],
+        "tam": 28
+       }
+      ]
+     },
+     {
+      "fala": "Cada regra existe para evitar uma falha. Mas regra em prompt é pedido, e não garantia. O que não pode falhar precisa ser travado no código ou conferido depois.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1000,
+        "y": 280,
+        "txt": "regra é pedido,\nnão garantia",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Para não ficar olhando uma tela parada, o runner consome o fluxo e mostra cada evento na hora, como o rastreio de uma entrega: saiu, está a caminho, chegou.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 150,
+        "y": 440,
+        "w": 240,
+        "h": 80,
+        "rot": "query()",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "seta",
+        "de": [
+         400,
+         480
+        ],
+        "para": [
+         520,
+         480
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 440,
+        "w": 240,
+        "h": 80,
+        "rot": "eventos",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         780,
+         480
+        ],
+        "para": [
+         900,
+         480
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 910,
+        "y": 440,
+        "w": 300,
+        "h": 80,
+        "rot": "mostrar já",
+        "tam": 32,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Assim você vê as decisões do meio, que é o que se depura. E se quiser o texto saindo letra a letra, há o modo de mensagens parciais, que fica como desafio.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 600,
+        "txt": "[chama] participacao_mercado(...)",
+        "tam": 30,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 650,
+        "txt": "[ok] 1359 caracteres de resultado",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 1010,
+        "y": 625,
+        "txt": "letra a letra:\nparciais",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O trace é a caixa-preta",
+    "beats": [
+     {
+      "fala": "Todo avião tem uma caixa-preta. O trace é a do agente: quando alguém perguntar de onde saiu um número, você não roda tudo de novo torcendo para dar igual. Você abre o registro.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 220,
+        "w": 290,
+        "h": 220,
+        "cor": "laranja"
+       },
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 205,
+        "y": 330,
+        "s": 1.3
+       },
+       {
+        "t": "texto",
+        "x": 205,
+        "y": 490,
+        "txt": "caixa-preta",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "São duas tabelas no próprio banco. Uma guarda o resumo de cada pergunta. A outra guarda cada evento, na ordem em que aconteceu.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 450,
+        "y": 210,
+        "w": 760,
+        "h": 80,
+        "rot": "a41_execucoes: uma linha por pergunta",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 450,
+        "y": 320,
+        "w": 760,
+        "h": 80,
+        "rot": "a41_trace: uma linha por evento, na ordem",
+        "tam": 30,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Três regras dizem se o registro está inteiro: o último evento é o fim, as chamadas do histórico batem com as do resumo, e numa execução com sucesso nenhuma fica sem resultado.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 470,
+        "y": 470,
+        "itens": [
+         "o último evento é sempre o fim",
+         "chamadas batem com o resumo",
+         "sucesso: nenhuma sem resultado"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "E a gravação é idempotente: rodar de novo a mesma pergunta substitui as linhas antigas, sem duplicar. É a mesma disciplina de qualquer pipeline de dados.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 660,
+        "txt": "regravar substitui, nunca duplica",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Quanto custa uma pergunta",
+    "beats": [
+     {
+      "fala": "O custo se lê como a conta de um restaurante, item por item. Numa execução de exemplo, mil e duzentos tokens de entrada comum no Haiku somam cento e vinte milionésimos de dólar.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 200,
+        "txt": "em milionésimos de dólar",
+        "tam": 28,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 260,
+        "txt": "entrada: 1.200 × 0,10 = 120",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Gravar dois mil tokens no cache custa um quarto a mais que a entrada: duzentos e cinquenta. Ler oito mil do cache custa um décimo: apenas oitenta.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 315,
+        "txt": "gravação: 2.000 × 0,125 = 250",
+        "tam": 32
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 370,
+        "txt": "leitura: 8.000 × 0,01 = 80",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Somando os trezentos tokens de saída, que valem cento e cinquenta, o total é de seiscentos milionésimos: seis centésimos de centavo de dólar.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 425,
+        "txt": "saída: 300 × 0,50 = 150",
+        "tam": 32
+       },
+       {
+        "t": "linha",
+        "de": [
+         60,
+         450
+        ],
+        "para": [
+         540,
+         450
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 510,
+        "txt": "Haiku: US$ 0,0006",
+        "tam": 44,
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "Os mesmos tokens custam um centavo e pouco no Sonnet e o dobro disso no Opus. A diferença para o Haiku é de quase dezenove e de mais de trinta e sete vezes.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 760,
+        "y": 240,
+        "w": 400,
+        "h": 230,
+        "valores": [
+         0.6,
+         11.2,
+         22.4
+        ],
+        "rotulos": [
+         "Haiku",
+         "Sonnet",
+         "Opus"
+        ],
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 960,
+        "y": 200,
+        "txt": "US$ 0,0006 · 0,0112 · 0,0224",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Com quatro mil e quatrocentas perguntas por mês, são dois dólares e sessenta e quatro no Haiku, contra pouco mais de quarenta e nove no Sonnet.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 960,
+        "y": 560,
+        "txt": "4.400 por mês:\nUS$ 2,64 × US$ 49,28",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Guarde: o valor do SDK é uma estimativa feita no seu computador, não é fatura. E numa assinatura o cache pode durar uma hora, com gravação mais cara que a desta conta.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 660,
+        "txt": "estimativa não é fatura",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Quando o agente não termina",
+    "beats": [
+     {
+      "fala": "Um táxi com teto no taxímetro para quando atinge o valor, mesmo no meio do caminho. O limite de turnos faz isso com o agente, e você precisa saber o que sobra na mão.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "relogio",
+        "x": 140,
+        "y": 300,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 140,
+        "y": 420,
+        "txt": "max_turns",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Na sexta pergunta do lab o limite é de um único turno. O agente chama a ferramenta, o SDK executa, e o turno acaba antes da resposta final. Resultado: nenhuma resposta.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 260,
+        "w": 300,
+        "h": 80,
+        "rot": "turno 1: chama",
+        "tam": 30,
+        "cor": "azul"
+       },
+       {
+        "t": "seta",
+        "de": [
+         600,
+         300
+        ],
+        "para": [
+         660,
+         300
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 670,
+        "y": 260,
+        "w": 200,
+        "h": 80,
+        "rot": "limite",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "seta",
+        "de": [
+         880,
+         300
+        ],
+        "para": [
+         940,
+         300
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 950,
+        "y": 260,
+        "w": 270,
+        "h": 80,
+        "rot": "sem resposta",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Primeiro chega a mensagem de resultado, com o subtipo de erro, os tokens e o custo. Logo depois, a consulta levanta uma exceção, de propósito. Sem um bloco de proteção, o script morre.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 430,
+        "txt": "1º: resultado error_max_turns",
+        "tam": 36,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 490,
+        "txt": "2º: a query() levanta ResultError",
+        "tam": 36,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "O runner separa dois casos. Se o fim já tinha chegado, guarda o que coletou. Se a exceção veio sem fim nenhum, é falha de conexão ou de ambiente, e ele registra com outro subtipo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 130,
+        "y": 545,
+        "w": 480,
+        "h": 80,
+        "rot": "houve fim: guarde tudo",
+        "tam": 30,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 670,
+        "y": 545,
+        "w": 480,
+        "h": 80,
+        "rot": "sem fim: subtipo falha",
+        "tam": 30,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Também há um teto de gasto em dólares. Ele é conferido depois de cada resposta chegar, então pode passar um pouco do valor. Deixe margem, e nunca mostre resposta vazia como resposta.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 685,
+        "txt": "max_budget_usd: deixe margem",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Agora é com você",
+    "beats": [
+     {
+      "fala": "No lab você escreve as quatro ferramentas, o registro e o agente. Depois roda seis perguntas no Haiku pela sua assinatura e lê o que ficou gravado.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 230,
+        "itens": [
+         "ferramentas: validar, agregar, limitar",
+         "registro: eventos, resumo, custo",
+         "agente: ferramentas, opções, runner",
+         "seis perguntas no Haiku",
+         "relatório: trace, custo, desenho"
+        ],
+        "tam": 32
+       },
+       {
+        "t": "icone",
+        "nome": "terminal",
+        "x": 1060,
+        "y": 320,
+        "s": 1.7
+       }
+      ]
+     },
+     {
+      "fala": "Três das perguntas são armadilhas de propósito: uma categoria que não existe, um preço de um ano que não está nos dados e um limite curto demais. Veja como o seu agente reage.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 540,
+        "txt": "categoria falsa · futuro sem dados · limite curto",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Ao fim, você deve responder com evidência o que o agente pode, o que fez, quanto custou e como falha. Na próxima aula, o foco passa para o prompt e as descrições, medidos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 640,
+        "txt": "pode, fez, custou, falha: com evidência",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "leituras": [
+  {
+   "titulo": "Agent SDK: dê a Claude ferramentas personalizadas",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/custom-tools",
+   "idioma": "pt",
+   "nota": "@tool, esquema, anotações, erros e as camadas tools × allowed_tools"
+  },
+  {
+   "titulo": "Agent SDK: como o loop do agente funciona",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/agent-loop",
+   "idioma": "pt",
+   "nota": "turnos, tipos de mensagem, limites e o erro que a query() levanta"
+  },
+  {
+   "titulo": "Agent SDK: configurar permissões",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/permissions",
+   "idioma": "pt",
+   "nota": "a ordem de avaliação, allowed_tools e o modo dontAsk"
+  },
+  {
+   "titulo": "Agent SDK: usar recursos do Claude Code",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/claude-code-features",
+   "idioma": "pt",
+   "nota": "o que setting_sources controla e o que ele não controla"
+  },
+  {
+   "titulo": "Agent SDK: rastrear custo e uso",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/cost-tracking",
+   "idioma": "pt",
+   "nota": "por que o custo é estimativa e como ler os tokens"
+  },
+  {
+   "titulo": "Agent SDK: transmitir respostas em tempo real",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/streaming-output",
+   "idioma": "pt",
+   "nota": "mensagens completas × eventos parciais, para o desafio do lab"
+  },
+  {
+   "titulo": "Agent SDK: referência do Python",
+   "url": "https://code.claude.com/docs/pt/agent-sdk/python",
+   "idioma": "pt",
+   "nota": "ClaudeAgentOptions, tipos de mensagem e exceções"
+  },
+  {
+   "titulo": "Anthropic: Writing effective tools for agents",
+   "url": "https://www.anthropic.com/engineering/writing-tools-for-agents",
+   "idioma": "en",
+   "nota": "artigo de engenharia sobre escolher, consolidar e avaliar ferramentas; complementa a seção 5"
+  }
+ ],
+ "quiz": [
+  {
+   "topico": "Tamanho do resultado",
+   "secao": "s-ferramentas",
+   "pergunta": "Um SELECT * na tabela de vendas devolve 44.966 caracteres; a ferramenta de participação devolve 1.359. Com 2,5 caracteres por token, quantos tokens a mais o SELECT * coloca no contexto a cada vez que o resultado é lido?",
+   "opcoes": [
+    "Cerca de 1.700",
+    "Cerca de 17.400",
+    "Cerca de 43.600",
+    "Cerca de 109.000"
+   ],
+   "correta": 1,
+   "explicacao": "A diferença é de 43.607 caracteres. Dividindo por 2,5, são cerca de 17.400 tokens, relidos em todos os turnos seguintes. 43.600 é a diferença em caracteres, sem converter."
+  },
+  {
+   "topico": "Escolha das ferramentas",
+   "secao": "s-ferramentas",
+   "pergunta": "O time comercial passa a perguntar sobre ticket médio por região, e nenhuma das quatro ferramentas responde. Qual é a saída mais adequada para um agente que vai ficar em uso?",
+   "opcoes": [
+    "Liberar uma ferramenta executar_sql com conexão de escrita, que cobre qualquer pergunta",
+    "Pedir no prompt de sistema que o modelo estime o ticket médio a partir da participação",
+    "Criar uma ferramenta de propósito, que agrega no banco, com teste que reconcilia o número",
+    "Colar todas as linhas de vendas no prompt de sistema para o modelo calcular"
+   ],
+   "correta": 2,
+   "explicacao": "A ferramenta de propósito mantém a regra da métrica no código, devolve pouco e é testável. SQL livre com escrita amplia o risco, estimar é inventar e colar as linhas enche o contexto."
+  },
+  {
+   "topico": "Esquema e regra de negócio",
+   "secao": "s-desenho",
+   "pergunta": "Numa execução pelo SDK, o modelo chama participacao_mercado com inicio = \"2025-05\" (o esquema exige só o padrão AAAA-MM e os dados começam em 2025-07). O que acontece no lab?",
+   "opcoes": [
+    "O esquema aceita, a função levanta ErroFerramenta citando o período e executar devolve o resultado com is_error",
+    "O SDK recusa o valor pelo pattern do esquema, e a função participacao_mercado nunca chega a ser chamada",
+    "A exceção ErroFerramenta sobe pelo handler, encerra o loop do agente e a query() não devolve resultado",
+    "A consulta ao DuckDB devolve uma lista vazia sem erro, e o modelo conclui que a participação foi zero"
+   ],
+   "correta": 0,
+   "explicacao": "2025-05 tem o formato certo, então o esquema aceita. Período é regra de negócio: quem confere é a função, que explica o intervalo válido. Já \"05/2025\" seria barrado pelo pattern antes do handler."
+  },
+  {
+   "topico": "Exceção na ferramenta",
+   "secao": "s-desenho",
+   "pergunta": "Um handler sem try levanta RuntimeError numa chamada, com o caminho do arquivo do banco na mensagem. Pela documentação do SDK em Python, o que acontece?",
+   "opcoes": [
+    "O loop é interrompido e a query() devolve só a exceção",
+    "O SDK troca a mensagem por um texto genérico antes de o modelo ver",
+    "A chamada é descartada em silêncio e o modelo repete o pedido sem saber do erro",
+    "O modelo recebe um resultado de erro com a mensagem bruta da exceção, e o loop continua"
+   ],
+   "correta": 3,
+   "explicacao": "O servidor MCP em processo captura a exceção e a devolve ao modelo como erro, com o texto original. Por isso o executar do lab captura tudo e responde apenas com o tipo da exceção."
+  },
+  {
+   "topico": "Explosão de linhas",
+   "secao": "s-fanout",
+   "pergunta": "Uma categoria tem três produtos. Num mês e região, a Vale Verde vendeu 6.000 unidades e o mercado teve 40.000. Que participação sai do JOIN direto de vendas por produto com o mercado, somando as duas colunas?",
+   "opcoes": [
+    "15%",
+    "45%",
+    "5%",
+    "7,5%"
+   ],
+   "correta": 2,
+   "explicacao": "A linha do mercado se repete três vezes: 6.000 ÷ 120.000 = 5%. O valor certo é 6.000 ÷ 40.000 = 15%. Com dois produtos o erro daria 7,5%."
+  },
+  {
+   "topico": "Reconciliação",
+   "secao": "s-fanout",
+   "pergunta": "Qual destes testes pega o erro de somar o mercado uma vez por produto?",
+   "opcoes": [
+    "Conferir que o texto da resposta final contém um símbolo de porcentagem",
+    "Calcular o mercado com um SQL independente, somando só a tabela de mercado, e exigir o mesmo número da ferramenta",
+    "Conferir que a ferramenta tem a anotação readOnlyHint",
+    "Conferir que a ferramenta devolve doze linhas quando não recebe datas"
+   ],
+   "correta": 1,
+   "explicacao": "O resultado errado tem doze linhas, é somente leitura e vira um percentual plausível. Só a comparação com um número obtido por outro caminho revela o fator de repetição."
+  },
+  {
+   "topico": "Eventos e passos",
+   "secao": "s-mensagens",
+   "pergunta": "Uma execução tem: mensagem de início; uma chamada na resposta m1; duas chamadas na resposta m2; os três resultados; o texto final na resposta m3; e o resultado. Quantos passos e quantos eventos o registro mostra?",
+   "opcoes": [
+    "3 passos e 9 eventos",
+    "4 passos e 9 eventos",
+    "3 passos e 6 eventos",
+    "9 passos e 9 eventos"
+   ],
+   "correta": 0,
+   "explicacao": "Passos são ids de mensagem distintos entre textos, pensamentos e chamadas: m1, m2 e m3. Eventos: 1 início, 3 chamadas, 3 resultados, 1 texto e 1 fim, total 9."
+  },
+  {
+   "topico": "Disponibilidade e permissão",
+   "secao": "s-opcoes",
+   "pergunta": "Um agente tem allowed_tools com as quatro ferramentas de mercado e permission_mode=\"dontAsk\", mas não define tools. O que é verdade?",
+   "opcoes": [
+    "O modelo só enxerga e só pode chamar as quatro ferramentas listadas em allowed_tools, e mais nada",
+    "O Bash e a escrita de arquivos passam a rodar livremente, porque nenhuma regra os proibiu de forma explícita",
+    "Nenhuma ferramenta roda, nem as de mercado, porque falta um callback canUseTool para aprovar cada chamada",
+    "As ferramentas embutidas seguem no contexto, e o que não pede aprovação, como ler arquivos do diretório, roda"
+   ],
+   "correta": 3,
+   "explicacao": "allowed_tools só pré-aprova. dontAsk nega o que pediria aprovação, mas não o que nunca pede. Para tirar as ferramentas embutidas do contexto é preciso tools=[]."
+  },
+  {
+   "topico": "Isolamento da máquina",
+   "secao": "s-opcoes",
+   "pergunta": "Um aluno com assinatura do claude.ai usa tools=[] e setting_sources=[], e mesmo assim o evento de início lista ferramentas de um conector da conta dele. O que falta nas opções?",
+   "opcoes": [
+    "setting_sources=[\"user\"]",
+    "max_turns=1",
+    "strict_mcp_config=True",
+    "include_partial_messages=True"
+   ],
+   "correta": 2,
+   "explicacao": "setting_sources não controla os conectores MCP do claude.ai. strict_mcp_config=True deixa o agente só com os servidores MCP passados no código."
+  },
+  {
+   "topico": "Custo com cache",
+   "secao": "s-custo",
+   "pergunta": "No Haiku 5.5 (0,10 de entrada e 0,50 de saída por milhão; gravação de cache a 1,25x e leitura a 0,1x), quanto custa uma execução com 2.000 tokens de entrada, 1.000 de gravação, 20.000 de leitura e 500 de saída?",
+   "opcoes": [
+    "US$ 0,000575",
+    "US$ 0,000775",
+    "US$ 0,002550",
+    "US$ 0,013500"
+   ],
+   "correta": 1,
+   "explicacao": "2.000×0,10 = 200; 1.000×0,125 = 125; 20.000×0,01 = 200; 500×0,50 = 250. Total 775 milionésimos. 0,000575 esquece a leitura, 0,002550 ignora o cache e 0,013500 é o preço no Sonnet."
+  },
+  {
+   "topico": "Limite de turnos",
+   "secao": "s-limites",
+   "pergunta": "Uma pergunta exige três rodadas de ferramenta antes de responder. Com max_turns=3, o que o runner recebe?",
+   "opcoes": [
+    "Um resultado success com a resposta completa, porque o turno do texto final não entra na contagem",
+    "Apenas uma exceção levantada pela query(), sem nenhum resultado e sem dados de tokens ou de custo",
+    "Um resultado success com o campo result vazio, e o laço termina normalmente, sem nenhuma exceção",
+    "Um resultado error_max_turns, sem result mas com tokens e custo, e depois uma exceção da query()"
+   ],
+   "correta": 3,
+   "explicacao": "Contam-se os turnos com ferramenta mais um para a resposta final: seriam 4. O resultado de erro chega primeiro, com os totais, e a query() levanta em seguida."
+  },
+  {
+   "topico": "O que testar num agente",
+   "secao": "s-armadilhas",
+   "pergunta": "Você quer um teste estável sobre a execução real do agente, lido do trace gravado. Qual afirmação serve?",
+   "opcoes": [
+    "A p6, com max_turns=1, terminou em error_max_turns e a p1 chamou participacao_mercado",
+    "A resposta da p1 contém exatamente a frase \"a participação caiu em março\"",
+    "A p3 custou exatamente US$ 0,0009",
+    "A p4 fez exatamente duas chamadas, na mesma ordem em todas as execuções"
+   ],
+   "correta": 0,
+   "explicacao": "Texto, custo exato e caminho escolhido variam entre execuções. Fatos como o limite estourado e a ferramenta necessária para a pergunta são estáveis o bastante para um teste."
+  }
+ ],
+ "lab": {
+  "pasta": "labs/aula-4-1",
+  "comando": "corrige a aula 4.1",
+  "missao": [
+   {
+    "titulo": "Gere o banco e conheça os dados",
+    "html": "<pre>cd E:\\Curso-IA\\labs\nuv run aula-4-1/gerar_mercado.py</pre><p>São quatro tabelas <code>lab.a41_*</code> da fabricante fictícia Vale Verde Bebidas. Antes de escrever qualquer ferramenta, calcule com SQL a participação do suco no Nordeste em fevereiro e em março de 2026. Você precisa saber o que esperar.</p>"
+   },
+   {
+    "titulo": "Escreva as ferramentas",
+    "html": "<p>Em <code>ferramentas.py</code>, implemente <code>validar_mes</code>, <code>validar_opcao</code>, <code>participacao_mercado</code>, <code>comparar_precos</code>, <code>variacao_vendas</code>, <code>limitar</code> e <code>executar</code>, seguindo os docstrings e as seções 5 e 6. Cuidado com o grão: <code>a41_vendas</code> tem uma linha por produto.</p><pre>uv run pytest aula-4-1 -k ferramentas</pre>"
+   },
+   {
+    "titulo": "Escreva o registro (trace) e o custo",
+    "html": "<p>Em <code>registro.py</code>, implemente <code>eventos_da_mensagem</code>, <code>custo_estimado</code>, <code>resumir</code> e <code>gravar_execucao</code>. Os testes montam mensagens do SDK à mão. Atenção ao fator de leitura de cache de cada modelo, às chamadas em paralelo e à gravação idempotente.</p><pre>uv run pytest aula-4-1 -k registro</pre>"
+   },
+   {
+    "titulo": "Monte o agente",
+    "html": "<p>Em <code>agente.py</code>, implemente <code>definir_ferramentas</code> (as quatro com <code>@tool</code>, descrição, esquema completo e <code>readOnlyHint</code>), <code>montar_opcoes</code> (seção 8) e <code>rodar_pergunta</code> (mostra cada evento na hora e sobrevive à exceção posterior ao resultado de erro). Os testes usam uma <code>query()</code> falsa.</p><pre>uv run pytest aula-4-1 -k agente</pre>"
+   },
+   {
+    "titulo": "Rode o agente de verdade",
+    "html": "<pre>uv run aula-4-1/rodar_lab.py\nuv run pytest aula-4-1 -k log</pre><p>São seis perguntas ao Haiku pela sua assinatura (cerca de 15 a 25 chamadas ao modelo). A p4 pede uma categoria que não existe, a p5 um dado fora do período e a p6 é a p1 com <code>max_turns=1</code>. O trace fica em <code>lab.a41_execucoes</code> e <code>lab.a41_trace</code>.</p>"
+   },
+   {
+    "titulo": "Relatório e entrega",
+    "html": "<p>Escreva <code>labs/aula-4-1/RELATORIO.md</code> com as seções <code>## Trace</code>, <code>## Custo</code> e <code>## Desenho das ferramentas</code>, sempre com os números do seu trace, como descrito no <code>LAB.md</code>.</p><pre>uv run pytest aula-4-1</pre><p>Depois, no Claude Code: <strong>corrige a aula 4.1</strong>.</p>"
+   }
+  ],
+  "criterios": [
+   [
+    "Testes automáticos (pytest)",
+    "70%",
+    "ferramentas reconciliadas com SQL independente, validação e erros, registro e custo, esquemas e opções do agente, runner com streaming e exceção, trace das seis perguntas e relatório com as três seções"
+   ],
+   [
+    "Análise do Claude",
+    "30%",
+    "desenho das ferramentas (descrições, esquemas, mensagens que ensinam, agregação e SQL parametrizado); agente isolado e trace idempotente; relatório que interpreta o trace pelos eventos, escreve a conta de custo com os tokens medidos e separa estimativa de fatura"
+   ]
+  ]
+ }
+}

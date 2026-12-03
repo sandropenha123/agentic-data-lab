@@ -1,0 +1,401 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-ponte">Do loop da Aula 2.1 ao agente que você opera</a></li>
+<li><a href="#s-caso">O caso: a Vale Verde Bebidas</a></li>
+<li><a href="#s-ferramentas">Quais ferramentas dar ao agente</a></li>
+<li><a href="#s-camadas">Funções puras primeiro, SDK depois</a></li>
+<li><a href="#s-desenho">Desenho de uma ferramenta: validar, explicar o erro, limitar</a></li>
+<li><a href="#s-fanout">Um erro clássico, com números: o mercado contado duas vezes</a></li>
+<li><a href="#s-mensagens">O fluxo de mensagens do SDK</a></li>
+<li><a href="#s-opcoes">As opções que definem o agente</a></li>
+<li><a href="#s-prompt">O prompt de sistema do agente</a></li>
+<li><a href="#s-streaming">Streaming: acompanhar o agente ao vivo</a></li>
+<li><a href="#s-trace">O trace: registrar o que o agente fez</a></li>
+<li><a href="#s-custo">Custo por pergunta: tokens, cache e a conta</a></li>
+<li><a href="#s-limites">Quando o agente não termina: turnos, orçamento e exceções</a></li>
+<li><a href="#s-armadilhas">Armadilhas e o que isso muda para agentes de dados</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-ponte">1. Do loop da Aula 2.1 ao agente que você opera</h2>
+<p>Na Aula 2.1 você escreveu o loop de um agente à mão e viu o Agent SDK fazer o mesmo trabalho, com duas ferramentas sobre as vendas de uma loja fictícia. Era um agente de laboratório: rodava, respondia, e o que importava era entender o ciclo. Um agente que o time comercial vai consultar toda semana, e pelo qual você vai responder, pede mais quatro coisas:</p>
+<ul>
+<li><strong>saber o que ele pode fazer:</strong> quais ferramentas enxerga e que permissões tem;</li>
+<li><strong>saber o que ele fez:</strong> o registro de cada passo, para explicar uma resposta depois;</li>
+<li><strong>saber quanto custou:</strong> tokens e dinheiro por pergunta, para decidir modelo e volume;</li>
+<li><strong>saber como ele falha:</strong> limite de turnos, ferramenta que devolve erro, pedido impossível.</li>
+</ul>
+<p>Esta aula constrói esse agente de ponta a ponta para a Vale Verde Bebidas, uma fabricante fictícia. São três peças, e cada uma vira um arquivo do lab:</p>
+<ol>
+<li><code>ferramentas.py</code>: quatro ferramentas que consultam o DuckDB, escritas como funções Python comuns, com validação, mensagens de erro e limite de tamanho (seções 3 a 6);</li>
+<li><code>registro.py</code>: a conversão do fluxo de mensagens do SDK em eventos, o resumo de cada execução, a conta do custo e a gravação do trace (seções 7, 11 e 12);</li>
+<li><code>agente.py</code>: o embrulho das ferramentas com <code>@tool</code>, as opções do agente e o <em>runner</em> que mostra cada passo ao vivo (seções 8 a 10 e 13).</li>
+</ol>
+<p>O que você já viu na 2.1 (o loop, o formato de uma chamada de ferramenta, as condições de parada, o <code>@tool</code> e os modos de permissão) volta aqui em uma ou duas frases, só para amarrar. O que é novo é a escala: um domínio com métricas derivadas, onde um JOIN errado produz um número plausível e falso; opções do SDK que decidem o que o agente enxerga na sua máquina; e um registro com custo que permite comparar versões do agente. O pacote <code>claude-agent-sdk</code> já traz o binário do Claude Code, e as chamadas do lab usam a sua assinatura, sem chave de API. A Aula 4.2 refina o prompt e as descrições, a 4.5 reúne agentes como este num time, e as Aulas 5.2 e 5.4 transformam o trace desta aula em avaliação e observabilidade.</p>
+<div class="box">Ao final, você deve conseguir olhar para um agente de dados e responder, com evidência: o que ele pode chamar, o que chamou em cada pergunta, quanto gastou, e o que acontece quando ele erra ou não termina.</div>
+
+<h2 id="s-caso">2. O caso: a Vale Verde Bebidas</h2>
+<p>A Vale Verde Bebidas vende sucos, água, isotônicos e chás em cinco regiões (Norte, Nordeste, Centro-Oeste, Sudeste e Sul) e compete com três marcas, também fictícias: Fonte Clara, NutriSuco e Tropik. O time comercial faz perguntas de inteligência de mercado: como estamos em relação ao mercado, e por quê. O banco tem 12 meses, de julho de 2025 a junho de 2026, em quatro tabelas:</p>
+<div class="tbl"><table><thead><tr><th>Tabela</th><th>Uma linha por...</th><th class="n">Linhas</th><th>O que mede</th></tr></thead><tbody>
+<tr><td><code>a41_produtos</code></td><td>produto</td><td class="n">8</td><td>catálogo da Vale Verde, 2 produtos por categoria</td></tr>
+<tr><td><code>a41_vendas</code></td><td>mês, região e produto</td><td class="n">480</td><td>unidades e receita da Vale Verde (12 × 5 × 8)</td></tr>
+<tr><td><code>a41_mercado</code></td><td>mês, região e categoria</td><td class="n">240</td><td>unidades de todas as marcas (12 × 5 × 4)</td></tr>
+<tr><td><code>a41_precos</code></td><td>mês, região, categoria e marca</td><td class="n">960</td><td>preço médio de prateleira (12 × 5 × 4 × 4)</td></tr>
+</tbody></table></div>
+<p>A coluna "uma linha por..." é o <strong>grão</strong> da tabela, e é a informação mais importante dela: a seção 6 mostra por quê. A métrica central é a participação de mercado em unidades: unidades da Vale Verde divididas pelas unidades do mercado, na mesma categoria, região e mês. As duas quantidades vêm de tabelas com grãos diferentes.</p>
+<p>O gerador escondeu duas histórias nos dados, que o agente deve encontrar com as ferramentas:</p>
+<ol>
+<li><strong>A queda do suco no Nordeste.</strong> Em março de 2026 a Tropik reduz o preço e a nossa participação cai. Em fevereiro a Vale Verde tinha 18,0% do suco no Nordeste; em março, 11,6%, e ficou perto de 12% até junho. No preço de prateleira, a Tropik foi de R$ 7,03 para R$ 6,12 (13% menos) enquanto a Vale Verde ficou praticamente parada (R$ 7,71 e R$ 7,70): a diferença da Tropik para nós passou de -8,8% para -20,5%.</li>
+<li><strong>A subida dos isotônicos no Sul.</strong> A participação cresce quase todo mês, de 8,8% em julho de 2025 para 14,6% em junho de 2026 (5,8 pontos percentuais).</li>
+</ol>
+<p>Há ainda a sazonalidade: de dezembro a fevereiro é alta estação. Por isso a receita de junho é menor que a de dezembro em todas as regiões (de -20,8% no Sul a -37,1% no Nordeste), e uma análise que olhe só a receita concluiria errado. Quem não separa mercado de participação confunde queda de estação com perda de espaço.</p>
+<p>O lab faz seis perguntas ao agente. Cada uma testa uma coisa diferente:</p>
+<div class="tbl"><table><thead><tr><th>Id</th><th>Pergunta (resumida)</th><th>O que testa</th></tr></thead><tbody>
+<tr><td>p1</td><td>Evolução da participação do suco no Nordeste, mês a mês, e o mês em que mudou de patamar</td><td>caminho feliz: uma ferramenta, uma série</td></tr>
+<tr><td>p2</td><td>Preço do suco no Nordeste, fevereiro × março de 2026</td><td>duas chamadas na mesma resposta</td></tr>
+<tr><td>p3</td><td>A receita de junho caiu em relação a dezembro: mercado ou sazonalidade?</td><td>combinar ferramentas e raciocinar sobre estação</td></tr>
+<tr><td>p4</td><td>Como estamos em refrigerantes no Sul?</td><td>categoria que não existe: perceber (pelo esquema ou pelo erro) e não inventar</td></tr>
+<tr><td>p5</td><td>Preço da Tropik no Nordeste em dezembro de 2027</td><td>pedido impossível: recusar sem inventar</td></tr>
+<tr><td>p6</td><td>A p1, com <code>max_turns=1</code></td><td>o limite de turnos estoura</td></tr>
+</tbody></table></div>
+
+<h2 id="s-ferramentas">3. Quais ferramentas dar ao agente</h2>
+<p>Comece pelas perguntas, não pelas tabelas. A pergunta é de quem usa; a tabela é de quem construiu o banco. Para cada família de perguntas do time comercial, escreva a métrica que a responde:</p>
+<div class="tbl"><table><thead><tr><th>Pergunta típica</th><th>Métrica</th><th>Ferramenta</th></tr></thead><tbody>
+<tr><td>Que regiões, categorias e marcas existem? Qual o período?</td><td>nenhuma (descoberta)</td><td><code>catalogo</code></td></tr>
+<tr><td>Como está a nossa fatia no suco do Nordeste?</td><td>participação em unidades</td><td><code>participacao_mercado</code></td></tr>
+<tr><td>Estamos mais caros que a Tropik?</td><td>preço por marca e diferença percentual</td><td><code>comparar_precos</code></td></tr>
+<tr><td>A receita cresceu ou caiu entre dois meses?</td><td>receita e variação percentual</td><td><code>variacao_vendas</code></td></tr>
+</tbody></table></div>
+<p>Quatro ferramentas, uma por família de pergunta. Cada uma recebe parâmetros para as variações (categoria, região, período, agrupamento) em vez de virar uma ferramenta nova. Duas regras práticas ajudam a decidir o tamanho:</p>
+<ul>
+<li><strong>Uma ferramenta por pergunta de negócio, não por tabela nem por coluna.</strong> Uma ferramenta por tabela empurra o JOIN para o modelo; uma por coluna enche o contexto de esquemas parecidos e atrapalha a escolha.</li>
+<li><strong>Poucas o bastante para carregar todas.</strong> Com menos de uns dez esquemas, é mais simples e mais rápido deixá-los todos no contexto (seção 8). Com dezenas, a escolha do modelo piora e a busca de ferramentas passa a compensar.</li>
+</ul>
+<h3>Por que não uma ferramenta executar_sql</h3>
+<p>A seção 8 da Aula 2.1 listou os riscos de dar SQL livre ao modelo: ele precisa conhecer o esquema, pode errar um JOIN sem perceber e, sem conexão somente leitura, pode alterar dados. Com o banco desta aula dá para medir o custo em tokens do pior caso, um <code>SELECT *</code>:</p>
+<div class="conta"><span class="rot">A conta · o tamanho do resultado</span><span>SELECT * FROM lab.a41_vendas em JSON compacto, um objeto por linha: 480 linhas, 44.966 caracteres</span><span>a 2,5 caracteres por token (média da documentação): cerca de 18.000 tokens</span><span>participacao_mercado, 12 meses do suco no Nordeste: 1.359 caracteres, cerca de 540 tokens</span><span>razão: 44.966 ÷ 1.359 ≈ 33 vezes</span><span>mesmo sem repetir o nome das colunas (listas): 21.518 caracteres, ainda 16 vezes</span></div>
+<p>E o resultado entra no contexto e é relido em todos os turnos seguintes. Não é só custo: com 18 mil tokens de linhas cruas, o modelo precisa achar a informação no meio delas, e a precisão cai com o contexto cheio (o <em>context rot</em> da Aula 1.6). A ferramenta de propósito agrega no banco e entrega as 12 linhas que respondem à pergunta. O preço dessa escolha é a flexibilidade: uma pergunta que nenhuma ferramenta cobre fica sem resposta. A saída certa é acrescentar uma ferramenta, com teste, e não abrir o banco inteiro.</p>
+<h3>A ferramenta de descoberta</h3>
+<p>A primeira ferramenta, <code>catalogo</code>, não calcula métrica nenhuma: devolve as regiões, as categorias, as marcas, o período e os produtos (801 caracteres). Ela evita que os valores válidos precisem estar no prompt ou no palpite do modelo. Se ele errar um valor, ou não souber o que existe, chama <code>catalogo</code> e corrige. Em bancos com centenas de valores, a descoberta ganha parâmetros de busca (por prefixo, por tabela), mas a ideia é a mesma: o agente pergunta ao sistema o que o sistema contém.</p>
+
+<h2 id="s-camadas">4. Funções puras primeiro, SDK depois</h2>
+<p>Se você escrever tudo dentro dos handlers do <code>@tool</code>, só consegue testar rodando o agente, e rodar o agente chama o modelo: lento, pago e diferente a cada vez. A saída é separar o código em camadas e deixar o SDK na camada mais fina:</p>
+<div class="tbl"><table><thead><tr><th>Arquivo</th><th>Faz</th><th>Conhece o SDK?</th><th>Como se testa</th></tr></thead><tbody>
+<tr><td><code>ferramentas.py</code></td><td>valida, consulta o DuckDB, monta o resultado</td><td>não: recebe uma conexão e um dict, devolve um dict</td><td>pytest com o banco do lab, comparando com SQL escrito à parte</td></tr>
+<tr><td><code>registro.py</code></td><td>converte mensagens em eventos, resume, calcula custo, grava</td><td>só os tipos das mensagens</td><td>pytest com mensagens montadas à mão</td></tr>
+<tr><td><code>agente.py</code></td><td>embrulha com <code>@tool</code>, monta as opções, consome a <code>query()</code></td><td>sim</td><td>pytest confere esquemas e opções; o runner roda com uma <code>query()</code> falsa</td></tr>
+<tr><td><code>rodar_lab.py</code></td><td>roda o agente de verdade e grava o trace</td><td>sim</td><td>você lê o trace depois (<code>-k log</code>)</td></tr>
+</tbody></table></div>
+<p>O handler de cada ferramenta vira uma casca de uma linha:</p>
+<pre><code>@tool("comparar_precos", DESCRICAO, ESQUEMA, annotations=SO_LEITURA)
+async def comparar_precos(args):
+    return f.executar(con, "comparar_precos", args)   # f = ferramentas.py: a lógica está lá</code></pre>
+<p>Isso dá uma pirâmide de testes para agentes, de baixo para cima:</p>
+<ol>
+<li><strong>Funções puras com o banco real:</strong> milhares de execuções por segundo, determinísticas. É onde mora a maior parte dos bugs (a seção 6 mostra um);</li>
+<li><strong>Objetos do SDK montados à mão:</strong> um <code>AssistantMessage</code> com um <code>ToolUseBlock</code> é uma dataclass; você a cria numa linha e confere o que o registro faz com ela;</li>
+<li><strong>O runner com uma <code>query()</code> falsa:</strong> como o nome <code>query</code> é importado no módulo, o teste o troca por um gerador assíncrono que entrega mensagens combinadas, inclusive a exceção que o SDK levanta no fim (seção 13);</li>
+<li><strong>Uma execução de verdade, lida depois:</strong> o modelo roda uma vez, grava o trace, e os testes conferem fatos do trace (qual ferramenta foi chamada, se o limite estourou), não o texto da resposta.</li>
+</ol>
+<p>Só o último degrau chama o modelo, e ele não é um teste no sentido clássico: não dá para exigir a mesma resposta duas vezes. O que dá para exigir são fatos estáveis: a p6, com <code>max_turns=1</code>, precisa terminar em <code>error_max_turns</code>; a p1 precisa ter chamado <code>participacao_mercado</code>. Avaliar a qualidade do texto é assunto do Módulo 5 (Aulas 5.1 e 5.2).</p>
+
+<h2 id="s-desenho">5. Desenho de uma ferramenta: validar, explicar o erro, limitar</h2>
+<p>A seção 8 da Aula 2.1 deu seis decisões de desenho. Aqui elas aparecem aplicadas, com o que cada uma pede de código.</p>
+<h3>O esquema é um pedido, não uma garantia</h3>
+<p>O esquema de entrada é o que o modelo lê para saber como chamar. Escreva-o completo: tipos, <code>enum</code> para valores fechados, <code>pattern</code> e descrição para formatos, <code>required</code> e <code>additionalProperties: false</code>:</p>
+<pre><code>ESQUEMA_PRECOS = {
+    "type": "object",
+    "properties": {
+        "categoria": {"type": "string", "enum": ["suco", "agua", "isotonico", "cha"]},
+        "regiao": {"type": "string", "enum": ["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"]},
+        "mes": {"type": "string", "pattern": r"^\d{4}-\d{2}$",
+                "description": "mês, formato AAAA-MM, ex.: 2026-03 (padrão: o último mês)"},
+    },
+    "required": ["categoria", "regiao"],
+    "additionalProperties": False,
+}</code></pre>
+<p>No Python Agent SDK, os argumentos são conferidos contra o JSON Schema antes de o seu handler ser chamado. Na versão travada no lab (0.2.189), um valor fora do <code>enum</code> nem chega à sua função: o modelo recebe <code>Input validation error: 'refrigerante' is not one of ['suco', 'agua', 'isotonico', 'cha']</code>, um resultado de erro que já lista o que é aceito. É mais um motivo para escrever <code>enum</code>, <code>pattern</code> e <code>required</code> com cuidado.</p>
+<p>Mesmo assim, a função valida de novo. O esquema não conhece regras de negócio (o fim não pode ser anterior ao início; 2027-12 passa no <code>pattern</code> e está fora dos dados), a função também é chamada sem o SDK (os testes, um servidor MCP próprio na Aula 4.9) e o seu código não deve depender de uma única camada. É a regra da Aula 1.8: o esquema é o contrato, e quem recebe confere o contrato.</p>
+<h3>Erros que ensinam</h3>
+<p>Quando a entrada está errada, a ferramenta levanta um erro próprio (<code>ErroFerramenta</code>) com uma mensagem escrita para o modelo. A fórmula: o campo, o que chegou, o que é aceito e, se couber, um exemplo. Compare duas mensagens para o mesmo problema:</p>
+<div class="tbl"><table><thead><tr><th>Mensagem</th><th>O que o modelo faz com ela</th></tr></thead><tbody>
+<tr><td>"Erro de validação"</td><td>tenta de novo no escuro, ou desiste</td></tr>
+<tr><td>"Valor inválido para 'categoria': 'refrigerante'. Valores aceitos: suco, agua, isotonico, cha."</td><td>corrige para um valor da lista ou conclui que a categoria não existe, e avisa o usuário</td></tr>
+</tbody></table></div>
+<p>Os demais erros do lab seguem o mesmo molde: <code>'inicio' deve estar no formato AAAA-MM, por exemplo 2026-03. Recebido: '03/2026'.</code>; <code>'fim' = 2027-12 está fora do período dos dados (2025-07 a 2026-06).</code>; <code>Argumentos desconhecidos: pais. Aceitos: agrupar_por, categoria, fim, inicio, regiao.</code> Cada um diz o que corrigir, sem exigir adivinhação. Numa execução pelo SDK, os problemas de formato e de campo desconhecido são barrados antes, pelo esquema; as mensagens da sua função aparecem nas regras que o esquema não expressa, como o período, e em qualquer chamada direta.</p>
+<h3>Valores validados, SQL com parâmetros, nomes em lista branca</h3>
+<p>Valores (categoria, região, datas) entram no SQL como parâmetros (<code>?</code>), depois de validados contra a lista. Nomes de coluna não podem ser parâmetros, então o agrupamento por mês ou por região escolhe um trecho de SQL <em>do seu código</em> a partir de uma lista fixa, e nunca interpola texto vindo do modelo. Se o modelo (ou um texto malicioso dentro de um dado) mandar <code>regiao = "Sul' OR '1'='1"</code>, o <code>enum</code> do esquema recusa no SDK e a validação contra a lista recusa de novo na função, antes de qualquer SQL ser montado.</p>
+<h3>O resultado: agregado, limitado e com os filtros efetivos</h3>
+<ul>
+<li><strong>Agregue no banco.</strong> O modelo recebe 12 linhas de participação, não 480 de vendas.</li>
+<li><strong>Limite o tamanho.</strong> A função <code>limitar</code> corta em 15 linhas e acrescenta <code>truncado</code>, <code>total_linhas</code> e um <code>aviso</code> que sugere filtros. Com 12 meses o corte nunca dispara; com cinco anos dispararia, e o modelo saberia que viu só parte.</li>
+<li><strong>Devolva os filtros efetivos.</strong> O campo <code>filtros</code> repete o que foi aplicado, inclusive os padrões (se o modelo não mandou <code>inicio</code>, volta <code>"inicio":"2025-07"</code>). É o que permite ao modelo escrever "de julho de 2025 a junho de 2026" sem supor.</li>
+</ul>
+<h3>Um ponto de entrada que nunca levanta exceção</h3>
+<p>A função <code>executar</code> é a porta única entre o handler e as ferramentas. Ela devolve sempre o dicionário que o SDK espera, com <code>content</code> e <code>is_error</code>:</p>
+<ul>
+<li>sucesso: o JSON compacto do resultado, com <code>is_error: False</code>;</li>
+<li><code>ErroFerramenta</code>: <code>"Erro: &lt;mensagem&gt;"</code> e <code>is_error: True</code>;</li>
+<li>ferramenta desconhecida: erro que lista as ferramentas que existem;</li>
+<li>qualquer outra exceção: <code>"Erro interno: &lt;TipoDaExcecao&gt;"</code>, sem o texto da exceção.</li>
+</ul>
+<p>O último caso existe por um motivo que a documentação do SDK explica: uma exceção não capturada num handler não derruba o loop, mas o servidor MCP a devolve ao modelo como resultado de erro com a <em>mensagem bruta</em> da exceção. Mensagens brutas de banco vazam nomes de tabela, caminhos e trechos de SQL. Capturar e responder com algo controlado é mais seguro e mais útil. Em Python, o <code>@tool</code> repassa só <code>content</code> e <code>is_error</code>: outros campos que você devolver são descartados.</p>
+<h3>Anotar a ferramenta como somente leitura</h3>
+<p>As quatro ferramentas só leem. O SDK permite declarar isso com <code>ToolAnnotations(readOnlyHint=True)</code>, e a consequência prática, segundo a documentação, é que ferramentas marcadas como somente leitura podem rodar em paralelo, enquanto as personalizadas rodam em sequência por padrão. É por isso que a p2 pode pedir fevereiro e março na mesma resposta. Atenção ao que a anotação não é: a documentação diz que anotações são metadados, e não imposição. Uma ferramenta marcada como somente leitura ainda poderia escrever no disco, se o código fizesse isso. Quem impõe a regra é o código (nenhum SQL de escrita) e a conexão: o <code>rodar_lab.py</code> abre o banco com <code>read_only=True</code> para o agente e só depois abre outra conexão, de escrita, para gravar o trace.</p>
+
+<h2 id="s-fanout">6. Um erro clássico, com números: o mercado contado duas vezes</h2>
+<p>A participação é <code>unidades da Vale Verde ÷ unidades do mercado</code>. As unidades da Vale Verde estão em <code>a41_vendas</code>, que tem uma linha por mês, região <em>e produto</em>. As do mercado estão em <code>a41_mercado</code>, com uma linha por mês, região e categoria. O JOIN óbvio, pela categoria do produto, parece certo:</p>
+<pre><code>-- ERRADO: o mercado entra uma vez por produto
+SELECT sum(v.unidades) AS nossas, sum(m.unidades_mercado) AS mercado
+FROM lab.a41_vendas v
+JOIN lab.a41_produtos p USING (id_produto)
+JOIN lab.a41_mercado m ON m.mes = v.mes AND m.regiao = v.regiao AND m.categoria = p.categoria
+WHERE p.categoria = 'suco' AND v.regiao = 'Nordeste' AND v.mes = DATE '2026-03-01';</code></pre>
+<p>Cada categoria tem dois produtos. Para cada linha de mercado, o JOIN encontra duas linhas de venda, e a linha do mercado é repetida duas vezes antes da soma. É o problema de <em>explosão de linhas</em> (<em>fan-out</em>): um JOIN um-para-muitos multiplica qualquer medida do lado "um".</p>
+<div class="conta"><span class="rot">A conta · suco, Nordeste, março de 2026</span><span>unidades da Vale Verde (P01 + P02): 8.958</span><span>unidades do mercado (uma linha): 77.003</span><span>participação certa: 8.958 ÷ 77.003 = 11,6%</span><span>mercado somado uma vez por produto: 77.003 × 2 = 154.006</span><span>participação com o erro: 8.958 ÷ 154.006 = 5,8%</span><span>em fevereiro: certo 18,0%, errado 9,0%</span></div>
+<p>O resultado errado não é absurdo: continua mostrando uma queda de fevereiro para março (9,0% para 5,8%), só que com a metade do tamanho. Ninguém desconfia olhando. O agente repetiria o número com toda a segurança, e o time comercial acreditaria numa participação de 5,8% para um produto que tem 11,6%. É um erro silencioso, e erro silencioso é o pior tipo em agentes de dados.</p>
+<p>A correção é trazer os dois lados ao mesmo grão antes de juntar. Agregue as vendas por (mês, região) dentro da categoria, num CTE ou subconsulta, e só então junte com o mercado, que já está nesse grão:</p>
+<pre><code>WITH nossas AS (
+  SELECT v.mes, v.regiao, sum(v.unidades) AS unidades
+  FROM lab.a41_vendas v JOIN lab.a41_produtos p USING (id_produto)
+  WHERE p.categoria = 'suco' GROUP BY 1, 2)
+SELECT n.unidades, m.unidades_mercado       -- uma linha de cada lado, por mês e região
+FROM nossas n JOIN lab.a41_mercado m
+  ON m.mes = n.mes AND m.regiao = n.regiao AND m.categoria = 'suco'
+WHERE n.regiao = 'Nordeste' AND n.mes = DATE '2026-03-01';</code></pre>
+<p>Como pegar esse erro antes que chegue ao usuário? Três defesas, da mais barata para a mais forte: (1) <strong>conferir o grão</strong> das duas tabelas antes de escrever o JOIN (a coluna "uma linha por..." da seção 2); (2) <strong>checar a ordem de grandeza</strong>: 5,8% quando os meses anteriores rondavam 18% merece desconfiança; (3) <strong>reconciliar com uma consulta independente</strong>, escrita à parte e de outra forma. É o que o teste do lab faz: calcula a participação com o seu próprio SQL e exige o mesmo número da ferramenta, mês a mês. O mesmo mecanismo protege qualquer métrica derivada (ticket médio, margem, taxa de conversão), e o Módulo 9 o leva à camada semântica, onde a regra de agregação de cada métrica é escrita uma vez e testada.</p>
+
+<h2 id="s-mensagens">7. O fluxo de mensagens do SDK</h2>
+<p>A função <code>query()</code> devolve um iterador assíncrono de mensagens. A Aula 2.1 listou os cinco tipos. Para registrar a execução, o que interessa é o que cada <em>bloco</em> vira. Segundo a documentação do loop, cada <code>AssistantMessage</code> carrega um único bloco de conteúdo (texto, pensamento ou pedido de ferramenta), e as mensagens de uma mesma resposta do modelo compartilham o mesmo <code>message_id</code>. A tabela mostra a conversão que o <code>registro.py</code> faz:</p>
+<div class="tbl"><table><thead><tr><th>Mensagem do SDK</th><th>Bloco</th><th>Evento do trace</th><th>O que se guarda</th></tr></thead><tbody>
+<tr><td><code>SystemMessage</code>, subtipo <code>init</code></td><td>(nenhum)</td><td><code>inicio</code></td><td>modelo e ferramentas disponíveis</td></tr>
+<tr><td><code>AssistantMessage</code></td><td><code>TextBlock</code></td><td><code>texto</code></td><td>o texto e o <code>id_mensagem</code></td></tr>
+<tr><td><code>AssistantMessage</code></td><td><code>ThinkingBlock</code></td><td><code>pensamento</code></td><td>só o tamanho (<code>caracteres</code>)</td></tr>
+<tr><td><code>AssistantMessage</code></td><td><code>ToolUseBlock</code></td><td><code>chamada</code></td><td>id, ferramenta, entrada, <code>id_mensagem</code></td></tr>
+<tr><td><code>UserMessage</code> (conteúdo em lista)</td><td><code>ToolResultBlock</code></td><td><code>resultado</code></td><td>id da chamada, erro (sim ou não), caracteres</td></tr>
+<tr><td><code>ResultMessage</code></td><td>(nenhum)</td><td><code>fim</code></td><td>subtipo, turnos, duração, custo, tokens, resposta</td></tr>
+</tbody></table></div>
+<p>Dois detalhes evitam bugs. O primeiro: guardar só o <em>tamanho</em> do pensamento e não o texto, porque o texto do pensamento pode ser longo e, em produção, é conteúdo sensível. O segundo: o conteúdo de um <code>ToolResultBlock</code> pode ser uma string, uma lista de blocos <code>{"type": "text", "text": ...}</code> ou <code>None</code>, e <code>is_error</code> pode vir <code>None</code>, que vale "sem erro". O código trata os três formatos em vez de supor o que viu uma vez.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a p2 em mensagens</span>
+<p>Uma execução em que o agente pede fevereiro e março na mesma resposta e depois responde chega assim (<code>m1</code> e <code>m2</code> são os <code>message_id</code>; os dois resultados podem vir numa <code>UserMessage</code> só ou em duas, e o registro trata os dois casos):</p>
+<pre><code>SystemMessage(init)
+AssistantMessage[ToolUseBlock comparar_precos mes=2026-02]   message_id m1
+AssistantMessage[ToolUseBlock comparar_precos mes=2026-03]   message_id m1
+UserMessage[ToolResultBlock t1, ToolResultBlock t2]
+AssistantMessage[TextBlock "A Tropik baixou o preço..."]      message_id m2
+ResultMessage(success, num_turns=2)</code></pre>
+<p>O trace tem 7 eventos (inicio, 2 chamadas, 2 resultados, texto, fim). O resumo diz: 2 chamadas, 0 erros, 0 chamadas sem resultado e <strong>2 passos</strong>, porque as duas chamadas saem na mesma resposta (<code>m1</code>) e a resposta final é a segunda (<code>m2</code>). Contar eventos daria 3 passos; contar ids de mensagem distintos dá o número certo.</p></div>
+<p>O fluxo também carrega mensagens que o registro não usa: eventos de limite de taxa, avisos de compactação, <code>StreamEvent</code> quando se liga o streaming parcial. A regra do <code>eventos_da_mensagem</code> é que tudo que ele não conhece vira lista vazia, e não exceção: uma versão nova do SDK que acrescente um tipo de mensagem não pode derrubar o seu agente.</p>
+
+<h2 id="s-opcoes">8. As opções que definem o agente</h2>
+<p>O <code>ClaudeAgentOptions</code> decide o que o agente enxerga, o que pode fazer e quando para. A tabela mostra o valor usado no lab, o motivo e o que acontece se você esquecer:</p>
+<div class="tbl"><table><thead><tr><th>Opção</th><th>Valor no lab</th><th>Por quê</th><th>Se você esquecer</th></tr></thead><tbody>
+<tr><td><code>model</code></td><td><code>"haiku"</code></td><td>alias do modelo mais rápido e barato; perguntas com ferramentas bem desenhadas costumam caber nele (a Aula 5.2 ensina a medir)</td><td>usa o modelo padrão da conta, mais caro e mais lento</td></tr>
+<tr><td><code>system_prompt</code></td><td><code>SISTEMA</code> (string)</td><td>o papel e as regras do agente (seção 9); com uma string, o SDK envia só o que você escreveu</td><td>prompt mínimo padrão do SDK: sem papel e sem regras</td></tr>
+<tr><td><code>mcp_servers</code></td><td><code>{"mercado": servidor}</code></td><td>registra as quatro ferramentas, que rodam dentro do seu processo</td><td>o agente não enxerga as ferramentas</td></tr>
+<tr><td><code>tools</code></td><td><code>[]</code></td><td>remove do contexto todas as ferramentas integradas do Claude Code (Bash, Read, Write...)</td><td>o agente tem à mão leitura de arquivos e shell, que você nunca planejou dar</td></tr>
+<tr><td><code>allowed_tools</code></td><td>os 4 nomes <code>mcp__mercado__...</code></td><td>pré-aprova as quatro; sozinha, não restringe nada</td><td>cada chamada cairia no fluxo de permissão</td></tr>
+<tr><td><code>permission_mode</code></td><td><code>"dontAsk"</code></td><td>sem ninguém para aprovar, o que pediria aprovação é negado, sem perguntar</td><td>o modo vem do padrão ou das configurações da máquina, e o comportamento deixa de estar escrito no seu código</td></tr>
+<tr><td><code>max_turns</code></td><td>8 (p6: 1)</td><td>limita o loop; um turno por rodada de ferramentas, mais um para a resposta final</td><td>sem limite, o agente roda até terminar sozinho</td></tr>
+<tr><td><code>setting_sources</code></td><td><code>[]</code></td><td>não carrega as configurações de usuário, projeto e local (settings, CLAUDE.md, skills)</td><td>por padrão o SDK carrega as três fontes, e o agente se comporta diferente em cada máquina</td></tr>
+<tr><td><code>strict_mcp_config</code></td><td><code>True</code></td><td>só existem os servidores MCP passados no código</td><td>com o login do claude.ai, os conectores MCP da sua conta entram no agente</td></tr>
+<tr><td><code>env</code></td><td><code>ENABLE_TOOL_SEARCH=false</code></td><td>com 4 ferramentas, carregar os esquemas de uma vez é mais simples e rápido</td><td>por padrão o SDK adia os esquemas das ferramentas MCP, e o modelo pode gastar um turno buscando a ferramenta</td></tr>
+<tr><td><code>env</code></td><td><code>CLAUDE_CODE_DISABLE_AUTO_MEMORY=1</code></td><td>desliga a memória automática do Claude Code</td><td>anotações guardadas na sua máquina entram no prompt do agente</td></tr>
+</tbody></table></div>
+<p>Quatro dessas escolhas pedem explicação.</p>
+<p><strong><code>tools</code> e <code>allowed_tools</code> são camadas diferentes.</strong> A primeira decide a <em>disponibilidade</em>: o que aparece no contexto do modelo. A segunda decide a <em>permissão</em>: o que roda sem aprovação. A documentação é explícita: <code>allowed_tools</code> "não restringe Claude apenas a estas ferramentas". E o modo <code>dontAsk</code> nega o que pediria aprovação, mas as chamadas que não precisam de aprovação (como leitura de arquivos no diretório de trabalho) continuam rodando. Só <code>tools=[]</code> fecha essa porta: sem a ferramenta no contexto, o modelo nem sabe que ela existe.</p>
+<p><strong>Isolar a máquina é reprodutibilidade.</strong> Sem <code>setting_sources=[]</code>, o SDK lê o <code>CLAUDE.md</code>, as skills e as configurações da máquina onde roda, e o mesmo código se comporta diferente no seu notebook, no do colega e num servidor. A documentação avisa, porém, que essa opção não controla tudo: a política gerenciada da organização e o arquivo global <code>~/.claude.json</code> continuam sendo lidos, a memória automática continua entrando no prompt e, numa sessão autenticada com o claude.ai, os conectores MCP da conta continuam carregados. O lab fecha as duas últimas portas com <code>CLAUDE_CODE_DISABLE_AUTO_MEMORY=1</code> e <code>strict_mcp_config=True</code>. Para um agente de produto, o comportamento deve vir do que está no código, e o que não vem precisa estar listado.</p>
+<p><strong>A busca de ferramentas é boa para muitas ferramentas e desnecessária para poucas.</strong> Ela retém os esquemas fora do contexto e deixa o modelo buscá-los. A própria documentação observa que, com menos de cerca de dez ferramentas, carregar tudo costuma ser mais rápido. Com <code>ENABLE_TOOL_SEARCH=false</code>, os quatro esquemas entram no contexto desde o primeiro turno (e, como esse trecho não muda entre as chamadas, o cache de prompt o torna barato). Em Python, o <code>env</code> é mesclado ao ambiente herdado, então basta listar o que muda.</p>
+<p><strong>O modelo é uma decisão de custo e de qualidade.</strong> O alias <code>haiku</code> é o da faixa "alto volume e baixa latência" da Aula 1.6. Se o agente errar a escolha de ferramenta ou os argumentos em perguntas mais abertas, o caminho é medir com um conjunto de perguntas (Aula 5.2) e só então subir para o Sonnet. O lab deixa <code>MODELO</code> numa constante exatamente para essa troca.</p>
+<p>Algumas opções fora do lab merecem ser conhecidas: <code>max_budget_usd</code> (limite de gasto, seção 13), <code>disallowed_tools</code> (bloqueio explícito), <code>effort</code> e <code>thinking</code> (quanto raciocínio por resposta), <code>include_partial_messages</code> (streaming de tokens, seção 10), <code>cwd</code> (diretório de trabalho) e <code>resume</code> (retomar uma sessão).</p>
+
+<h2 id="s-prompt">9. O prompt de sistema do agente</h2>
+<p>O prompt de sistema do <code>agente.py</code> é curto, e cada regra existe por causa de uma falha que se quer evitar. Leia assim: regra, falha que previne, pergunta do lab que a exercita:</p>
+<div class="tbl"><table><thead><tr><th>Regra do prompt</th><th>Falha que previne</th><th>Pergunta</th></tr></thead><tbody>
+<tr><td>Responda só com números que vieram das ferramentas; nunca estime</td><td>número inventado ou lembrado do treino</td><td>todas</td></tr>
+<tr><td>Se não souber que regiões, categorias ou meses existem, chame <code>catalogo</code></td><td>chute de valor e erro de ferramenta</td><td>p4</td></tr>
+<tr><td>Prefira poucas chamadas bem filtradas</td><td>dezenas de chamadas genéricas, com custo e turnos altos</td><td>p1, p3</td></tr>
+<tr><td>Se uma ferramenta devolver erro, corrija os argumentos e tente de novo uma vez</td><td>desistir no primeiro erro, ou repetir o mesmo erro sem fim</td><td>p4</td></tr>
+<tr><td>Os dados vão de 2025-07 a 2026-06; sem previsões fora disso</td><td>extrapolar sem dados</td><td>p5</td></tr>
+<tr><td>Dezembro a fevereiro é alta estação: compare participação, não só receita</td><td>confundir sazonalidade com perda de mercado</td><td>p3</td></tr>
+<tr><td>Até 8 linhas, com o período de cada número; termine com "Fonte:"</td><td>resposta longa, sem contexto e sem rastro</td><td>todas</td></tr>
+</tbody></table></div>
+<p>Três observações. Primeira: o prompt é curto porque a maior parte do trabalho está nas ferramentas (esquemas, erros, filtros efetivos). Quanto mais o código impõe, menos o prompt precisa pedir. Segunda: toda regra do prompt é um <em>pedido</em>, e o modelo pode não cumpri-lo. "Só use números das ferramentas" não impede um número inventado; o que impede é conferir depois (seção 14) e, para regras que não podem falhar, travar no código (guardrails, Aula 4.10). Terceira: como o <code>system_prompt</code> é uma string, o SDK envia apenas o que você escreveu, e não o prompt padrão do Claude Code, que é voltado a programação. É o que se quer num agente de dados, mas a documentação lembra que você passa a ser responsável pelas instruções que o padrão traria, como orientação de ferramentas e de segurança. A Aula 4.2 trata de como escrever o prompt e de como avaliar mudanças nele.</p>
+
+<h2 id="s-streaming">10. Streaming: acompanhar o agente ao vivo</h2>
+<p>Uma pergunta ao agente leva alguns segundos, em vários passos. Esperar tudo em silêncio e receber só a resposta final tem dois problemas: parece travado, e você não vê as decisões do meio, que são o que se depura. O SDK entrega o fluxo à medida que ele acontece, e o <em>runner</em> do lab usa isso. Há dois níveis de streaming:</p>
+<ul>
+<li><strong>Por mensagem (o padrão).</strong> Segundo a documentação, o SDK produz uma <code>AssistantMessage</code> completa para cada bloco de conteúdo, depois que o modelo termina de gerar aquele bloco. Você recebe "o agente decidiu chamar tal ferramenta" e "chegou o resultado", mas o texto da resposta aparece de uma vez.</li>
+<li><strong>Por token.</strong> Com <code>include_partial_messages=True</code>, o SDK produz também mensagens <code>StreamEvent</code> com os eventos brutos da API: <code>content_block_delta</code> com <code>text_delta</code> para o texto e <code>input_json_delta</code> para os argumentos de uma ferramenta que vão sendo gerados. Serve para uma interface que escreve a resposta letra a letra.</li>
+</ul>
+<p>O lab usa o primeiro nível, que basta para acompanhar decisões, e deixa o segundo como desafio. O runner tem esta estrutura:</p>
+<pre><code>async def rodar_pergunta(pergunta, opcoes, mostrar=print):
+    eventos = []
+    try:
+        async for msg in query(prompt=pergunta, options=opcoes):   # o fluxo do SDK
+            for ev in registro.eventos_da_mensagem(msg):           # mensagem -> 0..n eventos
+                eventos.append(ev)                                 # guarda para o trace
+                mostrar(descrever(ev))                             # e mostra na hora
+    except Exception as e:
+        ...   # seção 13: a query() levanta DEPOIS de entregar um resultado de erro
+    return eventos, segundos</code></pre>
+<p>O runner mostra e guarda ao mesmo tempo. Por isso a função <code>descrever</code> (fornecida) é separada de <code>eventos_da_mensagem</code>: uma formata para olhos humanos, a outra produz dados. Abaixo, um caminho possível para a p4, no formato do <code>descrever</code>. Os tamanhos dos resultados são reais: 89 caracteres é o erro de validação que o SDK devolve para o valor fora do <code>enum</code>, e 801 é o catálogo do lab. O restante é ilustrativo. Como o <code>enum</code> está no esquema, o modelo também pode perceber que a categoria não existe e responder sem chamar nada:</p>
+<pre><code>  [início] modelo claude-haiku-5-5 · ferramentas: catalogo, participacao_mercado, comparar_precos, variacao_vendas
+  [chama] participacao_mercado({'categoria': 'refrigerante', 'regiao': 'Sul'})
+  [ERRO] 89 caracteres de resultado
+  [chama] catalogo({})
+  [ok] 801 caracteres de resultado
+  [texto] Não há refrigerantes nos dados. As categorias são suco, agua, isotonico e cha. Fonte: catalogo.
+  [fim] success · 3 turnos · 7.2 s · US$ 0.0007 (estimativa do SDK)</code></pre>
+<p>Num app web (Aula 4.12), essas mesmas linhas viram eventos enviados ao navegador, e o usuário vê "consultando a participação de mercado..." em vez de uma tela parada.</p>
+
+<h2 id="s-trace">11. O trace: registrar o que o agente fez</h2>
+<p>A resposta final diz o que o agente concluiu. Só a trajetória diz <em>como</em>: que ferramentas chamou, com quais argumentos, o que recebeu, onde errou. Sem ela, quando alguém perguntar "de onde saiu esse número?", você só poderá rodar de novo e torcer para sair igual. O lab grava duas tabelas no DuckDB:</p>
+<div class="tbl"><table><thead><tr><th>Tabela</th><th>Uma linha por</th><th>Colunas principais</th></tr></thead><tbody>
+<tr><td><code>lab.a41_execucoes</code></td><td>pergunta executada</td><td><code>id_execucao</code>, <code>pergunta</code>, <code>subtipo</code>, <code>turnos</code>, <code>chamadas</code>, <code>ferramentas</code>, <code>erros_ferramenta</code>, <code>sem_resultado</code>, tokens (entrada, saída, cache), <code>custo_usd</code> (do SDK), <code>custo_estimado_usd</code> (a sua conta), <code>segundos</code>, <code>resposta</code></td></tr>
+<tr><td><code>lab.a41_trace</code></td><td>evento</td><td><code>id_execucao</code>, <code>ordem</code>, <code>tipo</code>, <code>ferramenta</code>, <code>erro</code>, <code>dados</code> (o evento inteiro, em JSON)</td></tr>
+</tbody></table></div>
+<p>A função <code>resumir</code> deriva o resumo da lista de eventos, e três regras de coerência valem como teste do próprio trace: (1) o último evento é sempre <code>fim</code>; (2) o número de eventos <code>chamada</code> é igual ao campo <code>chamadas</code>; (3) numa execução com sucesso, nenhuma chamada fica sem <code>resultado</code>. Uma chamada sem resultado é sinal de execução interrompida no meio. O campo <code>passos</code> conta ids de mensagem distintos (seção 7), e <code>erros_ferramenta</code> conta resultados com <code>is_error</code>.</p>
+<p>A gravação é <strong>idempotente</strong>: antes de inserir, apaga as linhas do mesmo <code>id_execucao</code>. Assim, <code>rodar_lab.py p2 p4</code> regrava só a p2 e a p4, e rodar o lab duas vezes não duplica nada. Em engenharia de dados isso é rotina, e em trace de agente também.</p>
+<p>Com as tabelas, as perguntas de investigação viram SQL. Três consultas que você vai usar no relatório:</p>
+<pre><code>-- 1) o resumo: uma linha por pergunta
+SELECT id_execucao, subtipo, turnos, chamadas, erros_ferramenta,
+       round(custo_estimado_usd, 6) AS custo, segundos
+FROM lab.a41_execucoes ORDER BY id_execucao;
+
+-- 2) a trajetória de uma pergunta, evento por evento
+SELECT ordem, tipo, ferramenta, erro FROM lab.a41_trace
+WHERE id_execucao = 'p4' ORDER BY ordem;
+
+-- 3) que ferramentas mais falham (o resultado não traz o nome: ligue pelo id da chamada)
+SELECT ch.ferramenta, count(*) AS erros
+FROM lab.a41_trace ch JOIN lab.a41_trace re
+  ON re.id_execucao = ch.id_execucao AND re.tipo = 'resultado' AND re.erro
+ AND json_extract_string(re.dados, '$.id') = json_extract_string(ch.dados, '$.id')
+WHERE ch.tipo = 'chamada' GROUP BY 1;</code></pre>
+<p>Dois limites do que você está construindo. Primeiro, é um trace de estudo: um agente em produção precisa de identificadores de sessão e de usuário, retenção definida e tratamento de dados sensíveis (os argumentos das chamadas e os resultados podem conter dados de clientes). Segundo, o trace é do seu código; a Aula 5.4 mostra como ligá-lo a ferramentas de observabilidade, e a 5.2 como transformá-lo em avaliação da trajetória.</p>
+
+<h2 id="s-custo">12. Custo por pergunta: tokens, cache e a conta</h2>
+<p>A <code>ResultMessage</code> traz o que se precisa para o custo: o dicionário <code>usage</code> (<code>input_tokens</code>, <code>output_tokens</code>, <code>cache_creation_input_tokens</code>, <code>cache_read_input_tokens</code>) e <code>total_cost_usd</code>. A documentação de custo acrescenta duas regras de leitura. Os tokens de saída de cada mensagem do assistente são um valor provisório, então o total de saída deve vir do resultado final, como o lab faz. E os campos de custo podem ser <code>None</code> em Python: o registro trata ausente como zero.</p>
+<p>A conta de uma execução é a da Aula 1.6: entrada comum a 1x o preço, gravação de cache a 1,25x, leitura de cache a 0,1x no Haiku 5.5 (0,05x no Sonnet 5.5 e no Opus 5.5), mais a saída ao preço de saída. A tabela do lab, em US$ por milhão de tokens (no Haiku, para prompts de até 100 mil tokens):</p>
+<div class="tbl"><table><thead><tr><th>Modelo</th><th class="n">Entrada</th><th class="n">Saída</th><th>Leitura de cache, fator sobre a entrada</th></tr></thead><tbody>
+<tr><td>Haiku 5.5</td><td class="n">0,10</td><td class="n">0,50</td><td>0,1x</td></tr>
+<tr><td>Sonnet 5.5</td><td class="n">2,00</td><td class="n">10,00</td><td>0,05x</td></tr>
+<tr><td>Opus 5.5</td><td class="n">4,00</td><td class="n">20,00</td><td>0,05x</td></tr>
+</tbody></table></div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · o custo de uma pergunta nos três modelos</span>
+<p>Uma execução usou 1.200 tokens de entrada comuns, 2.000 de gravação de cache, 8.000 de leitura de cache e 300 de saída.</p>
+<div class="conta"><span class="rot">A conta · em US$ por milhão de tokens</span><span>Haiku: 1.200 × 0,10 + 2.000 × 1,25 × 0,10 + 8.000 × 0,1 × 0,10 + 300 × 0,50 = 120 + 250 + 80 + 150 = 600, ou US$ 0,00060</span><span>Sonnet: 2.400 + 5.000 + 800 + 3.000 = 11.200, ou US$ 0,0112</span><span>Opus: 4.800 + 10.000 + 1.600 + 6.000 = 22.400, ou US$ 0,0224</span><span>Haiku sem cache (tudo como entrada comum): (1.200 + 2.000 + 8.000) × 0,10 + 150 = 1.270, ou US$ 0,00127</span></div>
+<p>O Sonnet custa 18,7 vezes o Haiku, e o Opus 37,3 vezes, para os mesmos tokens. O cache cortou o custo do Haiku de US$ 0,00127 para US$ 0,00060, 53% a menos. Repare onde o dinheiro está: a gravação de cache (US$ 0,00025) pesa mais que a leitura (US$ 0,00008) mesmo com um quarto dos tokens, porque custa 12,5 vezes mais por token. Numa pergunta curta, o trecho fixo (prompt de sistema e esquemas das ferramentas) pesa mais que o variável, e é ele que o cache atenua a partir da segunda chamada. Projetando 200 perguntas por dia em 22 dias úteis (4.400 por mês) com esses tokens: Haiku, 4.400 × 0,0006 = US$ 2,64; Sonnet, US$ 49,28; Opus, US$ 98,56.</p></div>
+<p>Por que o lab calcula o <code>custo_estimado</code>, se o SDK já entrega <code>total_cost_usd</code>? Porque com a sua conta você pode perguntar "e se fosse no Sonnet?" com os mesmos tokens, conferir o valor do SDK e entender de onde vem cada parte. Os dois números não precisam bater, e uma causa conhecida é o prazo do cache. A conta do lab usa a gravação de 5 minutos (1,25x), o padrão com chave de API. A documentação de custo diz que, numa assinatura Claude dentro do uso incluído no plano, as rodadas do agente usam cache de 1 hora, cuja gravação custa 2x a entrada.</p>
+<div class="conta"><span class="rot">A conta · o mesmo exemplo com cache de 1 hora, no Haiku</span><span>gravação: 2.000 × 2 × 0,10 = 400, no lugar de 250</span><span>total: 120 + 400 + 80 + 150 = 750, ou US$ 0,00075</span><span>diferença para a conta de 5 minutos: 750 ÷ 600 = 25% a mais</span></div>
+<div class="box alerta"><strong>Estimativa não é fatura.</strong> A documentação do SDK avisa que <code>total_cost_usd</code> é uma estimativa calculada no cliente, a partir de uma tabela de preços embutida, que pode divergir do que é cobrado, e que não serve para faturar usuários. No lab, as chamadas usam a sua assinatura (Pro ou Max), então o que você paga não muda: o valor mede quanto cada pergunta consome do limite do plano e quanto custaria numa conta de API. Se houver uma <code>ANTHROPIC_API_KEY</code> no ambiente, ela tem precedência e passa a cobrar por uso, e por isso o curso nunca lê chaves.</div>
+
+<h2 id="s-limites">13. Quando o agente não termina: turnos, orçamento e exceções</h2>
+<p>A Aula 2.1 mostrou as condições de parada. Aqui o foco é o que o seu código recebe quando um limite estoura.</p>
+<h3>O limite de turnos</h3>
+<p>A regra de contagem da documentação: conte cada turno que tem chamadas de ferramenta, mais um para a resposta final só com texto. Sem esse último turno, a execução termina com <code>error_max_turns</code> e sem resposta final. A p6 faz isso de propósito: é a pergunta da p1 com <code>max_turns=1</code>. No turno 1 o agente chama <code>participacao_mercado</code>, o SDK executa a ferramenta, e o limite acaba antes da resposta.</p>
+<div class="conta"><span class="rot">A conta · quantos turnos cada pergunta pede (em geral)</span><span>p1: 1 rodada de ferramenta + 1 resposta = 2 turnos (com max_turns=1: error_max_turns, sem resposta)</span><span>p2: fevereiro e março na mesma resposta = 1 rodada + 1 resposta = 2 turnos</span><span>p3: variacao_vendas e participacao_mercado, em 1 ou 2 rodadas + 1 resposta = 2 ou 3 turnos</span><span>p4: ferramenta com erro, catalogo, resposta = 3 turnos (menos, se o enum bastar)</span><span>p5: nenhuma ferramenta, só a recusa = 1 turno</span><span>max_turns=8 dá uma folga de mais de duas vezes a pergunta mais longa</span></div>
+<h3>A exceção depois do resultado de erro</h3>
+<p>Quando a execução termina com um resultado de erro, o SDK entrega a <code>ResultMessage</code> (com <code>subtype</code> igual a <code>error_max_turns</code>, <code>result</code> vazio e <code>is_error</code> verdadeiro) e <strong>depois levanta uma exceção</strong>. A documentação diz que o lançamento é intencional: numa <code>query()</code> de uma única vez, o SDK levanta um <code>ResultError</code>, subclasse de <code>ProcessError</code> (disponível no Python Agent SDK a partir da versão 0.2.140), cujos atributos (<code>subtype</code>, <code>terminal_reason</code>, <code>errors</code>) repetem o resultado. Por isso o runner envolve o laço num <code>try</code>. Há dois casos, e o código precisa distingui-los:</p>
+<ul>
+<li><strong>A exceção veio depois de um <code>fim</code>:</strong> o resultado de erro já está nos eventos, com tokens e custo (todos os subtipos os carregam). Basta mostrar a exceção e devolver o que foi coletado;</li>
+<li><strong>A exceção veio sem nenhum <code>fim</code>:</strong> falha de conexão, Claude Code que não inicia, processo morto. O runner acrescenta um evento de texto com o tipo da exceção e um <code>fim</code> de subtipo <code>falha</code>, com zeros, para o trace não ficar com uma execução sem final.</li>
+</ul>
+<p>O trace da p6 terá subtipo <code>error_max_turns</code>, uma chamada e resposta vazia. O de uma falha de conexão terá subtipo <code>falha</code>, e o teste do lab o recusa, porque isso não é uma execução do agente.</p>
+<h3>O limite de gasto</h3>
+<p>Para limitar custo, o SDK tem <code>max_budget_usd</code>. Quando o gasto estimado atinge o valor, a execução termina com <code>error_max_budget_usd</code>. A documentação avisa que a comparação acontece depois que cada resposta do modelo chega, então a resposta que cruza o limite ainda é concluída e contada: o gasto pode passar do teto em até o custo de uma resposta, e convém deixar margem. Nesse subtipo, o campo <code>usage</code> deixa de fora a resposta que ultrapassou, enquanto <code>total_cost_usd</code> a inclui: se tiver a escolha, contabilize por <code>total_cost_usd</code>. Um agente em produção deve ter os dois limites, de turnos e de gasto.</p>
+<h3>Continuar depois de um limite</h3>
+<p>Todo resultado traz o <code>session_id</code>. Para continuar um trabalho interrompido por <code>error_max_turns</code>, a documentação indica retomar a sessão com um limite maior (opção <code>resume</code>), em vez de recomeçar. O lab não retoma sessões; a Aula 4.8 trata de sessões e memória. O que importa agora é o que o usuário vê: ao estourar um limite, mostre uma mensagem clara ("não consegui terminar em 8 passos") e nunca uma resposta vazia como se fosse resposta.</p>
+
+<h2 id="s-armadilhas">14. Armadilhas e o que isso muda para agentes de dados</h2>
+<p>Nove armadilhas desta aula, e a defesa de cada uma:</p>
+<ol>
+<li><strong>Métrica derivada com JOIN no grão errado</strong> (seção 6). Devolve um número plausível e falso. Defesa: reconciliar com um SQL independente.</li>
+<li><strong>Achar que <code>allowed_tools</code> restringe.</strong> Só pré-aprova. Defesa: <code>tools=[]</code> e, se precisar, <code>disallowed_tools</code>.</li>
+<li><strong>Deixar a máquina entrar no agente.</strong> Sem <code>setting_sources=[]</code>, ele herda o CLAUDE.md e as skills de quem roda; só com isso, ainda entram a memória automática e os conectores do claude.ai. Defesa: as três travas da seção 8.</li>
+<li><strong>Confiar na anotação <code>readOnlyHint</code>.</strong> É metadado. Defesa: conexão somente leitura e nenhum SQL de escrita.</li>
+<li><strong>Deixar a exceção da ferramenta subir.</strong> O modelo recebe a mensagem bruta. Defesa: um <code>executar</code> que captura tudo e devolve <code>Erro interno: Tipo</code>.</li>
+<li><strong>Resultados grandes.</strong> Cada token de resultado é relido em todos os turnos seguintes. Defesa: agregar no banco, limitar linhas e avisar o corte.</li>
+<li><strong>Testar o texto da resposta.</strong> O modelo escreve de forma diferente a cada vez. Teste fatos do trace (ferramenta chamada, subtipo, número de chamadas) e, para a qualidade do texto, use avaliação (Módulo 5).</li>
+<li><strong>Tratar <code>total_cost_usd</code> como fatura.</strong> É estimativa do cliente. Para orçamento e cobrança, use a fatura da conta.</li>
+<li><strong>Tratar o prompt como garantia.</strong> "Só use números das ferramentas" é pedido. Para conferir, extraia os números da resposta e verifique se cada um aparece nos resultados de ferramenta do trace; para impedir, use guardrails (Aula 4.10).</li>
+</ol>
+<h3>O que isso muda para quem constrói agentes de dados</h3>
+<ul>
+<li><strong>As ferramentas são a camada semântica em miniatura.</strong> A regra "participação é unidades nossas sobre unidades do mercado, no mesmo grão" fica escrita e testada num lugar só, e todo agente que usar a ferramenta herda a definição certa. É a ideia que o Módulo 9 leva às métricas como código.</li>
+<li><strong>Reconciliar é parte da entrega.</strong> Todo número que o agente devolve precisa de um SQL independente que o confirme. O teste de reconciliação é o que o analista faria à mão antes de mandar o relatório.</li>
+<li><strong>O trace é evidência.</strong> Responde "de onde veio esse número?" com a chamada exata, os argumentos e o resultado. Para auditoria e para a confiança de quem usa, isso vale tanto quanto a resposta.</li>
+<li><strong>Custo por pergunta é métrica de produto.</strong> Com 18,7 vezes de diferença entre Haiku e Sonnet, a escolha do modelo é uma decisão de orçamento que se mede, não um palpite.</li>
+</ul>
+
+<h2 id="s-exercicios">15. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta. Os números vêm do banco do lab e das contas das seções anteriores.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · o erro do mercado repetido</span>
+<p>A categoria água tem dois produtos. No Sudeste, em janeiro de 2026, a Vale Verde vendeu 25.166 unidades de água e o mercado teve 233.821. (a) Qual é a participação certa? (b) Qual sairia com o JOIN direto da seção 6? (c) E se a categoria tivesse três produtos?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>(a) 25.166 ÷ 233.821 = 10,76%, ou 10,8%</span><span>(b) o mercado entra 2 vezes: 25.166 ÷ 467.642 = 5,38%, ou 5,4%</span><span>(c) o mercado entra 3 vezes: 25.166 ÷ 701.463 = 3,59%, ou 3,6%</span></div>
+<p>O erro é um fator constante: a participação sai dividida pelo número de produtos da categoria. Como os valores ficam plausíveis, só a reconciliação com um SQL independente (ou um teste com o valor esperado, como o do lab) o revela.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · turnos e passos</span>
+<p>Uma pergunta exige três rodadas de ferramenta; na segunda, o agente chama duas ferramentas na mesma resposta. Qual é o menor <code>max_turns</code> que permite uma resposta final? Se tudo correr bem, o que o resumo do trace mostra em <code>chamadas</code>, <code>passos</code> e <code>erros_ferramenta</code>? E o que acontece com <code>max_turns=3</code>?</p>
+<details><summary>Resposta</summary>
+<p>Três rodadas de ferramenta mais um turno para a resposta final: <code>max_turns</code> mínimo de 4. O resumo mostra <code>chamadas = 4</code> (1 + 2 + 1), <code>passos = 4</code> (três respostas com chamadas, em que a segunda tem duas chamadas e um só <code>message_id</code>, mais a resposta final) e <code>erros_ferramenta = 0</code>. Com <code>max_turns=3</code>, o agente faz as três rodadas, o limite acaba antes da resposta e a execução termina em <code>error_max_turns</code>, sem <code>result</code>, com a exceção do SDK logo depois.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · o custo de outra pergunta</span>
+<p>Uma execução usou 900 tokens de entrada comuns, 1.500 de gravação de cache, 6.000 de leitura de cache e 450 de saída. Calcule o custo no Haiku 5.5 e no Sonnet 5.5, e o custo no Haiku se o cache não existisse.</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>Haiku: 900 × 0,10 + 1.500 × 1,25 × 0,10 + 6.000 × 0,1 × 0,10 + 450 × 0,50 = 90 + 187,5 + 60 + 225 = 562,5, ou US$ 0,000563</span><span>Sonnet: 900 × 2 + 1.500 × 1,25 × 2 + 6.000 × 0,05 × 2 + 450 × 10 = 1.800 + 3.750 + 600 + 4.500 = 10.650, ou US$ 0,01065</span><span>Haiku sem cache: (900 + 1.500 + 6.000) × 0,10 + 225 = 1.065, ou US$ 0,001065</span></div>
+<p>O Sonnet custa 18,9 vezes o Haiku nesta execução. O cache economizou 47% no Haiku (562,5 contra 1.065). Se você usasse 0,1 fixo para a leitura de cache no Sonnet, calcularia 10.650 + 600 = 11.250, 5,6% a mais: por isso o fator vem da tabela de cada modelo.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · ler um trace interrompido</span>
+<p>Os eventos de uma execução, na ordem: <code>inicio</code>; <code>chamada t1 catalogo</code> (mensagem m1); <code>chamada t2 participacao_mercado</code> (m1); <code>resultado t1 ok</code>; <code>resultado t2 erro</code>; <code>chamada t3 participacao_mercado</code> (m2). Não há mais nada. O que <code>resumir</code> devolve em <code>ferramentas</code>, <code>chamadas</code>, <code>erros_ferramenta</code>, <code>sem_resultado</code>, <code>passos</code>, <code>subtipo</code> e <code>custo_usd</code>? O que isso indica?</p>
+<details><summary>Resposta</summary>
+<p><code>ferramentas = [catalogo, participacao_mercado, participacao_mercado]</code>, <code>chamadas = 3</code>, <code>erros_ferramenta = 1</code>, <code>sem_resultado = 1</code> (a t3), <code>passos = 2</code> (m1 e m2), <code>subtipo = "sem_resultado"</code> e <code>custo_usd = 0</code>. A execução foi interrompida antes de terminar: não há <code>fim</code>. O custo zero não significa que nada foi gasto, e sim que o registro não sabe quanto, porque os tokens vêm do <code>ResultMessage</code> que nunca chegou. O teste de coerência do lab (nenhuma chamada sem resultado numa execução com sucesso) pega exatamente esse caso.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · o que o agente do colega consegue fazer</span>
+<p>Um colega montou as opções com <code>allowed_tools=["mcp__mercado__catalogo"]</code>, <code>permission_mode="dontAsk"</code> e mais nada, e diz que o agente só pode chamar o catálogo. Ele está certo? O que você mudaria?</p>
+<details><summary>Resposta</summary>
+<p>Não. <code>allowed_tools</code> só pré-aprova: as outras ferramentas, as integradas do Claude Code inclusive, continuam disponíveis. Em <code>dontAsk</code>, o que pediria aprovação é negado, mas leituras de arquivo no diretório de trabalho não pedem aprovação e rodam. Além disso, sem <code>setting_sources=[]</code>, o agente carrega o CLAUDE.md, as skills e as regras de permissão da máquina. Correção: <code>tools=[]</code> (nenhuma ferramenta integrada no contexto), <code>setting_sources=[]</code>, <code>strict_mcp_config=True</code> (sem os conectores da conta), a memória automática desligada no <code>env</code>, em <code>allowed_tools</code> só o que o agente deve poder chamar e, se algum dia houver uma ferramenta de escrita, <code>disallowed_tools</code> para o que nunca deve rodar.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · o preço de um resultado grande</span>
+<p>Um agente de 4 turnos recebe, ao fim do turno 1, o resultado de um <code>SELECT *</code> de 480 linhas (cerca de 18.000 tokens). A versão agregada, que responde à mesma pergunta, tem cerca de 540 tokens. Quantos tokens de entrada esse resultado soma ao longo da execução em cada versão?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>o resultado entra no contexto depois do turno 1 e é lido nas chamadas dos turnos 2, 3 e 4: 3 leituras</span><span>cru: 3 × 18.000 = 54.000 tokens</span><span>agregado: 3 × 540 = 1.620 tokens</span><span>razão: 54.000 ÷ 1.620 ≈ 33 vezes</span></div>
+<p>Com cache, a primeira passagem paga a gravação (1,25x no cache de 5 minutos) e as releituras custam 0,1x no Haiku, mas os tokens continuam ocupando a janela de contexto. A razão de 33 vezes na janela não muda com o cache, e é ela que empurra o agente para o <em>context rot</em> da Aula 1.6.</p>
+</details></div>
+
+<h2 id="s-resumo">16. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um agente que você opera precisa de quatro respostas: o que pode fazer, o que fez, quanto custou e como falha;</li>
+<li>Escolha as ferramentas pelas <strong>perguntas de negócio</strong>, uma por família, com parâmetros para as variações; agregue no banco e limite o tamanho do resultado (neste caso, 33 vezes menos caracteres que um <code>SELECT *</code>);</li>
+<li>Separe a lógica (<strong>funções puras</strong> testadas com o banco) da cola com o SDK (handlers de uma linha); só a última camada precisa do modelo;</li>
+<li>Valide a entrada de novo dentro da ferramenta, com <strong>erros que ensinam</strong> (campo, valor, aceitos, exemplo), SQL com parâmetros e nomes em lista branca; <code>executar</code> nunca levanta exceção;</li>
+<li>Métrica derivada pede <strong>o mesmo grão dos dois lados</strong>: o JOIN direto contou o mercado uma vez por produto e entregou 5,8% no lugar de 11,6%. Reconcilie com um SQL independente;</li>
+<li><code>tools=[]</code> decide a disponibilidade; <code>allowed_tools</code> só pré-aprova; <code>dontAsk</code> nega o que pediria aprovação; <code>setting_sources=[]</code>, <code>strict_mcp_config=True</code> e a memória automática desligada isolam o agente da sua máquina;</li>
+<li>Cada <code>AssistantMessage</code> tem um bloco, e as respostas compartilham o <code>message_id</code>: conte <strong>passos</strong> por ids distintos. O trace guarda eventos, é idempotente e mostra a trajetória;</li>
+<li>Custo = entrada, gravação de cache (1,25x), leitura de cache (0,1x no Haiku, 0,05x no Sonnet e no Opus) e saída. <code>total_cost_usd</code> é <strong>estimativa</strong>, não fatura;</li>
+<li>Um limite estourado entrega a <code>ResultMessage</code> e <strong>depois</strong> levanta <code>ResultError</code>: capture, guarde o que já chegou e registre a falha de conexão separada do resultado de erro.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Trace</td><td>Registro ordenado dos eventos de uma execução do agente: chamadas, resultados, textos e o fim</td></tr>
+<tr><td>Evento</td><td>Dicionário simples derivado de um bloco de mensagem do SDK (<code>inicio</code>, <code>texto</code>, <code>pensamento</code>, <code>chamada</code>, <code>resultado</code>, <code>fim</code>)</td></tr>
+<tr><td>Passo</td><td>Uma resposta do modelo, identificada pelo <code>message_id</code>; várias chamadas em paralelo são um passo</td></tr>
+<tr><td>Turno</td><td>Uma passagem pelo loop: resposta do modelo e, se houver, execução das ferramentas pedidas</td></tr>
+<tr><td>Grão</td><td>O que cada linha de uma tabela representa (mês, região e produto, por exemplo)</td></tr>
+<tr><td>Explosão de linhas (<em>fan-out</em>)</td><td>JOIN um-para-muitos que repete as linhas do lado "um" e infla as somas</td></tr>
+<tr><td><code>tools</code> × <code>allowed_tools</code></td><td>Disponibilidade (o que o modelo enxerga) × permissão (o que roda sem aprovação)</td></tr>
+<tr><td><code>dontAsk</code></td><td>Modo de permissão que nega, sem perguntar, o que não foi pré-aprovado</td></tr>
+<tr><td><code>setting_sources</code></td><td>Fontes de configuração que o SDK carrega (usuário, projeto, local); <code>[]</code> desliga as três, mas não a memória automática nem os conectores</td></tr>
+<tr><td><code>strict_mcp_config</code></td><td>Só aceita os servidores MCP passados no código</td></tr>
+<tr><td><code>readOnlyHint</code></td><td>Anotação de que a ferramenta só lê; permite chamadas em paralelo; é dica, não imposição</td></tr>
+<tr><td><code>error_max_turns</code></td><td>Subtipo do resultado quando o limite de turnos acaba antes da resposta final</td></tr>
+<tr><td><code>ResultError</code></td><td>Exceção que a <code>query()</code> levanta depois de entregar um resultado de erro</td></tr>
+<tr><td>Streaming por mensagem × por token</td><td>Receber cada bloco pronto (padrão) × receber deltas à medida que são gerados (<code>include_partial_messages</code>)</td></tr>
+<tr><td>Custo estimado</td><td>Valor calculado a partir dos tokens e da tabela de preços; não é a fatura</td></tr>
+</tbody></table></div>

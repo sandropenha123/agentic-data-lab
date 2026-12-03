@@ -50,6 +50,8 @@ async def llm(prompt: str) -> str:
         model="haiku", system_prompt=SISTEMA, max_turns=1,
         tools=[],                                # texto puro: nenhuma ferramenta integrada
         setting_sources=[],                      # não carrega CLAUDE.md nem configurações da pasta do curso
+        strict_mcp_config=True,                  # sem conectores MCP do claude.ai
+        env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
     )
     inicio = time.perf_counter()
     fim, erro = None, None

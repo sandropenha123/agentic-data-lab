@@ -78,6 +78,11 @@ def checar_duckdb():
         registrar("DuckDB e banco do curso", False, repr(e))
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 async def checar_agent_sdk():
     try:
         from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, query
@@ -87,7 +92,8 @@ async def checar_agent_sdk():
     registrar("Agent SDK instalado", True, "claude_agent_sdk importado")
     texto, fim = [], None
     try:
-        opcoes = ClaudeAgentOptions(max_turns=1, system_prompt="Responda em português, numa palavra.")
+        opcoes = ClaudeAgentOptions(max_turns=1, system_prompt="Responda em português, numa palavra.",
+                                    tools=[], **ISOLAMENTO)
         async for msg in query(prompt="Responda apenas: OK", options=opcoes):
             if isinstance(msg, AssistantMessage):
                 texto += [b.text for b in msg.content if hasattr(b, "text")]

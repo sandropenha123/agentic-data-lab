@@ -176,7 +176,8 @@
         {
           "id": "4-1",
           "titulo": "Seu primeiro agente com o Agent SDK",
-          "resumo": "Ferramentas próprias com @tool consultando o DuckDB; o loop do agente visto passo a passo. Estudo de caso: inteligência de mercado."
+          "resumo": "Ferramentas próprias com @tool consultando o DuckDB; o loop do agente visto passo a passo. Estudo de caso: inteligência de mercado.",
+          "liberada": true
         },
         {
           "id": "4-2",

@@ -36,11 +36,16 @@ ESFORCO = "medium"  # constante em todas as versões: só o prompt muda entre el
 SISTEMA_PADRAO = "Você é um assistente."  # usado quando o arquivo não tem a seção "### sistema"
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 def _opcoes(sistema: str):
     try:
-        return ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=sistema, effort=ESFORCO)
+        return ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=sistema, effort=ESFORCO, tools=[], **ISOLAMENTO)
     except TypeError:  # versão do SDK sem o campo effort
-        return ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=sistema)
+        return ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=sistema, tools=[], **ISOLAMENTO)
 
 
 async def chamar(sistema: str, usuario: str) -> dict:

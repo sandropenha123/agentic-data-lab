@@ -129,6 +129,7 @@ O lab é onde o aluno **constrói** algo de verdade. Rodar um script pronto e es
   - só pelo **Agent SDK com a assinatura do aluno** (sem chave de API, nunca leia `ANTHROPIC_API_KEY`);
   - use os aliases `model="haiku"` ou `"sonnet"`;
   - no máximo ~30 chamadas por lab;
+  - **isole a chamada do Claude Code pessoal do aluno** (sem isso, entram o `CLAUDE.md`, as skills, a memória automática e os conectores do claude.ai dele): `setting_sources=[]`, `strict_mcp_config=True` e `env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}`; se o lab não usa ferramentas integradas, também `tools=[]`. Se o lab precisa de configurações do projeto (`.mcp.json`, skills de projeto), use `setting_sources=["project"]` e, no lugar de `strict_mcp_config`, `env` com `ENABLE_CLAUDEAI_MCP_SERVERS=false`;
   - registre tokens e duração do `ResultMessage.usage`.
 - Serviços externos (Docker, Databricks Free Edition, MLflow): o aluno usa de verdade, mas os testes conferem **artefatos offline** (arquivos, configs, resultados gravados).
 - Dados sintéticos e gerados de forma determinística (`random.Random(42)`).

@@ -44,8 +44,13 @@ PEDIDOS = [
 REPETICOES = {"variacao": 6, "classificacao": 2, "longa": 2}
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 def _opcoes():
-    base = dict(model="haiku", max_turns=1, system_prompt=SISTEMA)
+    base = dict(model="haiku", max_turns=1, system_prompt=SISTEMA, tools=[], **ISOLAMENTO)
     for extra in (dict(include_partial_messages=True, effort="low"), dict(include_partial_messages=True), {}):
         try:
             return ClaudeAgentOptions(**base, **extra), extra

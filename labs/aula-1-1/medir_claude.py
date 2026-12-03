@@ -31,9 +31,14 @@ PEDIDO = "Responda apenas: OK"
 SISTEMA = "Você é um assistente conciso."
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 async def tokens_de_entrada(prompt: str) -> tuple[int, bool]:
     """Uma chamada ao Haiku. Devolve (tokens de entrada, houve erro)."""
-    opcoes = ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=SISTEMA)
+    opcoes = ClaudeAgentOptions(model="haiku", max_turns=1, system_prompt=SISTEMA, **ISOLAMENTO)
     fim = None
     async for msg in query(prompt=prompt, options=opcoes):
         if isinstance(msg, ResultMessage):

@@ -122,7 +122,10 @@ async def perguntar(i: int, pergunta: str) -> dict:
         allowed_tools=[f"mcp__{SERVIDOR}__consultar_vendas", f"mcp__{SERVIDOR}__resumo_cliente"],
         permission_mode="dontAsk",                  # o que não foi pré-aprovado é negado
         max_turns=6,
-        env={"ENABLE_TOOL_SEARCH": "false"},        # só 2 ferramentas: carregar os esquemas de uma vez
+        # só 2 ferramentas: carregar os esquemas de uma vez; sem memória automática
+        env={"ENABLE_TOOL_SEARCH": "false", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
+        setting_sources=[],                         # sem CLAUDE.md, skills nem configurações suas
+        strict_mcp_config=True,                     # só o servidor MCP acima (sem conectores do claude.ai)
     )
     fim, pedidos = None, 0
     try:

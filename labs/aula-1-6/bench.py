@@ -35,12 +35,17 @@ SISTEMA = ("Você é um assistente de dados da Loja Aurora. Siga exatamente o fo
 CONFIGS = [("haiku", "medium"), ("sonnet", "medium")]
 
 
+# Isola a chamada do seu Claude Code pessoal: sem CLAUDE.md, skills, memória automática
+# nem conectores do claude.ai (resultados comparáveis e menos tokens do seu limite).
+ISOLAMENTO = dict(setting_sources=[], strict_mcp_config=True, env={"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+
+
 def _opcoes(modelo: str, esforco: str):
     """Monta as opções. Se a sua versão do SDK não aceitar `effort`, roda no esforço padrão do modelo."""
     try:
-        return ClaudeAgentOptions(model=modelo, max_turns=1, system_prompt=SISTEMA, effort=esforco), esforco
+        return ClaudeAgentOptions(model=modelo, max_turns=1, system_prompt=SISTEMA, effort=esforco, tools=[], **ISOLAMENTO), esforco
     except TypeError:
-        return ClaudeAgentOptions(model=modelo, max_turns=1, system_prompt=SISTEMA), "padrao"
+        return ClaudeAgentOptions(model=modelo, max_turns=1, system_prompt=SISTEMA, tools=[], **ISOLAMENTO), "padrao"
 
 
 async def rodar(prompt: str, modelo: str, esforco: str) -> dict:
