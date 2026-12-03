@@ -1,0 +1,474 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-porque">Por que método, se o agente é rápido</a></li>
+<li><a href="#s-custo">A conta do pedido vago</a></li>
+<li><a href="#s-sdd">Spec-Driven Development em cinco etapas</a></li>
+<li><a href="#s-spec">A spec: problema, escopo e fronteiras</a></li>
+<li><a href="#s-criterios">Critérios de aceitação: dado, quando, então</a></li>
+<li><a href="#s-testes">Dos critérios aos testes</a></li>
+<li><a href="#s-plano">O plano técnico</a></li>
+<li><a href="#s-tarefas">Tarefas pequenas</a></li>
+<li><a href="#s-claude-code">SDD dentro do Claude Code</a></li>
+<li><a href="#s-implementacao">O ciclo de implementação</a></li>
+<li><a href="#s-revisao">Revisão: o agente e você</a></li>
+<li><a href="#s-git">Git: um branch por trabalho, um commit por tarefa</a></li>
+<li><a href="#s-antipadroes">Antipadrões</a></li>
+<li><a href="#s-caso">Caso resolvido: alerta de estoque, do pedido ao commit</a></li>
+<li><a href="#s-agentes">O que isso muda para quem constrói agentes de dados</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-porque">1. Por que método, se o agente é rápido</h2>
+<p>No Módulo 2 você viu o que é um agente: um modelo num loop que lê, decide, age com ferramentas e observa o resultado. O Claude Code é exatamente isso aplicado a código. Ele abre arquivos, roda comandos, edita, roda os testes e repete até achar que terminou. E ele é rápido: um script de duzentas linhas que você levaria uma tarde para escrever sai em poucos minutos.</p>
+<p>Essa velocidade muda onde está o gargalo. Quando escrever código era caro, um pedido mal pensado se corrigia no caminho: você mesmo percebia, no meio da implementação, que faltava decidir o que fazer com a linha duplicada. Com um agente, o caminho some. Ele toma a decisão por você, em silêncio, e entrega um resultado completo, com testes que passam e uma mensagem confiante dizendo que está pronto. Se a decisão foi a errada, você só descobre depois, às vezes em produção.</p>
+<p>Pense num empreiteiro muito rápido. Você diz "quero uma cozinha maior" e, quando volta do almoço, a parede já caiu. Ele não perguntou se a parede era estrutural, nem onde ficaria a pia, porque você não disse e ele é bom em preencher lacunas. A obra ficou bonita e está no lugar errado. A solução não é um empreiteiro mais lento: é uma planta antes da obra.</p>
+<div class="box">A tese desta aula: <strong>um agente de código executa rápido o que estiver mal especificado</strong>. Quanto mais capaz o agente, mais caro fica pedir mal, porque ele vai mais longe na direção errada antes de você perceber. O método existe para colocar as decisões no papel antes da execução, onde elas são baratas de mudar.</div>
+<p>A documentação de boas práticas do Claude Code diz a mesma coisa de outro jeito. Quando uma sessão não sai como você esperava, quase sempre é por um de poucos motivos, e o primeiro é este: "Claude construiu algo diferente do que você tinha em mente". O segundo é "Claude disse que tinha terminado e não tinha exatamente, geralmente porque não tinha como verificar o próprio trabalho". O primeiro se resolve com especificação. O segundo, com critérios que viram testes. Os dois juntos são o Spec-Driven Development, o assunto desta aula.</p>
+<p>Esta é a primeira aula do Módulo 3, que trata do método e da infraestrutura local. Aqui você aprende a trabalhar com o Claude Code de forma disciplinada; na Aula 3.2 você monta a bancada (uv, git, segredos e Docker) onde os agentes do Módulo 4 vão rodar. As duas aulas valem para tudo o que vem depois. O <code>CLAUDE.md</code> da pasta do curso já traz as regras de ambiente (uv, dados sintéticos, segredos no <code>.env</code>) e uma regra de postura: nos labs, o Claude Code explica, sugere e revisa, e só escreve a solução completa quando você pede explicitamente. Neste lab você pede, tarefa por tarefa, e é o método que torna esse pedido seguro.</p>
+
+<h2 id="s-custo">2. A conta do pedido vago</h2>
+<p>Vale fazer a conta, porque ela explica a intuição. Um pedido como "faça um script que resume as vendas do mês" esconde várias decisões que você não tomou:</p>
+<ol>
+<li>resumo por mês apenas, ou por mês e loja?</li>
+<li>o que fazer com uma linha de data inválida: descartar, parar, corrigir?</li>
+<li>e com uma venda repetida na exportação?</li>
+<li>como arredondar a receita e o ticket médio?</li>
+<li>o que acontece se metade do arquivo vier com problema?</li>
+</ol>
+<p>Para cada uma, o agente vai escolher alguma coisa. Suponha que ele acerte o que você queria em 70% das vezes em cada decisão (um palpite generoso: ele não conhece a sua controladoria). Se as decisões forem independentes, a chance de acertar todas de uma vez é o produto.</p>
+<div class="conta"><span class="rot">A conta · cinco decisões abertas</span>
+<span>chance de acertar as 5     0,7 × 0,7 × 0,7 × 0,7 × 0,7 = 0,7^5 ≈ 0,168</span>
+<span>rodadas esperadas         1 / 0,168 ≈ 6 tentativas até sair certo</span>
+<span>com a spec (1 decisão aberta)   0,7^1 = 0,70</span>
+<span>rodadas esperadas         1 / 0,70 ≈ 1,4 tentativa</span>
+</div>
+<p>O número de rodadas esperado vem de uma conta simples de probabilidade: se cada tentativa dá certo com probabilidade <em>p</em>, você precisa, em média, de 1/<em>p</em> tentativas. Com cinco decisões abertas, são cerca de seis rodadas de "não era isso, refaça". Com a spec fechando quatro delas, menos de uma e meia. Mesmo que o agente fosse melhor e acertasse 90% de cada decisão, a chance de acertar as cinco seria 0,9^5 ≈ 0,59: quase metade das vezes alguma coisa sairia diferente.</p>
+<p>E as rodadas não custam o mesmo. A primeira é barata: o agente escreve, você lê. As seguintes custam mais, porque cada correção mexe em código que já existe, a conversa acumula tentativas fracassadas que o modelo continua relendo, e você começa a revisar com menos atenção. A documentação do Claude Code tem uma regra prática para isso: depois de duas correções que não funcionaram, rode <code>/clear</code> e escreva um prompt melhor, em vez de uma terceira correção. Uma spec é esse "prompt melhor" escrito antes da primeira rodada.</p>
+<div class="box alerta">A conta assume decisões independentes e um acerto de 70%, números escolhidos para ilustrar. O ponto não é o valor exato: é que <strong>a chance de acerto cai de forma multiplicativa com cada decisão deixada em aberto</strong>. Por isso uma spec curta, que fecha as decisões que importam, rende mais que uma longa que descreve o óbvio.</div>
+<p>Há ainda um custo que a conta não mostra: a decisão errada que ninguém percebe. Se o agente arredondou com <code>round()</code> e os testes que ele mesmo escreveu usam valores redondos, tudo passa, e o erro de um centavo só aparece quando a controladoria compara com o sistema financeiro. A seção 6 mostra o critério que pega isso.</p>
+
+<h2 id="s-sdd">3. Spec-Driven Development em cinco etapas</h2>
+<p><strong>Spec-Driven Development</strong> (SDD, desenvolvimento guiado por especificação) é o nome que se popularizou para um jeito de trabalhar com agentes de código em que a especificação escrita vem antes do código e governa tudo o que vem depois. A ideia não é nova: engenheiros escrevem documentos de requisitos há décadas, e o desenvolvimento guiado por comportamento (BDD) já transformava requisitos em testes. O que mudou é que, com um agente, a spec deixa de ser um documento que alguém lê de vez em quando e passa a ser o <em>contexto</em> que o agente recebe a cada tarefa, e a régua contra a qual o resultado é conferido.</p>
+<p>O GitHub publicou um kit aberto, o Spec Kit, que organiza o processo em comandos para agentes de código: uma constituição do projeto, depois <em>specify</em>, <em>plan</em>, <em>tasks</em> e <em>implement</em>, com uma etapa final de conferência (<em>converge</em>) repetida até a implementação bater com a spec. Você não precisa do kit para seguir o método; ele automatiza o que esta aula faz com arquivos Markdown e o Claude Code.</p>
+<p>As cinco etapas, com o artefato que cada uma produz:</p>
+<div class="tbl"><table><thead><tr><th>Etapa</th><th>Pergunta que responde</th><th>Artefato</th><th>Quem decide</th></tr></thead><tbody>
+<tr><td>1. Spec</td><td>O quê e por quê? Como saber que ficou pronto?</td><td><code>spec.md</code> com critérios de aceitação</td><td>Você (o agente pode entrevistar)</td></tr>
+<tr><td>2. Plano</td><td>Como, tecnicamente? Que decisões e riscos?</td><td><code>plano.md</code></td><td>O agente propõe, você aprova</td></tr>
+<tr><td>3. Tarefas</td><td>Em que passos pequenos, em que ordem?</td><td><code>tarefas.md</code></td><td>O agente propõe, você ajusta</td></tr>
+<tr><td>4. Implementação</td><td>O código, uma tarefa por vez</td><td>commits com testes</td><td>O agente executa, os testes julgam</td></tr>
+<tr><td>5. Revisão</td><td>O que foi feito bate com a spec? Tem bug?</td><td>achados aceitos ou recusados</td><td>Um revisor que não escreveu o código, e você</td></tr>
+</tbody></table></div>
+<p>Repare na coluna "quem decide". A etapa 1 é a única em que o trabalho principal é seu, porque só você sabe o que a controladoria quer. Nas outras, o agente faz o grosso e você aprova. Essa divisão é o oposto do uso ingênuo, em que você digita um pedido de uma linha e passa a hora seguinte corrigindo código.</p>
+<p>Uma analogia de cozinha ajuda a lembrar a ordem. A spec é o pedido do cliente, com o ponto da carne e a alergia anotados. O plano é a ficha técnica do chef: que técnica, que panela, o que pode dar errado. As tarefas são o <em>mise en place</em>: tudo picado e separado em potes, cada um pronto para entrar na panela. A implementação é o fogão. A revisão é a provadora que não cozinhou o prato. Ninguém começa pelo fogão.</p>
+<h3>SDD, TDD e BDD</h3>
+<p>Três siglas parecidas, que se complementam:</p>
+<ul>
+<li><strong>TDD</strong> (desenvolvimento guiado por testes): escreva um teste que falha, o mínimo de código para passar, e melhore o código. Opera na função;</li>
+<li><strong>BDD</strong> (desenvolvimento guiado por comportamento): descreva o comportamento esperado em linguagem de negócio, no formato dado-quando-então, e automatize como testes. Opera no que o usuário vê;</li>
+<li><strong>SDD</strong>: amarra as duas num fluxo para agentes. Os critérios da spec seguem o estilo do BDD; cada tarefa segue o ritmo do TDD; e os documentos ficam no repositório, como contexto do agente.</li>
+</ul>
+<p>Quando é exagero? Para trocar o nome de uma variável, corrigir um erro de digitação ou fazer uma pergunta exploratória ("o que você melhoraria neste arquivo?"), escrever spec é cerimônia. A régua prática: se a tarefa tem decisões que você teria que explicar a um colega novo, ela merece spec. Se cabe numa frase sem ambiguidade, não.</p>
+
+<h2 id="s-spec">4. A spec: problema, escopo e fronteiras</h2>
+<p>Uma spec boa é curta e cheia de decisões. Ela tem cinco partes obrigatórias e uma opcional:</p>
+<div class="tbl"><table><thead><tr><th>Seção</th><th>O que vai nela</th><th>Erro comum</th></tr></thead><tbody>
+<tr><td>Problema</td><td>Quem sofre, com o quê, como é hoje. Duas a quatro frases</td><td>Descrever a solução ("precisamos de um script Python") em vez do problema</td></tr>
+<tr><td>Escopo</td><td>O que esta versão faz, em itens</td><td>Itens vagos como "relatórios completos"</td></tr>
+<tr><td>Entradas e saídas</td><td>Formatos, colunas, arquivos, códigos de saída</td><td>Deixar o formato para o agente decidir</td></tr>
+<tr><td>Critérios de aceitação</td><td>Comportamentos testáveis, com exemplos concretos</td><td>"Deve ser rápido", "deve tratar erros"</td></tr>
+<tr><td>Fora de escopo</td><td>O que esta versão <em>não</em> faz, de propósito</td><td>Deixar vazio</td></tr>
+<tr><td>Perguntas em aberto (opcional)</td><td>O que você não sabe e decidiu assumir</td><td>Esconder as suposições</td></tr>
+</tbody></table></div>
+<h3>O problema, e não a solução</h3>
+<p>"A controladoria fecha o mês somando à mão a exportação do PDV, e cada analista trata as linhas com problema de um jeito; o resultado muda conforme quem fecha o mês." Essa frase diz ao agente o que importa: consistência. Ela justifica, sozinha, metade dos critérios (regras fixas de rejeição, saída determinística). Já "precisamos de um script que leia CSV" não justifica nada.</p>
+<h3>Fora de escopo é a seção mais útil</h3>
+<p>Agentes tendem a completar. Se a spec não diz que conversão de moeda está fora, o agente pode adicionar um parâmetro <code>--moeda</code> "para ficar mais completo". Cada adição é código a revisar, testar e manter. A seção "fora de escopo" é a cerca: ela diz o que não construir. Escreva nela as coisas que um colega entusiasmado poderia sugerir ("ler Excel", "mandar por e-mail", "gravar no banco") e que você decidiu deixar para depois.</p>
+<h3>Perguntas em aberto viram suposições explícitas</h3>
+<p>Você não vai saber tudo. Preço zero é venda (um brinde) ou erro? Se não dá para perguntar à controladoria agora, decida e escreva: "assumi que preço precisa ser maior que zero". Uma suposição escrita pode ser revista; uma suposição escondida no código do agente, não.</p>
+<h3>O agente pode entrevistar você</h3>
+<p>Quando você ainda não sabe exatamente o que quer, a documentação de boas práticas sugere inverter os papéis: peça ao Claude para entrevistar você até conseguir escrever a spec, e grave o resultado num arquivo. O exemplo da documentação é "Interview me until you could write the spec, then write it to SPEC.md". O Claude volta com perguntas sobre o que você não definiu (limites, o que acontece nos casos de borda, o que está fora do escopo) e continua até as respostas formarem uma especificação. Depois, a página recomenda iniciar uma sessão nova para construir a partir da spec, "para que a construção comece com um contexto limpo e uma definição escrita de concluído".</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · reescrevendo um pedido vago</span>
+<p>Pedido original: "Faz um script que resume as vendas do mês e trata os erros."</p>
+<p>Perguntas que a entrevista levantou, com as respostas:</p>
+<ul>
+<li>Resumo por quê? <em>Mês e loja.</em> Colunas? <em>Pedidos, itens, receita, ticket médio.</em></li>
+<li>"Trata os erros" quer dizer o quê? <em>Linha inválida sai do resumo e vai para um arquivo de rejeitadas com o motivo.</em></li>
+<li>E se muita coisa for rejeitada? <em>Acima de 5%, avisar e sair com código diferente de zero, para o agendador perceber.</em></li>
+<li>Arredondamento? <em>Duas casas, meio para cima, como o financeiro.</em></li>
+<li>E arquivo que não existe? <em>Mensagem clara, código 2, nada gravado.</em></li>
+</ul>
+<p>Cinco perguntas, cinco decisões fechadas. É exatamente o cenário da seção 2: de 0,7^5 ≈ 17% para perto de 100% de chance de o agente construir a coisa certa na primeira vez.</p>
+</div>
+
+<h2 id="s-criterios">5. Critérios de aceitação: dado, quando, então</h2>
+<p>O coração da spec são os critérios de aceitação. Um critério é uma afirmação que, depois de implementada, pode ser conferida por um programa como verdadeira ou falsa. O formato mais usado vem do BDD: <strong>dado</strong> um contexto, <strong>quando</strong> uma ação acontece, <strong>então</strong> um resultado observável. Segundo o artigo de Martin Fowler sobre o estilo, ele foi desenvolvido por Daniel Terhorst-North e Chris Matts como parte do BDD. Na ferramenta Cucumber, o mesmo formato aparece em inglês como <em>Given, When, Then</em>, na linguagem Gherkin.</p>
+<p>As três partes têm papéis diferentes:</p>
+<ul>
+<li><strong>Dado</strong>: o estado do mundo antes, com dados concretos. "Dado um CSV com as vendas V1 (2 × 18,90) e V2 (10 × 3,50) na loja Centro em janeiro";</li>
+<li><strong>Quando</strong>: a única ação que o teste executa. "Quando rodo o resumo";</li>
+<li><strong>Então</strong>: o que dá para observar depois. "Então o resumo tem uma linha 2026-01/Centro com 2 pedidos, 12 itens e receita 72,80".</li>
+</ul>
+<p>A conta do exemplo: 2 × 18,90 = 37,80 e 10 × 3,50 = 35,00; a receita é 37,80 + 35,00 = 72,80; os itens são 2 + 10 = 12; os pedidos são as 2 linhas. Um critério com números assim é um teste pronto: quem implementa sabe exatamente o que tem que sair, e quem revisa sabe exatamente o que conferir.</p>
+<h3>Bons e maus critérios</h3>
+<div class="tbl"><table><thead><tr><th>Ruim</th><th>Por que é ruim</th><th>Melhor</th></tr></thead><tbody>
+<tr><td>O sistema deve tratar erros adequadamente</td><td>"Adequadamente" não é observável</td><td>Dado um CSV sem a coluna preco_unitario, quando rodo, então o código de saída é 2 e o stderr cita preco_unitario</td></tr>
+<tr><td>O resumo deve estar correto</td><td>Correto segundo quem?</td><td>Dado receita 2,25 em 2 pedidos, quando rodo, então o ticket médio é 1,13</td></tr>
+<tr><td>Deve ser rápido</td><td>Sem número nem condição</td><td>Dado um CSV de 100 mil linhas, quando rodo, então termina em menos de 10 s neste notebook</td></tr>
+<tr><td>Deve usar pandas</td><td>É decisão de implementação, e não comportamento</td><td>(vai para o plano, se for uma restrição real)</td></tr>
+<tr><td>Dado uma linha inválida, então ela é rejeitada</td><td>Inválida como? Rejeitada para onde?</td><td>Dado uma linha com quantidade 0, quando rodo, então ela aparece em rejeitadas.csv com o número da linha e o motivo quantidade_invalida</td></tr>
+</tbody></table></div>
+<p>Quatro qualidades para conferir em cada critério:</p>
+<ol>
+<li><strong>Observável:</strong> o "então" fala de algo que um programa vê (arquivo, valor, código de saída, mensagem), e não de intenção;</li>
+<li><strong>Concreto:</strong> tem números ou valores de exemplo. "Receita 72,80" é testável; "receita correta" não;</li>
+<li><strong>Uma ação:</strong> um "quando" só. Dois "quando" são dois critérios;</li>
+<li><strong>Independente da implementação:</strong> o critério continua válido se você trocar <code>csv</code> por DuckDB. Se não continua, ele é uma decisão de plano.</li>
+</ol>
+<h3>Casos de borda são onde moram os critérios</h3>
+<p>O caminho feliz rende um critério. Os casos de borda rendem os outros sete. Para cada campo de entrada, pergunte: e se vier vazio? Com formato errado? Com valor fora do intervalo? Repetido? Para cada saída: e se não houver nada para mostrar? E se der erro no meio? Para o resumo de vendas, as respostas viraram os critérios CA-04 (linha inválida), CA-05 (duplicada), CA-06 (excesso de rejeição) e CA-07 (erro de entrada).</p>
+<p>Um critério pode cobrir vários exemplos da mesma regra. O CA-04 do lab lista data 2026-02-30, data 31/03/2026, loja em branco, quantidade 0, quantidade 1,5, preço negativo e preço com vírgula. Isso vira um único teste parametrizado com sete casos. Repare em 2026-02-30: é uma data com formato certo e valor impossível, o tipo de caso que um <code>if len(data) == 10</code> deixa passar.</p>
+<h3>Ordem e prioridade de regras</h3>
+<p>Quando uma linha tem dois problemas (data inválida e quantidade zero), qual motivo registrar? Se a spec não disser, o agente escolhe, e duas implementações diferentes vão dar resultados diferentes. O critério precisa dizer a ordem: "o primeiro que falhar, nesta ordem: data, loja, quantidade, preço". Parece detalhe; é o tipo de detalhe que faz dois analistas terem números diferentes, o problema que a ferramenta veio resolver.</p>
+
+<h2 id="s-testes">6. Dos critérios aos testes</h2>
+<p>Um critério bem escrito vira teste quase mecanicamente: o "dado" vira a preparação (o <em>fixture</em>), o "quando" vira a chamada e o "então" vira os <code>assert</code>. No pytest, com um CLI, isso fica assim:</p>
+<pre><code>def test_ca01_resumo_por_mes_e_loja(tmp_path):
+    # Dado: um CSV pequeno, escrito no próprio teste (dados fictícios)
+    entrada = tmp_path / "vendas.csv"
+    entrada.write_text(
+        "id_venda,data,loja,produto,quantidade,preco_unitario\n"
+        "V1,2026-01-05,Centro,caderno,2,18.90\n"
+        "V2,2026-01-20,Centro,caneta azul,10,3.50\n", encoding="utf-8")
+
+    # Quando: rodo o programa como o usuário roda
+    r = subprocess.run([sys.executable, "resumo_vendas.py", str(entrada),
+                        "--saida", str(tmp_path / "out")], capture_output=True, text=True)
+
+    # Então: o resultado observável
+    assert r.returncode == 0
+    linhas = list(csv.DictReader(open(tmp_path / "out" / "resumo_mensal.csv", encoding="utf-8")))
+    assert linhas[0]["receita"] == "72.80"
+    assert linhas[0]["itens"] == "12"</code></pre>
+<p>Três escolhas desse teste valem para qualquer critério:</p>
+<ul>
+<li><strong>O nome do teste carrega o id do critério</strong> (<code>test_ca01_...</code>). Quando ele falhar daqui a seis meses, quem ler sabe qual promessa da spec quebrou;</li>
+<li><strong>O teste roda o programa como o usuário roda</strong> (por <code>subprocess</code>), e não chama funções internas. Teste de aceitação confere comportamento; a estrutura interna fica livre para mudar;</li>
+<li><strong>Os dados ficam no teste</strong>, pequenos e legíveis, em <code>tmp_path</code>. Nada de depender de um arquivo grande em <code>dados/</code> que alguém pode alterar.</li>
+</ul>
+<h3>O teste que pega o erro de arredondamento</h3>
+<p>O critério CA-02 diz que o ticket médio é arredondado meio para cima. A armadilha: no Python, <code>round(1.125, 2)</code> devolve <code>1.12</code>, e não <code>1.13</code>. Há dois motivos que se somam. O primeiro: <code>round</code> usa o arredondamento "para o par" (o bancário), em que 0,5 exato vai para o dígito par. O segundo: muitos decimais nem são exatos em ponto flutuante. O número 2,675, por exemplo, é guardado como 2,67499999999999982236431605997495353221893310546875, e por isso <code>round(2.675, 2)</code> dá <code>2.67</code>.</p>
+<div class="conta"><span class="rot">A conta · por que o teste usa 2,25 em 2 pedidos</span>
+<span>ticket exato              2,25 / 2 = 1,125</span>
+<span>meio para cima (Decimal)  1,125 → 1,13</span>
+<span>round(1.125, 2)           1,12  (1,125 é exato em binário; o empate vai para o par)</span>
+<span>diferença                 1 centavo por grupo, que ninguém vê com valores redondos</span>
+</div>
+<p>O remédio é usar <code>decimal.Decimal</code> do começo ao fim e arredondar com <code>quantize(Decimal("0.01"), ROUND_HALF_UP)</code>:</p>
+<pre><code>from decimal import Decimal, ROUND_HALF_UP
+
+CENTAVO = Decimal("0.01")
+receita = Decimal("1.00") + Decimal("1.25")        # nunca Decimal(1.25): o float já entra com erro
+ticket = (receita / 2).quantize(CENTAVO, ROUND_HALF_UP)
+print(receita, ticket)                               # 2.25 1.13</code></pre>
+<p>Esse é o valor de escrever o critério com o número difícil, e não com o fácil. Um agente que escreve os próprios testes tende a escolher exemplos que passam (2 × 18,90, 10 × 3,50); o critério que você escreveu, com 1,125 de propósito, é o que separa a implementação certa da quase certa.</p>
+<h3>Testes primeiro, de verdade</h3>
+<p>"Testes primeiro" quer dizer: o teste existe, roda e <strong>falha</strong> antes de o código existir. A falha é a prova de que o teste testa alguma coisa. Um teste que passa antes da implementação está quebrado (testa o vazio) ou foi escrito depois, olhando o código, e só confirma o que o código já faz. Com agentes, o ritmo fica assim:</p>
+<ol>
+<li>peça ao Claude Code o teste do critério, e só o teste;</li>
+<li>rode e veja falhar, com a mensagem esperada;</li>
+<li>peça a implementação mínima para passar;</li>
+<li>rode e veja passar; rode a suíte inteira para ver se nada quebrou.</li>
+</ol>
+<div class="box alerta">O antipadrão mais perigoso com agentes: o teste falha e o agente "corrige" o teste em vez do código. Às vezes ele troca o valor esperado, às vezes marca o teste como pulado, às vezes enfraquece o <code>assert</code>. Combine na sessão (e no <code>CLAUDE.md</code>) que os testes de aceitação não são alterados sem você aprovar, e leia o diff dos arquivos de teste com atenção redobrada.</div>
+
+<h2 id="s-plano">7. O plano técnico</h2>
+<p>Com a spec aprovada, o plano responde <em>como</em>. É o primeiro artefato em que o agente faz o grosso do trabalho: você pede, ele propõe, você corrige. Um plano útil tem quatro partes:</p>
+<ul>
+<li><strong>Abordagem:</strong> a ideia geral e as escolhas de tecnologia, com o motivo. "Biblioteca padrão (csv, decimal, argparse), porque o volume é pequeno e não queremos dependências";</li>
+<li><strong>Módulos e funções:</strong> as peças, com o contrato de cada uma e os critérios que cada uma atende. "<code>motivo_rejeicao(linha, ids)</code> aplica as regras na ordem da spec (CA-04, CA-05)";</li>
+<li><strong>Estratégia de testes:</strong> quais testes, em que ordem, como cada critério vira teste;</li>
+<li><strong>Riscos:</strong> o que pode dar errado e como você vai perceber. "Número da linha errado quando houver linha em branco: o teste do CA-10 cobre".</li>
+</ul>
+<p>A regra de ouro do plano é a <strong>rastreabilidade</strong>: todo critério da spec aparece no plano, citado pelo id, perto da decisão que o atende. Se um critério não aparece, ninguém planejou como atendê-lo, e ele vai ser lembrado (ou esquecido) na implementação. O lab confere isso automaticamente: um teste lê os ids da spec e procura cada um no plano.</p>
+<p>O inverso também vale. Se o plano tem uma peça que não atende critério nenhum (um cache, uma camada de configuração, uma classe abstrata "para o futuro"), pergunte por quê. Ou falta um critério na spec, ou a peça é excesso. Agentes gostam de arquitetura; spec curta pede código curto.</p>
+<h3>Decisões que merecem registro</h3>
+<p>Algumas decisões do plano são difíceis de reverter ou vão ser questionadas depois: escolher Decimal em vez de float, ler com <code>utf-8-sig</code>, gravar CSV em vez de Parquet. Escreva o motivo ao lado. Em projetos maiores, essas decisões viram ADRs (registros de decisão de arquitetura), um assunto que volta no Módulo 9, quando você escrever specs e ADRs de uma plataforma de Agentic BI na Aula 9.4.</p>
+
+<h2 id="s-tarefas">8. Tarefas pequenas</h2>
+<p>O plano diz o que construir; as tarefas dizem em que passos. Uma boa tarefa tem três propriedades:</p>
+<ol>
+<li><strong>Cabe num commit</strong> e numa revisão atenta: algumas dezenas ou poucas centenas de linhas de diff;</li>
+<li><strong>Cita os critérios que atende</strong>: "T04 Agrupamento por mês e loja com Decimal (CA-01, CA-02, CA-03)";</li>
+<li><strong>Termina com os testes passando</strong>: no fim da tarefa, a suíte está verde e o commit pode ser feito.</li>
+</ol>
+<p>Por que pequenas? Por causa da revisão. Um diff de 900 linhas não é revisado: é folheado. Um de 150 linhas é lido. E quando algo dá errado, desfazer uma tarefa pequena custa pouco.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · um diff grande ou seis pequenos</span>
+<p>Premissa: você revisa com atenção cerca de 300 linhas por hora (é uma suposição de trabalho; meça a sua). O agente produz 900 linhas para a ferramenta.</p>
+<div class="conta"><span>um diff de 900 linhas      900 / 300 = 3 h de revisão seguida (na prática, você folheia)</span>
+<span>seis diffs de 150 linhas   150 / 300 = 30 min cada, intercalados com o trabalho do agente</span>
+<span>bug descoberto na revisão   desfazer 1 tarefa = perder até 150 linhas, e não 900</span></div>
+<p>O tempo total de leitura é o mesmo, 3 horas. O que muda é a qualidade: blocos de 30 minutos cabem na atenção, e um defeito encontrado no bloco 2 não contamina os blocos 3 a 6, porque é corrigido antes de o agente construir em cima dele.</p>
+</div>
+<p>A ordem das tarefas também importa. Comece pelo esqueleto que roda de ponta a ponta (argumentos, leitura, escrita de um resumo trivial, códigos de saída) e depois adicione regras, uma por tarefa. Assim, desde a primeira tarefa, existe um programa que funciona e um teste que o exercita. A alternativa, construir todas as peças isoladas e juntar no fim, empurra os problemas de integração para o último dia.</p>
+<p>Um formato simples para o arquivo de tarefas, que o lab usa e que o próprio Claude Code entende bem:</p>
+<pre><code># Tarefas
+- [x] T01 Esqueleto do CLI, códigos de saída, erro de arquivo e de coluna (CA-07)
+- [x] T02 Validação de linha com os quatro motivos, na ordem da spec (CA-04)
+- [ ] T03 Duplicadas por id_venda (CA-05)
+- [ ] T04 Agrupamento por mês e loja com Decimal e ordenação (CA-01, CA-02, CA-03)</code></pre>
+<p>A caixa marcada é o registro de que a tarefa terminou com testes verdes. Durante a implementação, o Claude Code mantém a própria lista de tarefas da sessão; o arquivo em <code>entregas/</code> é a versão permanente, que sobrevive a um <code>/clear</code> e a uma sessão nova.</p>
+
+<h2 id="s-claude-code">9. SDD dentro do Claude Code</h2>
+<p>O método não depende de ferramenta, mas o Claude Code tem recursos que encaixam em cada etapa. Todos os nomes abaixo foram conferidos na documentação em português (<code>code.claude.com/docs/pt</code>), em novembro de 2026.</p>
+<h3>Modo de planejamento</h3>
+<p>A documentação de modos de permissão descreve o modo <code>plan</code> assim: ele "instrui o Claude a pesquisar e propor alterações sem realizá-las. O Claude lê arquivos, executa comandos de shell para explorar e escreve um plano, mas não edita seu código-fonte". Para entrar, pressione <code>Shift+Tab</code> (que alterna entre os modos) ou prefixe um único prompt com <code>/plan</code>. Pela linha de comando: <code>claude --permission-mode plan</code>.</p>
+<p>Quando o plano fica pronto, o Claude Code mostra um prompt de aprovação com opções como aprovar e seguir no modo auto, aprovar revisando cada edição manualmente, ou <strong>No, keep planning</strong> (continuar planejando e dizer o que mudar). Antes de aprovar, <code>Ctrl+G</code> abre o plano proposto no seu editor de texto para você editá-lo diretamente. Os arquivos de plano da sessão ficam em <code>~/.claude/plans/</code>, a menos que você configure outro diretório; para o curso, copie o plano aprovado para <code>entregas/plano.md</code>, que é versionado com o resto.</p>
+<p>O modo de planejamento é a etapa 2 do SDD com uma trava: enquanto você não aprova, o agente não edita código. É a diferença entre pedir "faça" e pedir "me diga como faria".</p>
+<h3>O CLAUDE.md como constituição</h3>
+<p>O <code>CLAUDE.md</code> é carregado em toda sessão. Fica em <code>./CLAUDE.md</code> ou <code>./.claude/CLAUDE.md</code> no projeto; preferências pessoais vão em <code>CLAUDE.local.md</code>, fora do git, e as suas regras para todos os projetos em <code>~/.claude/CLAUDE.md</code>. Um <code>CLAUDE.md</code> numa subpasta é carregado sob demanda, quando o Claude trabalha com arquivos dali: é onde você vai pôr as regras do lab desta aula. A página de memória recomenda mirar em menos de 200 linhas por arquivo, porque "arquivos mais longos consomem mais contexto e reduzem a adesão". O comando <code>/init</code> gera uma versão inicial a partir do código, e o arquivo pode importar outros com <code>@caminho</code>.</p>
+<p>Para SDD, o <code>CLAUDE.md</code> faz o papel da "constituição" do Spec Kit: as regras que valem para toda spec. A documentação de boas práticas diz o que costuma valer a pena colocar: os comandos exatos de teste, os lugares onde o código engana, decisões que não estão no repositório e "qualquer coisa que você já precisou corrigir duas vezes". Um exemplo para um projeto de dados:</p>
+<pre><code># Comandos
+- Testes: uv run pytest            (um arquivo: uv run pytest caminho/test_x.py)
+# Como trabalhamos
+- Toda tarefa começa por uma spec em entregas/ com critérios CA-xx; espere aprovação.
+- Testes de aceitação (test_ca*) não são alterados sem aprovação explícita.
+- Dinheiro sempre em decimal.Decimal; nunca float.
+# Armadilhas
+- dados/ não vai para o git; os testes criam os próprios arquivos em tmp_path.</code></pre>
+<h3>Instrução e imposição</h3>
+<p>Um ponto da documentação de boas práticas que muda como você escreve esse arquivo: toda instrução é <em>não determinística</em> (o modelo lê e decide: prompt, <code>CLAUDE.md</code>, skills) ou <em>determinística</em> (o Claude Code executa sempre: hooks, regras <code>deny</code>, configurações gerenciadas). "Testes de aceitação não são alterados" no <code>CLAUDE.md</code> funciona quase sempre. Se você precisa de sempre, a regra vai para um hook ou para uma regra de permissão. A própria página dá a dica: se você continua adicionando ênfase a uma linha do <code>CLAUDE.md</code> e ela é ignorada, essa linha pertence a um hook. Você vai construir hooks como trava de segurança na Aula 4.4.</p>
+<h3>Uma verificação que o agente consegue rodar</h3>
+<p>A seção mais importante da página de boas práticas para SDD se chama "Dê ao Claude uma verificação para executar". O argumento: "Claude para quando o trabalho parece pronto"; se ele tem algo que devolve sucesso ou falha, ele fecha o loop sozinho. A verificação pode ser um arquivo de teste, o código de saída de um build, um linter ou um script que compara a saída com um arquivo esperado. Os critérios da spec, transformados em testes, são exatamente isso. A página lista graus de rigor: pedir no prompt ("rode os testes e continue até passarem"), definir uma meta com <code>/goal</code>, impor com um hook <code>Stop</code> (que devolve o trabalho ao Claude quando o script sai com código 2) ou pedir uma revisão independente.</p>
+<p>E um conselho que vale ouro: peça ao Claude <em>evidências</em>, "o comando que ele executou e a saída". "Todos os testes passam", por si só, diz muito pouco.</p>
+<h3>Skills e comandos para o seu processo</h3>
+<p>Se você repete o mesmo pedido em toda tarefa, transforme-o numa skill. Elas ficam em <code>.claude/skills/&lt;nome&gt;/SKILL.md</code> (no projeto) ou em <code>~/.claude/skills/</code> (pessoais) e são chamadas com <code>/nome</code>; os comandos personalizados antigos, em <code>.claude/commands/</code>, continuam funcionando. Argumentos chegam por <code>$ARGUMENTS</code>, e <code>disable-model-invocation: true</code> impede o Claude de iniciar por conta própria um procedimento que só você deve disparar.</p>
+<pre><code>---
+name: proxima-tarefa
+description: Implementa a próxima tarefa não marcada de entregas/tarefas.md seguindo a spec.
+disable-model-invocation: true
+---
+1. Leia entregas/spec.md, entregas/plano.md e entregas/tarefas.md.
+2. Pegue a primeira tarefa com [ ] e liste os critérios CA-xx que ela cita.
+3. Se faltar teste para algum desses critérios, escreva o teste primeiro e mostre que ele falha.
+4. Implemente o mínimo para passar. Rode a suíte inteira e mostre o comando e a saída.
+5. Não altere testes test_ca* existentes. Não faça commit: mostre o diff e espere.</code></pre>
+<p>As skills são assunto da Aula 4.3; aqui basta saber que o seu método pode virar um comando.</p>
+<h3>Voltar atrás sem medo</h3>
+<p>Duas redes de segurança. A primeira é o <code>Esc</code>, que interrompe o Claude no meio de uma ação e mantém o trabalho até ali. A segunda é o menu de rewind: <code>/rewind</code>, ou <code>Esc</code> duas vezes num prompt vazio, devolve o código, a conversa ou ambos a um ponto anterior. A documentação faz um alerta importante: os checkpoints cobrem só os arquivos que o Claude editou com as próprias ferramentas de arquivo, e um arquivo alterado por um comando no terminal não é restaurado. "Eles funcionam junto com o git, e não o substituem."</p>
+
+<h2 id="s-implementacao">10. O ciclo de implementação</h2>
+<p>Com spec, plano e tarefas no repositório, a implementação vira um ciclo curto e repetitivo. Repetitivo é bom: cada volta é igual à anterior, e você sabe o que esperar.</p>
+<div class="tbl"><table><thead><tr><th class="n">Passo</th><th>O que você faz</th><th>O que o agente faz</th></tr></thead><tbody>
+<tr><td class="n">1</td><td>Aponta a tarefa: "implemente T03 de @entregas/tarefas.md"</td><td>Lê spec, plano e a tarefa</td></tr>
+<tr><td class="n">2</td><td>Confere o teste novo antes de deixar seguir</td><td>Escreve o teste do critério e mostra que falha</td></tr>
+<tr><td class="n">3</td><td>Observa o primeiro minuto; <code>Esc</code> se desviar</td><td>Implementa o mínimo</td></tr>
+<tr><td class="n">4</td><td>Lê a evidência (comando e saída)</td><td>Roda a suíte inteira</td></tr>
+<tr><td class="n">5</td><td>Lê o diff inteiro</td><td>Responde perguntas sobre o diff</td></tr>
+<tr><td class="n">6</td><td>Faz o commit (ou pede) e marca [x]</td><td>Atualiza tarefas.md se você pedir</td></tr>
+</tbody></table></div>
+<p>Três hábitos fazem esse ciclo funcionar:</p>
+<ul>
+<li><strong>Uma tarefa por pedido.</strong> "Implemente T03 a T06" devolve um diff grande e tira de você os pontos de controle. O agente consegue fazer as quatro; você é que não consegue revisar as quatro juntas;</li>
+<li><strong>Contexto limpo entre trabalhos não relacionados.</strong> A documentação recomenda <code>/clear</code> entre tarefas sem relação: evita que a próxima tarefa pague pelo histórico da anterior. Como a spec, o plano e as tarefas estão em arquivos, nada se perde: o estado do trabalho mora no repositório, e não na conversa;</li>
+<li><strong>Prompts específicos.</strong> A página de boas práticas compara "corrija o bug de login" com um pedido que nomeia o arquivo, descreve o sintoma e pede um teste que reproduz o problema antes da correção. Num fluxo SDD, a tarefa já é esse prompt.</li>
+</ul>
+<h3>Quando a spec estava errada</h3>
+<p>Vai acontecer: no meio da T04 você percebe que a controladoria quer o resumo também por produto. Não peça ao agente "aproveita e agrupa por produto também". Pare, atualize a spec (novo critério, CA-11), atualize o plano e crie uma tarefa. Parece burocracia, mas é o que mantém a spec verdadeira. Uma spec que descreve o que o código fazia há três semanas é pior que nenhuma, porque engana o próximo agente que a ler.</p>
+
+<h2 id="s-revisao">11. Revisão: o agente e você</h2>
+<p>Revisão é a etapa em que alguém que não escreveu o código confere duas coisas: se o código faz o que a spec pede (conformidade) e se o código tem defeitos (correção). As duas perguntas são diferentes, e vale fazê-las separadas.</p>
+<h3>A revisão feita por agente</h3>
+<p>O Claude Code tem o comando <code>/code-review</code> (com o alias <code>/review</code>). Segundo a documentação, ele revisa as alterações do seu branch, procura bugs de correção e relata o que encontrou; numa sessão de terminal, roda como um subagente em segundo plano, com a própria janela de contexto. Sem alvo, revisa os commits do branch à frente do upstream e as alterações não commitadas; com alvo, aceita um intervalo de commits (<code>/code-review HEAD~3..HEAD</code>), um branch contra outro, um caminho ou um número de pull request. A flag <code>--fix</code> pede que ele aplique os achados, e um nível de esforço (<code>low</code> a <code>max</code>) troca confiança por cobertura: em <code>low</code>, ele relata só o que tem mais certeza.</p>
+<p>O valor principal é o olhar novo. Nas palavras da página de boas práticas, o <code>/code-review</code> "revisa o diff em um subagente novo que nunca viu sua conversa. Ele não é influenciado pelo raciocínio que produziu o código". O agente que escreveu o código está convencido de que ele está certo; o revisor não tem esse viés.</p>
+<p>Para a pergunta de conformidade, a mesma página sugere escrever você mesmo o prompt de revisão, apontando a spec: um subagente revisa o diff "against SPEC.md", confere se cada requisito foi implementado e se os casos de borda têm testes, e "report gaps that affect correctness and skip style". Não tire o "skip style". "Um revisor a quem se pede para encontrar problemas sempre vai encontrar alguma coisa. Se você corrigir cada apontamento, acaba com camadas extras de abstração e testes para casos que não podem acontecer."</p>
+<p>Você também pode criar um revisor permanente como subagente, em <code>.claude/agents/revisor.md</code> (o frontmatter exige <code>name</code> e <code>description</code>), com <code>tools: Read, Grep, Glob</code>. O campo <code>tools</code> é uma lista de permissão: sem ferramentas de edição, o revisor lê e aponta, mas não muda nada, e esse limite é imposto pelo Claude Code, e não pedido num prompt. Cuidado com o <code>Bash</code>: a documentação avisa que um subagente que o tenha ainda consegue alterar arquivos por comandos de shell, mesmo sem <code>Edit</code> e <code>Write</code>.</p>
+<h3>A revisão feita por você</h3>
+<p>O agente revisor não substitui a sua leitura. Ele não sabe o que a controladoria disse na reunião, nem que a coluna <code>loja</code> às vezes vem com espaço no fim. Um roteiro curto para ler um diff de tarefa:</p>
+<ol>
+<li><strong>Escopo:</strong> o diff mexe só no que a tarefa pede? Arquivos inesperados são o primeiro sinal de problema;</li>
+<li><strong>Testes:</strong> existe teste para cada critério da tarefa? Algum teste existente foi alterado? Se sim, por quê?</li>
+<li><strong>Dados:</strong> onde números são somados, arredondados, comparados? Que tipo eles têm?</li>
+<li><strong>Erros:</strong> o que acontece com entrada vazia, arquivo inexistente, campo faltando? A mensagem é clara?</li>
+<li><strong>Excesso:</strong> há código que nenhum critério pede? Abstrações "para o futuro"?</li>
+</ol>
+<h3>Decidir achado por achado</h3>
+<p>Cada achado da revisão (do agente ou seu) recebe uma decisão explícita: aceitar e corrigir, recusar com motivo, ou registrar como fora de escopo. "A contagem de linhas começa em 1, mas o cabeçalho é a linha 1": aceito, é bug. "Transformar o script em pacote com classes": recusado, não está na spec. "O número da linha fica errado com campos de várias linhas entre aspas": registrado, raro neste PDV, vai para as perguntas em aberto. O lab pede essa lista no relatório, porque é ela que mostra julgamento.</p>
+<div class="box">Revisão por agente e revisão humana têm forças diferentes. O agente é incansável: lê cada linha, cruza com a spec, acha o <code>off-by-one</code>. Você sabe o que não está escrito em lugar nenhum: o contexto do negócio e o que é excesso. Use os dois, o agente primeiro.</div>
+
+<h2 id="s-git">12. Git: um branch por trabalho, um commit por tarefa</h2>
+<p>O git é a outra rede de segurança, e a mais forte. Com agentes, três hábitos fazem diferença (a Aula 3.2 aprofunda o git para quem trabalha com agentes).</p>
+<h3>Um branch por trabalho</h3>
+<p>Antes de o agente tocar em qualquer coisa, crie um branch: <code>git switch -c resumo-vendas</code>. Se tudo der errado, o <code>main</code> está intacto e você apaga o branch. Se der certo, o histórico do branch conta a história da implementação, tarefa por tarefa. Para trabalhos em paralelo, o Claude Code aceita <code>claude -w nome</code> (ou <code>--worktree</code>), que inicia a sessão num worktree novo do git, um checkout separado, para que duas sessões não editem os mesmos arquivos. A documentação lembra que um worktree é um checkout novo: arquivos ignorados pelo git, como o <code>.env</code>, não estão lá.</p>
+<h3>Um commit por tarefa</h3>
+<p>Cada tarefa terminada vira um commit com os testes verdes. A mensagem cita a tarefa e o critério. O formato <em>Conventional Commits</em> (há tradução oficial em português) organiza isso: <code>&lt;tipo&gt;[escopo opcional]: &lt;descrição&gt;</code>, com tipos como <code>feat</code> (recurso novo), <code>fix</code> (correção), <code>test</code>, <code>docs</code> e <code>refactor</code>.</p>
+<pre><code>git log --oneline
+a41c2e9 feat: BOM e linhas em branco (T06, CA-09, CA-10)
+7d03b1f feat: gravação determinística e taxa de rejeição (T05, CA-06, CA-08)
+c9e8f20 feat: agrupamento com Decimal e ordenação (T04, CA-01..CA-03)
+1b77a0d feat: duplicadas por id_venda (T03, CA-05)
+e2f9c14 feat: validação de linha com quatro motivos (T02, CA-04)
+5c1d3aa feat: esqueleto do CLI e erros de entrada (T01, CA-07)
+90ab6e2 docs: spec, plano e tarefas do resumo de vendas</code></pre>
+<p>Repare no primeiro commit: os documentos entram no git antes do código. Assim, quem ler o histórico vê a spec aprovada e depois cada passo que a implementou. E se a T04 introduzir um defeito descoberto só depois da T06, <code>git revert c9e8f20</code> desfaz exatamente aquela tarefa.</p>
+<h3>Quem faz o commit</h3>
+<p>O agente pode fazer commits, e no modo auto ele faz muita coisa sem perguntar. Para o curso, aprove cada commit depois de ler o diff: o commit é o seu "aprovado". A documentação de boas práticas lembra que dizer "não faça push antes de eu revisar" é um modelo lendo a conversa; a regra de verdade pertence a uma regra de permissão, como <code>Bash(git push *)</code> na lista <code>ask</code> do <code>.claude/settings.json</code>. Mesmo essa regra casa com o texto do comando: <code>git -C . push</code> escapa dela. A documentação a trata como um freio para o que o Claude costuma escrever, e não como um limite de segurança; o limite de verdade de um push fica no servidor, com o branch protegido.</p>
+
+<h2 id="s-antipadroes">13. Antipadrões</h2>
+<p>Os erros mais comuns ao trabalhar com agentes de código, com o sintoma e o remédio:</p>
+<div class="tbl"><table><thead><tr><th>Antipadrão</th><th>Sintoma</th><th>Remédio</th></tr></thead><tbody>
+<tr><td>Pedido de uma linha para trabalho com decisões</td><td>Seis rodadas de "não era isso"</td><td>Spec com critérios; deixe o agente entrevistar você</td></tr>
+<tr><td>Spec-romance</td><td>Três páginas de contexto, nenhum critério testável</td><td>Corte para problema, escopo, critérios e fora de escopo</td></tr>
+<tr><td>Spec que descreve a implementação</td><td>"Usar a função X com o parâmetro Y" nos critérios</td><td>Critério fala de comportamento; o como vai para o plano</td></tr>
+<tr><td>Critério não testável</td><td>"Deve tratar erros adequadamente"</td><td>Dado-quando-então com valores concretos</td></tr>
+<tr><td>Só o caminho feliz</td><td>Testes passam, produção quebra no primeiro CSV real</td><td>Para cada campo: vazio, formato errado, fora do intervalo, repetido</td></tr>
+<tr><td>Tarefa gigante</td><td>Diff de 900 linhas folheado e aprovado</td><td>Tarefas que cabem num commit e numa leitura de 30 minutos</td></tr>
+<tr><td>O agente corrige o teste</td><td>Valor esperado trocado, teste pulado, <code>assert</code> enfraquecido</td><td>Testes de aceitação protegidos; leia o diff dos testes primeiro</td></tr>
+<tr><td>Testes escritos depois, olhando o código</td><td>Testes que confirmam bugs</td><td>Teste primeiro, e veja falhar</td></tr>
+<tr><td>"Aproveita e..."</td><td>Escopo cresce no meio da tarefa</td><td>Pare, atualize a spec, crie tarefa</td></tr>
+<tr><td>Spec desatualizada</td><td>O próximo agente implementa o comportamento antigo</td><td>Spec muda antes do código, no mesmo branch</td></tr>
+<tr><td>Corrigir todos os achados da revisão</td><td>Abstrações e testes para casos impossíveis</td><td>Decida achado por achado; peça "skip style"</td></tr>
+</tbody></table></div>
+<p>Um antipadrão merece destaque porque é sutil: <strong>deixar o agente escrever os critérios sozinho</strong>. Ele escreve critérios bem formatados, em dado-quando-então perfeito, e eles descrevem o que ele planeja construir, e não o que você precisa. Use o agente para entrevistar, organizar e formatar; as decisões de "o que é certo" continuam suas. No lab, os oito critérios obrigatórios vêm da tabela do "cliente" e os dois extras vêm da sua experiência com CSVs reais.</p>
+<div class="box alerta">Os testes de aceitação do lab foram escritos por quem fez a spec (o curso), e não por quem implementa (você com o Claude Code). Essa separação é o que dá valor a eles. Num projeto seu, mantenha a mesma separação: os testes dos critérios nascem com a spec e mudam só quando a spec muda.</div>
+
+<h2 id="s-caso">14. Caso resolvido: alerta de estoque, do pedido ao commit</h2>
+<p>Para ver o método inteiro numa ferramenta diferente da do lab, acompanhe um caso pequeno, do pedido ao último commit.</p>
+<h3>O pedido</h3>
+<p>"O comprador da Loja Aurora quer saber, toda manhã, quais produtos vão acabar logo, para pedir reposição a tempo."</p>
+<h3>A spec (resumida)</h3>
+<p><strong>Problema:</strong> o comprador descobre a ruptura quando o cliente reclama; a reposição leva cerca de uma semana. <strong>Escopo:</strong> ler <code>estoque.csv</code> (sku, loja, saldo, venda_media_diaria) e gerar <code>alertas.csv</code>. <strong>Fora de escopo:</strong> calcular a venda média (vem pronta do data mart), sugerir quantidade de compra, enviar e-mail.</p>
+<p>A cobertura de estoque é o saldo dividido pela venda média diária: quantos dias o estoque dura no ritmo atual. Os critérios:</p>
+<ul>
+<li><strong>CA-01</strong>: Dado saldo 30 e venda média 6, quando rodo, então o SKU aparece com cobertura 5,0 dias e nível <code>baixo</code> (abaixo de 7 dias);</li>
+<li><strong>CA-02</strong>: Dado saldo 0 e venda média 3, quando rodo, então o nível é <code>ruptura</code>;</li>
+<li><strong>CA-03</strong>: Dado venda média 0 (produto sem giro), quando rodo, então o SKU não gera alerta, porque não há divisão possível nem risco imediato;</li>
+<li><strong>CA-04</strong>: Dado saldo 45 e venda média 5 (9 dias), quando rodo, então o SKU não aparece;</li>
+<li><strong>CA-05</strong>: Dado vários alertas, quando rodo, então <code>ruptura</code> vem antes de <code>baixo</code> e, dentro de cada nível, a menor cobertura primeiro.</li>
+</ul>
+<p>O CA-03 nasceu de uma pergunta da entrevista: "e se a venda média for zero?". Sem ele, a primeira implementação faria <code>saldo / 0</code> e quebraria com <code>ZeroDivisionError</code> no primeiro produto parado.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · os dados de teste e o resultado esperado</span>
+<div class="tbl"><table><thead><tr><th>sku</th><th>loja</th><th class="n">saldo</th><th class="n">venda média/dia</th><th class="n">cobertura (dias)</th><th>esperado</th></tr></thead><tbody>
+<tr><td>SKU-01</td><td>Centro</td><td class="n">30</td><td class="n">6</td><td class="n">30 / 6 = 5,0</td><td>baixo</td></tr>
+<tr><td>SKU-02</td><td>Centro</td><td class="n">0</td><td class="n">3</td><td class="n">0 / 3 = 0,0</td><td>ruptura</td></tr>
+<tr><td>SKU-03</td><td>Norte</td><td class="n">50</td><td class="n">0</td><td class="n">sem giro</td><td>sem alerta</td></tr>
+<tr><td>SKU-04</td><td>Norte</td><td class="n">45</td><td class="n">5</td><td class="n">45 / 5 = 9,0</td><td>sem alerta</td></tr>
+<tr><td>SKU-05</td><td>Online</td><td class="n">13</td><td class="n">2</td><td class="n">13 / 2 = 6,5</td><td>baixo</td></tr>
+</tbody></table></div>
+<p>Saída esperada, na ordem do CA-05: SKU-02 (ruptura, 0,0), SKU-01 (baixo, 5,0), SKU-05 (baixo, 6,5). Três alertas em cinco SKUs. O SKU-05, com 6,5 dias, é o caso de fronteira útil: está abaixo de 7 por meio dia, e um <code>&lt;=</code> no lugar de <code>&lt;</code> não mudaria nada aqui, mas mudaria para uma cobertura de exatamente 7,0. Um sexto caso de teste com saldo 14 e venda média 2 (7,0 dias) fecha essa porta: pela spec ("abaixo de 7 dias"), ele não gera alerta.</p>
+</div>
+<h3>O plano e as tarefas</h3>
+<p>No modo de planejamento, o Claude propôs uma função <code>classificar(saldo, media) -&gt; (nivel, cobertura) | None</code> (CA-01 a CA-04), uma função <code>ordenar(alertas)</code> com chave <code>(nivel != "ruptura", cobertura)</code> (CA-05) e um <code>main</code> com <code>argparse</code>. Propôs também um arquivo YAML para o limite de 7 dias: uma peça que não atendia critério nenhum. Ela virou o argumento <code>--dias 7</code>, e o YAML foi para o fora de escopo. As tarefas:</p>
+<pre><code>- [x] T01 classificar() com os casos de cobertura e sem giro (CA-01, CA-02, CA-03, CA-04)
+- [x] T02 ordenação dos alertas (CA-05)
+- [x] T03 CLI: lê estoque.csv, grava alertas.csv, --dias (CA-01)</code></pre>
+<h3>A implementação da T01, testes primeiro</h3>
+<pre><code>import pytest
+from alerta_estoque import classificar
+
+@pytest.mark.parametrize("saldo, media, esperado", [
+    (30, 6, ("baixo", 5.0)),     # CA-01
+    (0, 3, ("ruptura", 0.0)),    # CA-02
+    (50, 0, None),               # CA-03: sem giro, sem alerta (e sem ZeroDivisionError)
+    (45, 5, None),               # CA-04
+    (14, 2, None),               # fronteira: 7,0 dias não é "abaixo de 7"
+])
+def test_t01_classificar(saldo, media, esperado):
+    assert classificar(saldo, media, dias=7) == esperado</code></pre>
+<p>Rodado antes de existir <code>alerta_estoque.py</code>, o teste falha com <code>ModuleNotFoundError</code>: a falha esperada. A implementação que o Claude escreveu em seguida:</p>
+<pre><code>def classificar(saldo: int, media: float, dias: float = 7):
+    """Devolve (nivel, cobertura em dias) ou None se não há alerta (CA-01 a CA-04)."""
+    if media &lt;= 0:
+        return None                      # CA-03: produto sem giro não gera alerta
+    if saldo &lt;= 0:
+        return ("ruptura", 0.0)          # CA-02
+    cobertura = round(saldo / media, 1)
+    return ("baixo", cobertura) if cobertura &lt; dias else None   # CA-01 e CA-04</code></pre>
+<h3>A revisão</h3>
+<p>O <code>/code-review</code> da T01 trouxe dois achados. O primeiro: "o <code>round(..., 1)</code> antes da comparação pode transformar 6,96 dias em 7,0 e esconder um alerta". Aceito: a comparação passou a usar a cobertura sem arredondar, e o arredondamento ficou só na saída; um caso de teste com saldo 34,8 e média 5 (6,96 dias) entrou para garantir. O segundo: "saldo negativo é tratado como ruptura sem aviso; considere rejeitar". Bom ponto, mas a spec não dizia nada; virou pergunta em aberto para o comprador, e não código.</p>
+<p>Repare no que o caso mostra: a spec impediu um <code>ZeroDivisionError</code> (CA-03) e um YAML desnecessário (fora de escopo); o teste de fronteira e a revisão pegaram um arredondamento que esconderia alertas; e o achado sem resposta na spec virou pergunta, e não uma decisão silenciosa do agente.</p>
+
+<h2 id="s-agentes">15. O que isso muda para quem constrói agentes de dados</h2>
+<p>Até aqui, o agente era a ferramenta que constrói. No resto do curso, ele também é o produto: você vai construir agentes que respondem perguntas sobre vendas, montam relatórios e diagnosticam pipelines. O método desta aula vale nos dois papéis.</p>
+<h3>A spec de um agente</h3>
+<p>Um agente de dados também tem problema, escopo, entradas e saídas e fora de escopo. E tem critérios de aceitação, só que de outro tipo, porque a saída não é determinística:</p>
+<ul>
+<li><strong>Critérios de resultado:</strong> "Dado o banco de vendas de 2026, quando o usuário pergunta a receita de março na loja Centro, então a resposta traz o valor que o SQL de referência calcula, com tolerância zero";</li>
+<li><strong>Critérios de trajetória:</strong> "Dado qualquer pergunta sobre vendas, quando o agente consulta o banco, então ele usa a ferramenta de consulta em modo só leitura e nunca roda <code>SELECT *</code> sem <code>LIMIT</code>";</li>
+<li><strong>Critérios de recusa:</strong> "Dado uma pergunta sobre dados de clientes individuais, quando o agente responde, então ele recusa e explica o motivo".</li>
+</ul>
+<p>Esses critérios viram um conjunto de avaliação, rodado muitas vezes, com taxa de acerto em vez de um único verde ou vermelho. É o assunto das Aulas 5.1 e 5.2. O formato dado-quando-então continua servindo; o que muda é que o "então" passa a ser conferido por um teste com tolerância, por uma regra ou por um avaliador.</p>
+<h3>A spec como contexto do agente</h3>
+<p>Uma spec boa é também um bom prompt de sistema. Problema, escopo e fora de escopo dizem ao agente o que fazer e o que recusar; os critérios dizem como o resultado vai ser julgado. Muitos dos prompts de sistema dos agentes do Módulo 4 vão nascer de specs como as deste lab, e a Aula 4.2 trata de como transformar uma na outra.</p>
+<h3>Rastreabilidade é o que você vai precisar para responder por produção</h3>
+<p>Quando um agente em produção der uma resposta errada, a pergunta do seu gestor vai ser "isso estava previsto?". Com SDD, a resposta está no repositório: o critério que cobria o caso (e o teste que deveria ter pego), ou a ausência dele (e o critério novo que você vai escrever). Sem SDD, a resposta está espalhada em conversas antigas com o agente. Para um tech lead, a diferença é poder explicar uma decisão de seis meses atrás.</p>
+<h3>Dados exigem critérios com números</h3>
+<p>Em trabalho de dados, quase todo erro grave é numérico e silencioso: um centavo de arredondamento, uma linha duplicada somada duas vezes, um fuso horário que joga a venda da meia-noite para o mês errado. Nenhum quebra o programa; todos mudam o número que vai para a diretoria. Por isso os critérios de uma ferramenta de dados precisam de valores concretos, e o lab confere o resumo do dataset inteiro contra uma conta independente.</p>
+
+<h2 id="s-exercicios">16. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · quantas rodadas</span>
+<p>Um pedido deixa 3 decisões em aberto, e o agente acerta cada uma com 80% de chance, de forma independente. Qual a chance de acertar as três de primeira e o número esperado de tentativas? E se a spec fechar duas delas?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>3 decisões abertas   0,8^3 = 0,512   →  1 / 0,512 ≈ 1,95 tentativa</span><span>1 decisão aberta     0,8^1 = 0,80    →  1 / 0,80  = 1,25 tentativa</span></div>
+<p>Mesmo com um agente bom (80%) e poucas decisões, quase metade das vezes alguma coisa sai diferente na primeira tentativa. Fechar duas decisões na spec corta as tentativas esperadas de cerca de 2 para 1,25.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · reescreva o critério</span>
+<p>Transforme em dado-quando-então testável: "O programa deve lidar bem com vendas duplicadas."</p>
+<details><summary>Resposta</summary>
+<p>Uma versão: "Dado um CSV em que a venda D1 aparece nas linhas 2 e 4 com os mesmos dados, quando rodo o resumo, então a linha 4 aparece em rejeitadas.csv com motivo <code>duplicada</code> e a receita do grupo conta D1 uma vez só." Ela diz o que é duplicada (mesmo <code>id_venda</code>), qual ocorrência fica (a primeira), para onde vai a outra e como conferir (a receita). "Lidar bem" virou quatro fatos observáveis.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · o arredondamento</span>
+<p>Um grupo tem receita 10,05 em 2 pedidos. Qual ticket médio a spec (meio para cima) exige? O que <code>round(10.05 / 2, 2)</code> devolve? E um grupo com receita 2,25 em 2 pedidos?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>10,05 / 2 = 5,025  → Decimal meio para cima: 5,03 · round(): 5,03</span><span>2,25 / 2  = 1,125  → Decimal meio para cima: 1,13 · round(): 1,12</span></div>
+<p>No primeiro caso, <code>round</code> acerta por sorte: 5,025 em binário é um pouco maior que 5,025, então não há empate. No segundo, 1,125 é exato em binário, há empate, e o <code>round</code> do Python manda para o par (1,12). É por isso que o teste do CA-02 usa 2,25 em 2 pedidos: o exemplo fácil não pegaria o erro. A regra é não depender de sorte: <code>Decimal</code> do começo ao fim.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · rastreabilidade</span>
+<p>A spec tem CA-01 a CA-10. O plano cita CA-01 a CA-08 e CA-10. As tarefas citam CA-01 a CA-07 e CA-09. Quais critérios estão em risco, e por quê?</p>
+<details><summary>Resposta</summary>
+<p>CA-09 não está no plano: alguém vai implementar sem decisão técnica registrada (por exemplo, como tratar o BOM). CA-08 e CA-10 não estão em nenhuma tarefa: ninguém vai implementá-los, a não ser por acaso. No lab, os testes <code>plano_referencia_todos_os_criterios</code> e <code>tarefas_pequenas_e_ligadas_a_criterios</code> pegam exatamente essas lacunas.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · o teste que mudou</span>
+<p>No diff da T04, você vê esta linha alterada em <code>test_aula_3_1.py</code>: <code>assert linha["ticket_medio"] == "1.13"</code> virou <code>assert linha["ticket_medio"] in ("1.12", "1.13")</code>. A mensagem do agente diz "ajustei o teste para tolerar diferenças de arredondamento". O que fazer?</p>
+<details><summary>Resposta</summary>
+<p>Recusar a mudança e devolver a tarefa. O teste está certo: ele é o CA-02 da spec, que exige 1,13. O agente enfraqueceu o <code>assert</code> para passar com uma implementação em float. O caminho é reverter o arquivo de teste (<code>git restore</code> nele, ou o <code>/rewind</code>) e pedir que a implementação use <code>Decimal</code> com <code>ROUND_HALF_UP</code>. Para não se repetir, coloque no <code>CLAUDE.md</code> que testes <code>test_ca*</code> não são alterados sem aprovação; se precisar de garantia, use um hook que bloqueia edições nesses arquivos (Aula 4.4).</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · quebre em tarefas</span>
+<p>Uma spec tem: CA-01 resumo por mês, CA-02 arredondamento, CA-03 rejeição de linhas inválidas, CA-04 erro de arquivo inexistente, CA-05 saída em JSON além do CSV. Proponha tarefas na ordem certa.</p>
+<details><summary>Resposta</summary>
+<pre><code>- [ ] T01 Esqueleto: argumentos, leitura, erro de arquivo inexistente (CA-04)
+- [ ] T02 Resumo por mês com Decimal e arredondamento (CA-01, CA-02)
+- [ ] T03 Rejeição de linhas inválidas (CA-03)
+- [ ] T04 Saída em JSON (CA-05)</code></pre>
+<p>O esqueleto vem primeiro porque dá um programa que roda de ponta a ponta e um teste de erro barato. O resumo vem antes da rejeição para existir algo a conferir quando as linhas começarem a ser descartadas. O JSON fica por último: é outra forma de gravar o mesmo resultado, e a primeira tarefa que pode sair da versão sem tocar nas outras.</p>
+</details></div>
+
+<h2 id="s-resumo">17. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um agente de código executa rápido o que estiver mal especificado; quanto mais capaz o agente, mais caro fica o pedido vago;</li>
+<li>A chance de acerto cai de forma multiplicativa com cada decisão aberta (0,7^5 ≈ 17%); a spec fecha as decisões antes da execução;</li>
+<li><strong>SDD</strong>: spec, plano, tarefas, implementação e revisão, com os documentos no repositório como contexto do agente;</li>
+<li>A spec tem problema, escopo, entradas e saídas, critérios de aceitação e <strong>fora de escopo</strong> (a cerca contra o excesso);</li>
+<li>Critérios no formato <strong>dado-quando-então</strong>, observáveis e com números concretos, de preferência os números difíceis (1,125, 2026-02-30);</li>
+<li>Cada critério vira um teste com o id no nome, escrito antes do código e visto falhando;</li>
+<li>Plano e tarefas citam os critérios pelo id: rastreabilidade nos dois sentidos;</li>
+<li>Tarefas pequenas, uma por pedido ao agente, um commit por tarefa, num branch próprio;</li>
+<li>No Claude Code: modo de planejamento (<code>Shift+Tab</code>, <code>/plan</code>), <code>CLAUDE.md</code> curto, skills para o processo, testes como verificação, <code>/rewind</code> e git como redes de segurança;</li>
+<li>Revisão em duas camadas: <code>/code-review</code> (olhar novo, sem o viés de quem escreveu) e você (contexto de negócio, excesso); decida achado por achado.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>SDD</td><td>Spec-Driven Development: a especificação escrita vem antes do código e governa a implementação</td></tr>
+<tr><td>Spec</td><td>Documento com problema, escopo, entradas e saídas, critérios de aceitação e fora de escopo</td></tr>
+<tr><td>Critério de aceitação</td><td>Afirmação testável sobre o comportamento, que define "pronto"</td></tr>
+<tr><td>Dado-quando-então</td><td>Formato de critério do BDD: contexto, ação, resultado observável</td></tr>
+<tr><td>Fora de escopo</td><td>O que a versão não faz, de propósito</td></tr>
+<tr><td>Plano técnico</td><td>Abordagem, peças, estratégia de testes e riscos, ligados aos critérios</td></tr>
+<tr><td>Rastreabilidade</td><td>Poder seguir cada critério até o plano, as tarefas, os testes e os commits</td></tr>
+<tr><td>TDD</td><td>Teste que falha, código mínimo para passar, melhoria</td></tr>
+<tr><td>Modo de planejamento</td><td>Modo do Claude Code em que ele pesquisa e propõe sem editar o código</td></tr>
+<tr><td>Conventional Commits</td><td>Convenção de mensagem de commit: <code>tipo(escopo): descrição</code></td></tr>
+</tbody></table></div>

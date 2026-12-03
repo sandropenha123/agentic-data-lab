@@ -1,0 +1,500 @@
+<div class="toc"><span class="kicker">Nesta leitura · cerca de 60 minutos</span>
+<ol>
+<li><a href="#s-llm-agente">Do LLM ao agente</a></li>
+<li><a href="#s-ferramentas">Uso de ferramentas: o modelo pede, o código executa</a></li>
+<li><a href="#s-json">O JSON de uma chamada e de um resultado</a></li>
+<li><a href="#s-loop">O loop, passo a passo</a></li>
+<li><a href="#s-exemplo">Um exemplo resolvido, turno a turno</a></li>
+<li><a href="#s-parada">Condições de parada</a></li>
+<li><a href="#s-erros">Erros de ferramenta: devolva o erro ao modelo</a></li>
+<li><a href="#s-desenho">Desenhando ferramentas que o modelo usa bem</a></li>
+<li><a href="#s-permissoes">Permissões: quem autoriza cada chamada</a></li>
+<li><a href="#s-sdk">O mesmo loop no Agent SDK</a></li>
+<li><a href="#s-superficies">Agent SDK, Claude Code e API</a></li>
+<li><a href="#s-quando">Quando um agente vale a pena</a></li>
+<li><a href="#s-armadilhas">Armadilhas comuns</a></li>
+<li><a href="#s-exercicios">Exercícios resolvidos</a></li>
+<li><a href="#s-resumo">Para levar</a></li>
+</ol></div>
+
+<h2 id="s-llm-agente">1. Do LLM ao agente</h2>
+<p>No Módulo 1 você abriu o modelo por dentro: tokens, embeddings, atenção, amostragem, treino, contexto. Tudo isso descreve uma função que recebe texto e devolve texto. Ela é muito capaz, mas tem três limites que nenhum prompt resolve sozinho:</p>
+<ul>
+<li><strong>Ela não vê o mundo de agora.</strong> O conhecimento para no corte de treino. O faturamento de ontem, o estoque desta manhã e o status do pipeline não estão nos pesos;</li>
+<li><strong>Ela não age.</strong> Uma resposta de texto não roda SQL, não abre arquivo, não chama API;</li>
+<li><strong>Ela erra no que precisa ser exato.</strong> Na Aula 1.1 você viu por que somar números longos e copiar identificadores são tarefas frágeis para um modelo: o que é exato vai para uma ferramenta.</li>
+</ul>
+<p>Um <strong>agente</strong> é o arranjo que resolve esses três limites ao mesmo tempo. A definição mais útil é a do artigo "Building effective agents", da Anthropic (dezembro de 2024), que você vai estudar a fundo na Aula 2.2: agentes são, na prática, <em>LLMs usando ferramentas com base no retorno do ambiente, num loop</em>. Três peças, então:</p>
+<ol>
+<li><strong>um modelo</strong> que decide o próximo passo;</li>
+<li><strong>ferramentas</strong>: funções que o seu código executa quando o modelo pede (consultar o banco, ler um arquivo, chamar uma API);</li>
+<li><strong>um loop</strong> que leva o resultado de cada ferramenta de volta ao modelo, até ele concluir.</li>
+</ol>
+<p>Pense num analista novo no time. Você pergunta "qual região mais vendeu no trimestre?". Ele não sabe de cabeça. Ele abre o banco, roda uma consulta, olha o resultado, percebe que faltou filtrar o período, roda de novo, e só então responde. O analista é o modelo; o banco é a ferramenta; o "olha o resultado e decide o próximo passo" é o loop. O que diferencia o agente de um script é justamente esse passo do meio: a sequência de ações não está escrita antes. O modelo a decide em cada volta, a partir do que a ferramenta devolveu.</p>
+<div class="box">Esta aula constrói essa ideia de baixo para cima. Primeiro o mecanismo (como uma chamada de ferramenta funciona e o JSON que circula), depois o loop escrito à mão, com tokens contados turno a turno, depois as condições de parada, os erros e as permissões, e por fim o mesmo loop rodando pelo Agent SDK. No lab, você escreve as duas ferramentas de um agente de vendas, implementa o loop com um LLM falso e roda o agente de verdade no Haiku.</div>
+<p>Uma distinção que vai aparecer o curso inteiro: nem todo sistema com LLM e ferramentas é um agente. Se o seu código decide a ordem dos passos (primeiro classifica, depois resume, depois traduz), você tem um <strong>workflow</strong>. Se o modelo decide quais ferramentas chamar e quando parar, você tem um <strong>agente</strong>. A Aula 2.2 trata dessa fronteira com os cinco padrões de workflow; aqui o foco é o mecanismo que os dois compartilham: a chamada de ferramenta.</p>
+
+<h2 id="s-ferramentas">2. Uso de ferramentas: o modelo pede, o código executa</h2>
+<p>O nome técnico é <em>tool use</em> (uso de ferramentas), também chamado de <em>function calling</em>. A frase mais importante da seção é esta: <strong>o modelo nunca executa nada</strong>. Ele escreve um pedido estruturado ("chame a ferramenta X com estes argumentos"), o seu código executa, e o resultado volta como mensagem. O modelo só lê e escreve tokens, como na Aula 1.4. O que muda é que alguns desses tokens formam um pedido que o seu programa sabe interpretar.</p>
+<p>O ciclo de uma chamada tem quatro tempos:</p>
+<ol>
+<li><strong>Você declara as ferramentas.</strong> Junto com a mensagem do usuário, a requisição leva a lista de ferramentas disponíveis: para cada uma, um nome, uma descrição em linguagem natural e um esquema JSON dos parâmetros (<code>input_schema</code>);</li>
+<li><strong>O modelo decide.</strong> Lendo a pergunta e as descrições, ele responde com texto, com um ou mais pedidos de ferramenta, ou com os dois. Quando pede ferramenta, a resposta vem com <code>stop_reason: "tool_use"</code> e blocos <code>tool_use</code>;</li>
+<li><strong>O seu código executa.</strong> Você lê o nome e os argumentos de cada bloco, roda a função correspondente e monta um bloco <code>tool_result</code> com o resultado;</li>
+<li><strong>O resultado volta ao modelo.</strong> Numa nova requisição, você reenvia a conversa inteira, acrescida da resposta do assistente e de uma mensagem do usuário com os resultados. O modelo lê e decide de novo.</li>
+</ol>
+<p>A analogia do restaurante ajuda. O garçom (o modelo) não cozinha. Ele anota o pedido num formulário padronizado (o bloco <code>tool_use</code>), leva para a cozinha (o seu código), espera o prato (o <code>tool_result</code>) e então decide: serve, pede um acompanhamento, ou volta à mesa para perguntar algo. Se a comanda chegar ilegível, a cozinha não improvisa: devolve a comanda com um bilhete dizendo o que faltou. É exatamente o tratamento de erro da seção 7.</p>
+<h3>Ferramentas de cliente e ferramentas de servidor</h3>
+<p>A documentação de uso de ferramentas da API separa dois grupos pelo lugar onde o código roda:</p>
+<div class="tbl"><table><thead><tr><th>Tipo</th><th>Quem executa</th><th>Exemplos</th><th>O que você faz</th></tr></thead><tbody>
+<tr><td>Ferramentas de cliente</td><td>A sua aplicação</td><td>As que você define (consultar_vendas), e as de esquema publicado pela Anthropic, como <code>bash</code> e <code>text_editor</code></td><td>Lê o <code>tool_use</code>, executa, devolve <code>tool_result</code></td></tr>
+<tr><td>Ferramentas de servidor</td><td>A infraestrutura da Anthropic</td><td><code>web_search</code>, <code>web_fetch</code>, <code>code_execution</code></td><td>Só declara; o resultado chega pronto na resposta</td></tr>
+</tbody></table></div>
+<p>Nesta aula e no lab, todas as ferramentas são de cliente: você escreve a função, você executa, você responde pelo que ela faz. É o caso típico de um agente de dados, porque o banco, as credenciais e as regras de negócio estão do seu lado.</p>
+<h3>Quanto custa declarar ferramentas</h3>
+<p>Ferramentas não são de graça. A página de preços do uso de ferramentas lista de onde vêm os tokens extras: o parâmetro <code>tools</code> (nomes, descrições e esquemas), os blocos <code>tool_use</code> e os blocos <code>tool_result</code>. Além disso, quando há ferramentas na requisição, a API acrescenta um prompt de sistema próprio para o uso de ferramentas. Nos modelos atuais (Opus 5.5, Sonnet 5.5 e Haiku 5.5), com <code>tool_choice</code> automático, esse acréscimo é de <strong>286 tokens</strong>, em toda chamada. Guarde esse número: ele entra na conta da seção 5.</p>
+<div class="box alerta">Na Aula 1.1 você viu que estrutura também custa tokens. Aqui a lição se repete em escala: as definições de ferramentas viajam em <em>toda</em> requisição do loop, não só na primeira. Dez ferramentas com descrições caprichadas podem somar milhares de tokens por turno.</div>
+<h3>Quem decide chamar</h3>
+<p>Com o padrão <code>tool_choice: {"type": "auto"}</code>, o modelo decide a cada turno se chama uma ferramenta ou responde direto. A documentação descreve o critério: ele chama quando a pergunta corresponde à capacidade descrita na ferramenta e a resposta ainda não está no contexto. Por isso a <strong>descrição</strong> é tão importante quanto o código: é o único lugar onde o modelo aprende para que serve a ferramenta. Uma observação dos fatos verificados do curso: forçar o uso de uma ferramenta específica (<code>tool_choice</code> do tipo <code>any</code> ou <code>tool</code>) não é aceito no Opus 5.5, no Sonnet 5.5 e no Fable 5.2. A alternativa é instruir pelo prompt e conferir no código se a chamada aconteceu.</p>
+
+<h2 id="s-json">3. O JSON de uma chamada e de um resultado</h2>
+<p>Vale olhar o formato exato, porque é nele que os bugs aparecem. O exemplo usa a primeira ferramenta do lab, <code>consultar_vendas</code>, sobre o banco sintético da Loja Aurora, uma distribuidora fictícia.</p>
+<h3>A definição da ferramenta</h3>
+<pre><code>{
+  "name": "consultar_vendas",
+  "description": "Soma as vendas da Loja Aurora agrupadas por mes, regiao, categoria ou canal,
+                  com filtros opcionais de período, região, categoria e canal. Use para qualquer
+                  pergunta sobre totais, rankings e evolução de vendas.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "agrupar_por": {"type": "string", "enum": ["mes", "regiao", "categoria", "canal"]},
+      "inicio":      {"type": "string", "description": "Data inicial INCLUSIVA, AAAA-MM-DD."},
+      "fim":         {"type": "string", "description": "Data final INCLUSIVA, AAAA-MM-DD."},
+      "regiao":      {"type": "string", "enum": ["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"]},
+      "limite":      {"type": "integer", "minimum": 1, "maximum": 50}
+    },
+    "required": ["agrupar_por"]
+  }
+}</code></pre>
+<p>Três detalhes de desenho já aparecem aqui. O <code>enum</code> restringe os valores que o modelo pode escrever. As descrições dizem o formato das datas e que elas são inclusivas (é o erro mais comum, como você vai ver no lab). E só <code>agrupar_por</code> é obrigatório: o resto tem padrão razoável.</p>
+<h3>A resposta do modelo com um pedido</h3>
+<p>Para a pergunta "Qual região mais vendeu no primeiro trimestre de 2026?", uma resposta típica tem um bloco de texto e um bloco de pedido:</p>
+<pre><code>{
+  "role": "assistant",
+  "stop_reason": "tool_use",
+  "content": [
+    {"type": "text", "text": "Vou somar as vendas por região no trimestre."},
+    {"type": "tool_use",
+     "id": "toolu_01A",
+     "name": "consultar_vendas",
+     "input": {"agrupar_por": "regiao", "inicio": "2026-01-01", "fim": "2026-03-31"}}
+  ]
+}</code></pre>
+<p>O <code>id</code> é a chave de tudo: é ele que liga o pedido ao resultado. O <code>input</code> já chega como objeto, conforme o esquema. A documentação recomenda ler esse objeto como JSON (nunca com comparação de texto), porque a forma de escapar caracteres pode variar entre modelos.</p>
+<h3>O resultado que você devolve</h3>
+<pre><code>{
+  "role": "user",
+  "content": [
+    {"type": "tool_result",
+     "tool_use_id": "toolu_01A",
+     "content": "{\"agrupar_por\": \"regiao\", \"linhas\": [{\"grupo\": \"Nordeste\", \"n_pedidos\": 249,
+                 \"valor\": 61240.2}, ...], \"n_pedidos\": 746, \"total_valor\": 172361.2,
+                 \"truncado\": false}"}
+  ]
+}</code></pre>
+<p>O resultado vai numa mensagem com papel <code>user</code>. É uma escolha da API do Claude: em vez de um papel especial para ferramentas, os blocos <code>tool_use</code> ficam nas mensagens do assistente e os <code>tool_result</code> nas do usuário. A página "Lidar com chamadas de ferramentas" lista as regras de formatação, e cada uma vira um bug se for ignorada:</p>
+<ul>
+<li>cada <code>tool_result</code> leva o <code>tool_use_id</code> do pedido que responde;</li>
+<li>o resultado vem <strong>imediatamente</strong> depois da mensagem do assistente que fez o pedido, sem nenhuma mensagem no meio;</li>
+<li>na mensagem do usuário, os blocos <code>tool_result</code> vêm <strong>primeiro</strong>; texto, se houver, vem depois;</li>
+<li>se o assistente pediu várias ferramentas no mesmo turno, todos os resultados vão <strong>numa única</strong> mensagem;</li>
+<li>a resposta do assistente é reenviada <strong>sem alterações</strong>: texto e pedidos juntos, como vieram.</li>
+</ul>
+<p>Se você quebrar a primeira ou a segunda regra, a API recusa a requisição com um erro que menciona <em>tool_use ids were found without tool_result blocks immediately after</em>. As outras degradam o comportamento sem erro visível, o que é pior.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · um resultado de erro</span>
+<p>O modelo pede <code>resumo_cliente</code> com <code>{"id_cliente": "C0420"}</code>, mas os ids vão de C0001 a C0200. Em vez de levantar exceção, o código responde:</p>
+<pre><code>{"type": "tool_result",
+ "tool_use_id": "toolu_01B",
+ "content": "Erro: O cliente C0420 não existe. Os ids vão de C0001 a C0200.",
+ "is_error": true}</code></pre>
+<p>O campo <code>is_error</code> diz ao modelo que a chamada falhou, e o texto diz por quê e qual é a faixa válida. Com isso, ele pode responder "não encontrei o cliente C0420; os ids vão até C0200", em vez de inventar um valor. A seção 7 trata disso em detalhe.</p>
+</div>
+<div class="box alerta"><strong>Resultados de ferramenta são entrada não confiável.</strong> A documentação avisa: resultados frequentemente trazem conteúdo de fontes fora do seu controle (páginas web, e-mails, campos de texto livre do banco). Um atacante que consiga escrever num desses campos pode embutir instruções para redirecionar o modelo: é a <em>injeção de prompt indireta</em>. A recomendação é manter esse conteúdo dentro de blocos <code>tool_result</code>, nunca no prompt de sistema. A Aula 5.3 volta ao tema com ataques e defesas.</div>
+
+<h2 id="s-loop">4. O loop, passo a passo</h2>
+<p>Uma chamada de ferramenta é um pedido e uma resposta. Um agente é a repetição disso até o modelo não pedir mais nada. A documentação do Agent SDK descreve o ciclo em cinco passos, e vale a pena escrevê-los em código antes de usar a biblioteca, porque a biblioteca só automatiza o que está abaixo.</p>
+<ol>
+<li><strong>Receber o prompt.</strong> O modelo recebe a pergunta junto com o prompt de sistema, as definições de ferramentas e o histórico;</li>
+<li><strong>Avaliar e responder.</strong> Ele responde com texto, com pedidos de ferramenta, ou com os dois;</li>
+<li><strong>Executar as ferramentas.</strong> O código executa cada pedido e coleta os resultados;</li>
+<li><strong>Repetir.</strong> Os resultados voltam ao modelo, que decide de novo;</li>
+<li><strong>Devolver o resultado.</strong> Quando uma resposta vem sem pedidos de ferramenta, o loop termina.</li>
+</ol>
+<p>Cada volta é um <strong>turno</strong>: uma resposta do modelo e, se ela pedir ferramentas, a execução delas. É o ciclo que a literatura chama de pensar, agir e observar: o modelo raciocina sobre o estado atual (pensar), pede uma ação (agir) e lê o resultado (observar). O artigo da Anthropic insiste num ponto: em cada passo, o agente precisa obter <em>verdade do ambiente</em> (o resultado real de uma ferramenta, a saída real de um teste) para avaliar o progresso. O loop é o que garante isso.</p>
+<h3>O loop em Python, com o modelo injetado</h3>
+<p>O código abaixo é o que você implementa na missão 3 do lab. O modelo entra como uma função <code>llm(mensagens)</code> que devolve uma resposta no formato da Messages API; as ferramentas entram como uma função <code>executar(nome, entrada)</code>. Assim o loop pode ser testado com um LLM falso, sem gastar uma chamada.</p>
+<pre><code>def rodar_loop(llm, executar, pergunta, max_turnos=8):
+    mensagens = [{"role": "user", "content": pergunta}]
+    chamadas, tok_in, tok_out = [], 0, 0
+    for turno in range(1, max_turnos + 1):
+        resposta = llm(mensagens)                              # 1. o modelo decide
+        tok_in += resposta["usage"]["input_tokens"]
+        tok_out += resposta["usage"]["output_tokens"]
+        conteudo = resposta["content"]
+        mensagens.append({"role": "assistant", "content": conteudo})   # sem alterar nada
+        pedidos = [b for b in conteudo if b["type"] == "tool_use"]
+        if not pedidos:                                        # 2. sem pedido: resposta final
+            texto = "".join(b["text"] for b in conteudo if b["type"] == "text")
+            return {"subtipo": "success", "resposta": texto, "turnos": turno, ...}
+        if turno == max_turnos:                                # 3. estourou o limite
+            break
+        resultados = []
+        for b in pedidos:                                      # 4. o código executa
+            try:
+                r = executar(b["name"], b["input"])
+            except Exception as e:                             # nunca deixe o loop cair
+                r = {"conteudo": f"Erro: {type(e).__name__}: {e}", "is_error": True}
+            bloco = {"type": "tool_result", "tool_use_id": b["id"], "content": r["conteudo"]}
+            if r["is_error"]:
+                bloco["is_error"] = True
+            resultados.append(bloco)
+        mensagens.append({"role": "user", "content": resultados})     # 5. uma mensagem só
+    return {"subtipo": "error_max_turns", "resposta": None, "turnos": max_turnos, ...}</code></pre>
+<p>São cerca de trinta linhas, e nelas estão todas as decisões de um agente de produção:</p>
+<ul>
+<li><strong>O histórico cresce a cada volta.</strong> A API é sem estado: cada requisição leva a conversa inteira. É por isso que os tokens de entrada sobem a cada turno (seção 5);</li>
+<li><strong>A parada normal é a ausência de pedido.</strong> Não existe um "fim" explícito: o modelo encerra quando responde só com texto;</li>
+<li><strong>A parada de segurança é o limite de turnos.</strong> Sem ele, um modelo confuso pode chamar ferramentas para sempre (seção 6);</li>
+<li><strong>O erro vira dado.</strong> Uma exceção na ferramenta não derruba o loop: vira um <code>tool_result</code> com <code>is_error</code> (seção 7);</li>
+<li><strong>A contabilidade é acumulada.</strong> Tokens e chamadas somam ao longo dos turnos, e é essa soma que vai para o log e para o orçamento.</li>
+</ul>
+<div class="box">Repare que nada no loop é inteligente. Ele não sabe o que é uma região nem um cliente. Toda a inteligência está no modelo e todo o acesso aos dados está nas ferramentas. O loop é encanamento, e encanamento bom é o que não vaza: preserva a ordem das mensagens, liga cada resultado ao seu pedido, para quando deve e registra tudo.</div>
+<h3>Pedidos em paralelo</h3>
+<p>Um mesmo turno pode trazer vários blocos <code>tool_use</code>, como na pergunta "compare os clientes C0042 e C0420": o modelo pede os dois resumos de uma vez. A documentação chama isso de uso paralelo de ferramentas, e a regra é devolver todos os resultados numa única mensagem do usuário. O seu código pode executar os pedidos em sequência ou ao mesmo tempo; o Agent SDK, por exemplo, executa em paralelo as ferramentas marcadas como somente leitura e em sequência as que alteram estado. Para ferramentas próprias, o sinal é a anotação <code>readOnlyHint</code>.</p>
+
+<h2 id="s-exemplo">5. Um exemplo resolvido, turno a turno</h2>
+<p>Agora a conta. A pergunta é a terceira do lab: "O canal online vendeu mais em março de 2026 do que em fevereiro? Quanto mudou?". Vamos acompanhar um loop com a Messages API, contando os tokens de cada turno. Os tamanhos de texto são ilustrativos; o acréscimo de 286 tokens do uso de ferramentas é o da documentação para o Haiku 5.5 com <code>tool_choice</code> automático.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · a parte fixa</span>
+<div class="conta"><span class="rot">A conta · o que viaja em toda requisição</span>
+<span>prompt de sistema (papel, regras de resposta)        400 tokens</span>
+<span>definições das 2 ferramentas (nomes, descrições, esquemas)  600 tokens</span>
+<span>prompt de sistema do uso de ferramentas (Haiku 5.5)  286 tokens</span>
+<span>pergunta do usuário                                   40 tokens</span>
+<span>parte fixa P                                       1.326 tokens</span>
+</div></div>
+<div class="exemplo"><span class="rot">Exemplo resolvido · os três turnos</span>
+<p><strong>Turno 1.</strong> O modelo lê os 1.326 tokens e pede a primeira consulta: <code>consultar_vendas({"agrupar_por": "mes", "canal": "online", "inicio": "2026-02-01", "fim": "2026-03-31"})</code>. Saída: 80 tokens (uma frase e o bloco de pedido). O código executa e devolve as duas linhas, fevereiro com R$ 14.240,35 (57 pedidos) e março com R$ 21.053,64 (83 pedidos): cerca de 250 tokens de resultado.</p>
+<p><strong>Turno 2.</strong> A entrada agora é a parte fixa, mais a resposta do turno 1, mais o resultado: 1.326 + 80 + 250 = 1.656 tokens. O modelo decide conferir o total do canal no semestre para dar contexto e pede uma segunda consulta (90 tokens de saída). O resultado tem cerca de 300 tokens.</p>
+<p><strong>Turno 3.</strong> Entrada: 1.656 + 90 + 300 = 2.046 tokens. O modelo já tem o que precisa e responde só com texto (120 tokens): "Sim. O online passou de R$ 14.240,35 em fevereiro para R$ 21.053,64 em março, alta de R$ 6.813,29 (47,8%)". Sem pedido, o loop termina.</p>
+<div class="tbl"><table><thead><tr><th class="n">Turno</th><th>O que acontece</th><th class="n">Entrada</th><th class="n">Saída</th><th class="n">Resultado da ferramenta</th></tr></thead><tbody>
+<tr><td class="n">1</td><td>pede a consulta por mês</td><td class="n">1.326</td><td class="n">80</td><td class="n">250</td></tr>
+<tr><td class="n">2</td><td>pede a segunda consulta</td><td class="n">1.656</td><td class="n">90</td><td class="n">300</td></tr>
+<tr><td class="n">3</td><td>responde</td><td class="n">2.046</td><td class="n">120</td><td class="n">(nenhum)</td></tr>
+<tr><td></td><td><strong>total</strong></td><td class="n"><strong>5.028</strong></td><td class="n"><strong>290</strong></td><td></td></tr>
+</tbody></table></div>
+<div class="conta"><span class="rot">A conta · custo por pergunta</span>
+<span>Haiku 5.5:   5.028 × 0,10 / 1.000.000 + 290 × 0,50 / 1.000.000 = US$ 0,00065</span>
+<span>            por 10 mil perguntas                                = US$ 6,48</span>
+<span>Sonnet 5.5:  5.028 × 2 / 1.000.000 + 290 × 10 / 1.000.000        = US$ 0,0130</span>
+<span>            por 10 mil perguntas                                = US$ 129,56</span>
+</div>
+</div>
+<p>Três observações valem para qualquer agente:</p>
+<ol>
+<li><strong>A entrada domina.</strong> Foram 5.028 tokens lidos contra 290 escritos. Mesmo com a saída custando 5 vezes mais por token, a entrada responde por 78% do custo no Haiku. Em agentes, o que pesa é o que o modelo relê;</li>
+<li><strong>A parte fixa é relida a cada turno.</strong> Dos 5.028 tokens, 3 × 1.326 = 3.978 são a parte fixa repetida. É exatamente o cenário do cache de prompt da Aula 1.6: o prefixo (ferramentas, sistema, mensagens antigas) é idêntico entre turnos e pode ser lido do cache a uma fração do preço;</li>
+<li><strong>O resultado de cada ferramenta é cobrado de novo em todos os turnos seguintes.</strong> Os 250 tokens do turno 1 foram lidos nos turnos 2 e 3. Um resultado de 30 mil tokens no primeiro turno de um agente de 10 turnos vira 270 mil tokens lidos. Daí a regra da Aula 1.1: agregue na fonte.</li>
+</ol>
+<h3>Por que a conta cresce mais rápido que o número de turnos</h3>
+<p>Generalizando: se a parte fixa é P e cada turno acrescenta d tokens (a resposta do modelo mais o resultado da ferramenta), a entrada do turno k é P + (k − 1) × d. Somando n turnos:</p>
+<div class="conta"><span class="rot">A conta · entrada acumulada em n turnos</span>
+<span>entrada total = n × P + d × (0 + 1 + ... + (n − 1)) = n × P + d × n × (n − 1) / 2</span>
+<span>com P = 1.326 e d = 390:</span>
+<span>n = 3    →  3 × 1.326 + 390 × 3   =   5.148 tokens</span>
+<span>n = 10   →  10 × 1.326 + 390 × 45 =  30.810 tokens</span>
+<span>n = 20   →  20 × 1.326 + 390 × 190 = 100.620 tokens</span>
+</div>
+<p>Dobrar os turnos de 10 para 20 mais que triplica a entrada, porque o termo com n × (n − 1) cresce com o quadrado. É uma propriedade estrutural do loop, e não um detalhe de implementação. Ela explica três práticas que você vai ver no curso: limitar turnos, enxugar resultados de ferramenta e, em agentes longos, compactar o histórico (o SDK faz isso automaticamente quando a janela se aproxima do limite, e emite uma mensagem de sistema com subtipo <code>compact_boundary</code>).</p>
+<div class="box">No Agent SDK, a parte fixa é bem maior que os 1.326 tokens do exemplo, porque cada chamada leva o prompt de sistema e a infraestrutura do Claude Code. Em compensação, quase tudo isso é cacheado. No lab, você lê os tokens reais de cada pergunta em <code>lab.agente_execucoes</code>, separados em entrada nova, gravação de cache e leitura de cache, e compara com esta conta.</div>
+
+<h2 id="s-parada">6. Condições de parada</h2>
+<p>Um loop sem condição de parada confiável é um incidente esperando data. Um agente pode parar por quatro motivos, e o seu código precisa distinguir cada um.</p>
+<div class="tbl"><table><thead><tr><th>Motivo</th><th>Como se detecta</th><th>No Agent SDK</th><th>O que fazer</th></tr></thead><tbody>
+<tr><td>Resposta final</td><td>Resposta sem nenhum bloco <code>tool_use</code></td><td><code>ResultMessage</code> com <code>subtype</code> <code>success</code> e o texto em <code>result</code></td><td>Usar a resposta</td></tr>
+<tr><td>Limite de turnos</td><td>Contador do loop</td><td><code>error_max_turns</code> (opção <code>max_turns</code>)</td><td>Registrar, avisar, talvez retomar com limite maior</td></tr>
+<tr><td>Limite de gasto</td><td>Custo acumulado</td><td><code>error_max_budget_usd</code> (opção <code>max_budget_usd</code>)</td><td>Registrar e investigar o caso</td></tr>
+<tr><td>Erro de execução</td><td>Exceção fora das ferramentas, requisição cancelada</td><td><code>error_during_execution</code></td><td>Registrar e tratar como falha</td></tr>
+</tbody></table></div>
+<p>Outros dois motivos existem e merecem cuidado. O <code>stop_reason</code> <code>max_tokens</code> indica que a resposta foi cortada no limite de saída: um bloco <code>tool_use</code> cortado ao meio não deve ser executado. E o <code>stop_reason</code> <code>refusal</code> indica que o modelo recusou a requisição. A <code>ResultMessage</code> do SDK traz o <code>stop_reason</code> da última resposta, para você distinguir esses casos.</p>
+<h3>Como contar o limite de turnos</h3>
+<p>A documentação do loop do SDK dá a regra de contagem: conte cada turno com chamadas de ferramenta, mais um para a resposta final só com texto. Uma pergunta que precisa de três rodadas de ferramenta exige <code>max_turns</code> de pelo menos 4. Com <code>max_turns=3</code>, a execução termina em <code>error_max_turns</code>, sem resposta final, e o campo <code>result</code> fica vazio. É a mesma semântica do seu <code>rodar_loop</code>: com <code>max_turnos</code> igual a N, o loop faz no máximo N chamadas ao modelo, e se a N-ésima ainda pedir ferramenta, ele para sem executá-la.</p>
+<div class="exemplo"><span class="rot">Exemplo resolvido · escolhendo max_turns</span>
+<p>As três perguntas do lab precisam, em geral, de uma ou duas rodadas de ferramenta: a pergunta 1, uma consulta por região; a pergunta 2, dois resumos (que podem vir no mesmo turno); a pergunta 3, uma ou duas consultas. Pela regra, bastaria <code>max_turns=3</code>. O <code>agente.py</code> usa 6: folga para o modelo corrigir uma chamada errada (um erro de validação custa um turno), mas não o bastante para um laço longo. Na prática, o limite é escolhido olhando a distribuição real de turnos no log, com uma margem.</p>
+</div>
+<h3>Limites que o modelo enxerga e limites que ele não enxerga</h3>
+<p>O <code>max_turns</code> e o <code>max_budget_usd</code> são impostos pelo seu código: o modelo não sabe que eles existem, e é cortado no meio do trabalho. Por isso, além deles, vale dizer no prompt de sistema o que se espera ("responda em até 5 linhas", "se a ferramenta devolver erro, explique ao usuário"). E vale ter um limite próprio por ferramenta, como o <code>agente.py</code> faz: depois de 15 chamadas, a ferramenta responde com um erro que diz "responda com o que já tem". Esse tipo de limite o modelo enxerga, e por isso consegue encerrar de forma organizada.</p>
+<div class="box alerta">Na documentação do SDK, uma chamada única de <code>query()</code> que termina num resultado de erro primeiro entrega a <code>ResultMessage</code> com o subtipo de erro e depois levanta uma exceção. O lançamento é intencional. Por isso o <code>agente.py</code> envolve o loop num <code>try</code>: o subtipo já foi lido, e a exceção só sinaliza que a execução não terminou bem.</div>
+
+<h2 id="s-erros">7. Erros de ferramenta: devolva o erro ao modelo</h2>
+<p>Ferramentas falham. O modelo pede um cliente que não existe, escreve a data no formato brasileiro, esquece um parâmetro, ou o banco cai. A decisão de projeto mais importante desta aula é: <strong>o erro de uma ferramenta não é exceção do loop, é informação para o modelo</strong>.</p>
+<p>A documentação da API é direta: quando uma ferramenta de cliente falha ou a chamada é inválida, envie um <code>tool_result</code> com <code>is_error: true</code>. O modelo pode então tentar de novo com um novo pedido, ou explicar ao usuário. E dá uma recomendação de escrita: mensagens de erro <em>instrutivas</em>. Em vez de "failed", diga o que deu errado e o que tentar em seguida.</p>
+<div class="tbl"><table><thead><tr><th>Situação</th><th>Mensagem ruim</th><th>Mensagem instrutiva</th></tr></thead><tbody>
+<tr><td>Data no formato errado</td><td><code>ValueError: Invalid isoformat string</code></td><td><code>Erro: 'inicio' = '31/03/2026' não é uma data válida. Use AAAA-MM-DD, por exemplo 2026-01-31.</code></td></tr>
+<tr><td>Valor fora da lista</td><td><code>regiao inválida</code></td><td><code>Erro: 'regiao' = 'nordeste' não existe. Valores válidos: Norte, Nordeste, Centro-Oeste, Sudeste, Sul.</code></td></tr>
+<tr><td>Registro inexistente</td><td><code>NoneType has no attribute ...</code></td><td><code>Erro: O cliente C0420 não existe. Os ids vão de C0001 a C0200.</code></td></tr>
+<tr><td>Falha do sistema</td><td>(o loop cai)</td><td><code>Erro interno (ConnectionException): ... Tente outra consulta ou avise o usuário.</code></td></tr>
+</tbody></table></div>
+<p>A mensagem boa responde a três perguntas: qual campo, qual valor, e o que é aceito. Com ela, um erro custa um turno a mais; sem ela, o modelo adivinha, e adivinhar com dados é exatamente o que o agente deveria evitar.</p>
+<h3>Dois tipos de erro, dois tratamentos</h3>
+<p>No lab, as ferramentas distinguem dois casos com duas exceções:</p>
+<ul>
+<li><strong><code>ErroFerramenta</code></strong>: erro de entrada que o modelo consegue corrigir. A mensagem foi escrita para ele e vai como está, prefixada com "Erro: ";</li>
+<li><strong>qualquer outra exceção</strong>: falha do sistema (conexão, bug). A mensagem diz "Erro interno", o tipo da exceção e uma orientação genérica. O loop continua, mas o log registra, porque isso é problema seu, e não do modelo.</li>
+</ul>
+<pre><code>def executar_ferramenta(con, nome, entrada):
+    try:
+        if nome == "consultar_vendas":
+            resultado = consultar_vendas(con, entrada)
+        elif nome == "resumo_cliente":
+            if "id_cliente" not in entrada:
+                raise ErroFerramenta("Parâmetro obrigatório 'id_cliente' ausente. Exemplo: {\"id_cliente\": \"C0042\"}.")
+            resultado = resumo_cliente(con, entrada["id_cliente"])
+        else:
+            raise ErroFerramenta(f"Ferramenta {nome!r} não existe. Disponíveis: consultar_vendas, resumo_cliente.")
+    except ErroFerramenta as e:
+        return {"conteudo": f"Erro: {e}", "is_error": True}          # o modelo corrige
+    except Exception as e:
+        return {"conteudo": f"Erro interno ({type(e).__name__}): {e}. Tente outra consulta.",
+                "is_error": True}                                     # falha nossa: registrar
+    return {"conteudo": json.dumps(resultado, ensure_ascii=False), "is_error": False}</code></pre>
+<h3>E se o handler levantar exceção no Agent SDK?</h3>
+<p>A página de ferramentas personalizadas do SDK descreve os dois caminhos. Se o handler de uma ferramenta lança uma exceção não capturada, o servidor MCP em processo a converte num resultado de erro com a mensagem bruta da exceção; o modelo vê essa mensagem e o loop continua. Se o handler captura o erro e devolve <code>"is_error": True</code>, o modelo lê a mensagem que você compôs. Nos dois casos o loop segue; a diferença é a qualidade do que o modelo lê. Uma mensagem bruta como <code>KeyError: 'id_cliente'</code> ajuda pouco. Por isso, no lab, nada sai cru: tudo passa por <code>executar_ferramenta</code>.</p>
+<h3>Limite as novas tentativas</h3>
+<p>Devolver o erro abre uma porta: o modelo pode tentar de novo, e de novo. A documentação recomenda limitar quantas novas tentativas o loop permite. Na prática, três camadas resolvem: o <code>max_turns</code> do loop, um limite de chamadas por ferramenta e, para casos mais sofisticados, a detecção de repetição (a mesma ferramenta com a mesma entrada duas vezes seguidas indica que o modelo não entendeu a mensagem de erro, e a mensagem precisa melhorar).</p>
+<div class="box"><strong>Erros de entrada se previnem no esquema.</strong> Um <code>enum</code> evita "nordeste" minúsculo; <code>minimum</code> e <code>maximum</code> evitam limite 500. A documentação também oferece o uso estrito de ferramentas (<code>strict: true</code> na definição), que garante que a entrada siga o esquema. Mas o esquema não sabe se o cliente C0420 existe nem se o fim vem antes do início: a validação no código continua obrigatória. Esquema e validação são duas camadas, e não uma escolha.</div>
+
+<h2 id="s-desenho">8. Desenhando ferramentas que o modelo usa bem</h2>
+<p>O artigo "Building effective agents" tem um apêndice inteiro sobre isso, com uma frase que vale como regra: as definições de ferramentas merecem tanta atenção de engenharia de prompt quanto o prompt principal. O artigo chama essa camada de interface agente-computador e sugere tratá-la com o mesmo cuidado de uma interface para pessoas. Para um agente de dados, isso se traduz em seis decisões.</p>
+<h3>1. Ferramentas de propósito, não de acesso bruto</h3>
+<p>Dar ao modelo uma ferramenta <code>executar_sql(sql)</code> é tentador: uma ferramenta só, e ele faz tudo. O preço é alto. O modelo precisa conhecer o esquema inteiro, pode escrever um <code>SELECT *</code> de dez mil linhas (Aula 1.1), pode errar um <code>JOIN</code> sem perceber e, sem uma conexão só de leitura, pode até alterar dados. Uma ferramenta de propósito, como <code>consultar_vendas</code>, embute as junções certas, só agrega e devolve no máximo 50 linhas. O modelo escolhe <em>o quê</em> perguntar; o código decide <em>como</em>. A Aula 4.8 volta ao acesso seguro ao banco, e a Aula 9.9 leva a ideia ao extremo, com ferramentas governadas sobre uma camada de métricas.</p>
+<h3>2. Agregue na fonte e limite o tamanho</h3>
+<p>Pela conta da seção 5, cada token de resultado é relido em todos os turnos seguintes. A ferramenta devolve agregados, com um limite de linhas e um campo <code>truncado</code> que avisa quando houve corte. O total (<code>total_valor</code>) soma todos os grupos, mesmo os cortados: o modelo nunca deve somar linhas para obter um total, porque somar é trabalho para o banco.</p>
+<h3>3. Valide tudo, com mensagens que ensinam</h3>
+<p>A seção 7 já mostrou o formato. No código, a validação vem antes de tocar no banco, e cada regra tem a sua mensagem. Veja a ordem das checagens no <code>validar_filtros</code> do lab: chaves desconhecidas, eixo de agrupamento, datas, valores de lista, limite. Uma ordem fixa torna o comportamento previsível e testável.</p>
+<h3>4. Nunca monte SQL com texto do modelo</h3>
+<p>O modelo é, para o seu banco, um usuário externo. Valores entram por parâmetro (<code>?</code>), e o que não pode ser parâmetro (o eixo do agrupamento) vem de uma lista branca:</p>
+<pre><code>AGRUPAMENTOS = {"mes": "strftime(p.data, '%Y-%m')", "regiao": "c.regiao",
+                "categoria": "p.categoria", "canal": "p.canal"}
+
+grupo = AGRUPAMENTOS[f["agrupar_por"]]       # já validado: só uma destas 4 expressões
+sql = f"""SELECT {grupo} AS grupo, count(*) AS n_pedidos, sum(p.valor) AS valor
+          FROM lab.a21_pedidos p JOIN lab.a21_clientes c USING (id_cliente)
+          WHERE p.data &gt;= ? AND p.data &lt;= ?            -- datas INCLUSIVAS
+          GROUP BY 1 ORDER BY valor DESC"""
+con.execute(sql, [inicio, fim])</code></pre>
+<h3>5. Torne o erro difícil (poka-yoke)</h3>
+<p>O artigo da Anthropic usa o termo japonês <em>poka-yoke</em>: mude os argumentos para que seja mais difícil errar. O exemplo do artigo é de um agente de código que errava caminhos relativos depois de mudar de pasta; a equipe passou a exigir caminhos absolutos, e o erro sumiu. No nosso caso, os equivalentes são: datas inclusivas descritas no esquema, regiões como <code>enum</code>, ids aceitos com espaços e minúsculas (<code>" c0042 "</code> vira <code>C0042</code>), e um padrão sensato para tudo que é opcional.</p>
+<h3>6. Descreva quando usar, não só o que faz</h3>
+<p>Compare duas descrições para a mesma ferramenta:</p>
+<ul>
+<li>"Consulta vendas." O modelo não sabe que eixos existem nem quando preferir esta ferramenta;</li>
+<li>"Soma as vendas agrupadas por mes, regiao, categoria ou canal, com filtros opcionais de período, região, categoria e canal. Use para qualquer pergunta sobre totais, rankings e evolução de vendas. Devolve no máximo 'limite' grupos, já agregados pelo banco." O modelo sabe o que pedir, quando pedir e o que esperar.</li>
+</ul>
+<p>A Aula 1.8 tratou ferramentas como contrato; a Aula 4.2 aprofunda a escrita de descrições e de prompts de sistema para agentes, com medição.</p>
+
+<h2 id="s-permissoes">9. Permissões: quem autoriza cada chamada</h2>
+<p>Até aqui, o loop executava qualquer ferramenta pedida. Com ferramentas de leitura num banco sintético, tudo bem. Com ferramentas que apagam arquivos, mandam e-mails ou alteram tabelas, não. É preciso uma camada que decida, a cada pedido, se ele pode rodar. No Agent SDK essa camada tem nome e ordem fixa.</p>
+<h3>A ordem de avaliação</h3>
+<p>A página de permissões do SDK descreve as etapas pelas quais cada pedido passa. Cada etapa pode decidir, mandar para o seu callback de aprovação ou passar adiante:</p>
+<ol>
+<li><strong>Hooks</strong>: código seu que roda antes da ferramenta e pode negar a chamada (Aula 2.3 e Aula 4.4);</li>
+<li><strong>Regras de negação</strong>: o que está em <code>disallowed_tools</code> é negado, em qualquer modo, mesmo que um hook tenha aprovado;</li>
+<li><strong>Regras de pergunta</strong>: regras <code>ask</code> dos arquivos de configuração mandam a chamada para confirmação;</li>
+<li><strong>Modo de permissão</strong>: o modo ativo pode aprovar automaticamente certas chamadas;</li>
+<li><strong>Regras de permissão</strong>: o que está em <code>allowed_tools</code> é aprovado;</li>
+<li><strong>Callback <code>can_use_tool</code></strong>: se nada antes decidiu, o seu código pergunta (a uma pessoa, a uma regra de negócio).</li>
+</ol>
+<h3>Os modos</h3>
+<div class="tbl"><table><thead><tr><th>Modo</th><th>Comportamento resumido</th><th>Uso típico</th></tr></thead><tbody>
+<tr><td><code>default</code></td><td>Sem aprovação automática por modo; o que precisa de aprovação e não está em nenhuma regra vai para o callback (sem callback, é negado)</td><td>Aplicações interativas com tela de aprovação</td></tr>
+<tr><td><code>dontAsk</code></td><td>Nunca pergunta: o que não foi pré-aprovado é negado</td><td>Agentes sem interface, como o do lab</td></tr>
+<tr><td><code>acceptEdits</code></td><td>Aprova edições de arquivo e operações comuns de sistema de arquivos dentro do diretório de trabalho</td><td>Desenvolvimento, pasta isolada</td></tr>
+<tr><td><code>plan</code></td><td>O modelo explora e planeja; edições vão para o callback</td><td>Revisar o plano antes de mudar algo</td></tr>
+<tr><td><code>auto</code></td><td>Um classificador revisa ações como comandos de shell e requisições de rede</td><td>Agentes autônomos com proteção</td></tr>
+<tr><td><code>bypassPermissions</code></td><td>Executa sem pedir aprovação, inclusive ferramentas fora de <code>allowed_tools</code></td><td>Só em contêiner ou ambiente isolado</td></tr>
+</tbody></table></div>
+<h3>A configuração do lab, decisão por decisão</h3>
+<pre><code>ClaudeAgentOptions(
+    model="haiku",
+    mcp_servers={"vendas": SERVIDOR_MCP},                 # as suas duas ferramentas
+    tools=[],                                              # remove Bash, Read, Edit... do contexto
+    allowed_tools=["mcp__vendas__consultar_vendas",        # pré-aprova só as duas
+                   "mcp__vendas__resumo_cliente"],
+    permission_mode="dontAsk",                             # o resto é negado, sem perguntar
+    max_turns=6,
+)</code></pre>
+<p>Duas camadas diferentes estão em jogo, e a documentação as separa com cuidado. A opção <code>tools</code> controla a <strong>disponibilidade</strong>: com a lista vazia, nenhuma ferramenta integrada aparece no contexto, e o modelo só vê as do seu servidor. As opções <code>allowed_tools</code> e <code>permission_mode</code> controlam a <strong>permissão</strong>: o que pode rodar quando pedido. Usar as duas é defesa em profundidade: o modelo não vê o <code>Bash</code> e, se de algum modo o pedisse, o modo <code>dontAsk</code> o negaria.</p>
+<div class="box alerta"><strong>Cuidado com <code>bypassPermissions</code>.</strong> A documentação avisa que <code>allowed_tools</code> não restringe esse modo: com <code>allowed_tools=["Read"]</code> e <code>bypassPermissions</code>, chamadas a <code>Bash</code>, <code>Write</code> e <code>Edit</code> também são aprovadas. Se precisar desse modo, bloqueie o que não quer com <code>disallowed_tools</code>, e use-o só em ambiente isolado. Para um tech lead, a regra prática é: o agente recebe o mínimo de ferramentas e o mínimo de permissão que a tarefa exige, e a conexão com o banco, quando possível, é só de leitura (como no <code>agente.py</code>, que abre o DuckDB com <code>read_only=True</code>).</div>
+<p>Quando uma chamada é negada, o modelo recebe uma mensagem de rejeição como resultado da ferramenta e, normalmente, tenta outro caminho ou relata que não pôde prosseguir. É o mesmo mecanismo do <code>is_error</code>: até a negação é informação para o loop.</p>
+
+<h2 id="s-sdk">10. O mesmo loop no Agent SDK</h2>
+<p>O <code>rodar_loop</code> da seção 4 cabe em trinta linhas porque deixa de fora muita coisa: execução paralela, compactação de contexto, cache, permissões, hooks, sessões. O Agent SDK é o loop do Claude Code empacotado como biblioteca, com tudo isso pronto. A página do loop do SDK diz que ele executa o mesmo ciclo que alimenta o Claude Code: o modelo avalia o prompt, chama ferramentas, recebe os resultados e repete até concluir.</p>
+<h3>De função Python a ferramenta do agente</h3>
+<p>No SDK, uma ferramenta própria tem quatro partes, passadas ao decorador <code>@tool</code>: nome, descrição, esquema de entrada e um handler assíncrono. O handler recebe os argumentos e devolve um dicionário com <code>content</code> (uma lista de blocos, como <code>{"type": "text", "text": ...}</code>) e, opcionalmente, <code>is_error</code>. As ferramentas são reunidas num servidor MCP que roda dentro do seu processo, criado com <code>create_sdk_mcp_server</code>:</p>
+<pre><code>from claude_agent_sdk import tool, create_sdk_mcp_server
+
+@tool("resumo_cliente",
+      "Ficha de um cliente pelo id (C0001 a C0200): cidade, segmento, número de pedidos, "
+      "valor total, ticket médio, primeira e última compra e categoria principal.",
+      {"type": "object",
+       "properties": {"id_cliente": {"type": "string", "description": "C + 4 dígitos, como C0042."}},
+       "required": ["id_cliente"]})
+async def resumo_cliente(args):
+    r = executar_ferramenta(con, "resumo_cliente", args)       # a SUA função, testada sem o modelo
+    resultado = {"content": [{"type": "text", "text": r["conteudo"]}]}
+    if r["is_error"]:
+        resultado["is_error"] = True
+    return resultado
+
+SERVIDOR = create_sdk_mcp_server(name="vendas", version="1.0.0", tools=[resumo_cliente])</code></pre>
+<p>O nome que o modelo usa segue a convenção <code>mcp__{servidor}__{ferramenta}</code>: aqui, <code>mcp__vendas__resumo_cliente</code>. É esse nome que vai em <code>allowed_tools</code>. Repare na separação: o handler é uma casca fina sobre <code>executar_ferramenta</code>, que é uma função comum, testada no lab com um banco em memória. A regra vale para qualquer agente que você for manter: a lógica fica em funções testáveis; a integração com o SDK é a menor possível. O que é MCP, e por que até uma ferramenta local vira um "servidor", é o assunto da Aula 2.3.</p>
+<h3>As mensagens que o loop produz</h3>
+<p>Ao rodar, <code>query()</code> devolve um fluxo de mensagens, e cada tipo corresponde a um momento do loop:</p>
+<div class="tbl"><table><thead><tr><th>Mensagem</th><th>Quando chega</th><th>O que o lab usa</th></tr></thead><tbody>
+<tr><td><code>SystemMessage</code> (subtipo <code>init</code>)</td><td>No início, com metadados da sessão</td><td>Nada</td></tr>
+<tr><td><code>AssistantMessage</code></td><td>Para cada bloco de conteúdo de cada resposta: texto ou pedido (<code>ToolUseBlock</code>)</td><td>Imprime cada pedido e conta quantos foram feitos</td></tr>
+<tr><td><code>UserMessage</code></td><td>Depois de cada execução, com o resultado devolvido ao modelo</td><td>Nada (o log já vem do handler)</td></tr>
+<tr><td><code>ResultMessage</code></td><td>No fim do loop</td><td><code>subtype</code>, <code>result</code>, <code>num_turns</code>, <code>usage</code>, <code>total_cost_usd</code>, <code>duration_ms</code></td></tr>
+</tbody></table></div>
+<p>Compare com o seu <code>rodar_loop</code>: o <code>AssistantMessage</code> é a resposta do turno, o <code>UserMessage</code> é a mensagem de resultados, e a <code>ResultMessage</code> é o dicionário que você devolve no fim, com subtipo e contabilidade. A diferença é que o SDK cuida do encanamento e você só observa.</p>
+<h3>O registro de cada chamada</h3>
+<p>Para entender e auditar um agente, não basta a resposta final: é preciso a trajetória. O <code>agente.py</code> mede cada chamada no próprio handler e grava, em <code>lab.agente_log</code>, uma linha por chamada: pergunta, ordem, ferramenta, entrada (JSON), saída, se foi erro e a duração em milissegundos. Em <code>lab.agente_execucoes</code>, grava uma linha por pergunta com o subtipo, os turnos, os tokens e o custo estimado. São as duas tabelas que os testes leem e que o seu relatório analisa. A Aula 5.2 transforma essa trajetória em avaliação de agentes, e a Aula 5.4 em tracing.</p>
+<div class="box">Um detalhe de configuração do <code>agente.py</code>: <code>env={"ENABLE_TOOL_SEARCH": "false"}</code>. Por padrão, o SDK adia o carregamento dos esquemas das ferramentas MCP (a busca de ferramentas), e o modelo pode gastar um turno buscando a ferramenta antes de usá-la. A documentação observa que, com menos de umas dez ferramentas, carregar tudo de uma vez costuma ser mais rápido. Com duas, é o caso.</div>
+
+<h2 id="s-superficies">11. Agent SDK, Claude Code e API</h2>
+<p>O mesmo loop aparece em três lugares, e escolher o certo é decisão de arquitetura. A página de visão geral do Agent SDK compara as opções pelo critério de quem executa o agente e do que vem pronto:</p>
+<div class="tbl"><table><thead><tr><th>Você quer</th><th>Use</th><th>O que você ganha</th><th>O que é com você</th></tr></thead><tbody>
+<tr><td>Trabalho interativo no terminal, tarefas pontuais</td><td>Claude Code (CLI)</td><td>A interface completa, as ferramentas integradas, skills, hooks, subagentes</td><td>Estar presente para aprovar e conduzir</td></tr>
+<tr><td>Embutir o agente na sua aplicação Python ou TypeScript</td><td>Agent SDK</td><td>O loop do Claude Code como biblioteca: ferramentas integradas, permissões, sessões, hooks, MCP</td><td>Hospedar o processo, escolher ferramentas e limites</td></tr>
+<tr><td>Chamar o modelo direto do seu código</td><td>API (Client SDK)</td><td>Controle total de cada requisição</td><td>Escrever o loop (como na seção 4) ou usar o <em>tool runner</em> do Client SDK</td></tr>
+<tr><td>Um agente hospedado pela Anthropic</td><td>Managed Agents</td><td>O loop e um sandbox gerenciados</td><td>Configurar pela API</td></tr>
+</tbody></table></div>
+<p>Uma forma de lembrar: na API, você é o encanador; no Agent SDK, você é o arquiteto que escolhe as peças; no Claude Code, você é o usuário. As três compartilham o mesmo modelo e o mesmo formato de chamada de ferramenta, então o que você aprendeu nas seções 2 a 7 vale para todas.</p>
+<p>Neste curso, os labs usam o Agent SDK por um motivo prático: ele usa a assinatura do aluno, sem chave de API (Aula 0). Há uma consequência que você já viu na Aula 1.1: cada chamada carrega a sobrecarga do Claude Code. Para medir tokens com precisão, ou para um serviço de alto volume, a API direta dá mais controle. E a própria documentação do SDK registra que, salvo aprovação prévia, produtos de terceiros construídos sobre ele devem usar autenticação por chave de API, e não o login do claude.ai: o uso pela assinatura é para o seu trabalho pessoal, como este curso.</p>
+<p>Quando cada um? Para explorar dados e escrever código com você ao lado, o Claude Code. Para uma rotina que roda sozinha (um relatório diário, um agente atrás de uma tela), o Agent SDK. Para uma etapa de alto volume e formato fixo (classificar 100 mil mensagens, como na Aula 1.1), a API, e muitas vezes sem loop nenhum. A Aula 4.1 constrói o primeiro agente completo de inteligência de mercado com o SDK, e a Aula 4.12 o coloca atrás de um app web.</p>
+
+<h2 id="s-quando">12. Quando um agente vale a pena</h2>
+<p>O artigo da Anthropic abre com uma recomendação que um tech lead deveria pendurar na parede: procure a solução mais simples possível e só aumente a complexidade quando necessário. Agentes trocam latência e custo por desempenho em tarefas abertas. A conta da seção 5 mostrou o custo; a latência vem junto, porque cada turno é uma geração inteira do modelo, e a Aula 1.4 mostrou que gerar é sequencial.</p>
+<p>Antes de construir um agente, passe a ideia por quatro perguntas:</p>
+<div class="tbl"><table><thead><tr><th>Critério</th><th>Pergunta</th><th>Sinal de que o agente não vale</th></tr></thead><tbody>
+<tr><td>Complexidade</td><td>A tarefa tem vários passos difíceis de especificar antes?</td><td>Os passos são sempre os mesmos: escreva um workflow (Aula 2.2) ou um script</td></tr>
+<tr><td>Valor</td><td>O resultado justifica o custo e a latência maiores?</td><td>Uma chamada única resolve com qualidade suficiente</td></tr>
+<tr><td>Viabilidade</td><td>O modelo é bom nesse tipo de tarefa, com as ferramentas que você pode dar?</td><td>Faltam ferramentas, dados ou critérios para o modelo julgar</td></tr>
+<tr><td>Custo do erro</td><td>Os erros são detectáveis e reversíveis?</td><td>Um erro silencioso chega ao cliente ou ao financeiro sem revisão</td></tr>
+</tbody></table></div>
+<p>Se a resposta é "não" para qualquer uma, fique num nível mais simples: uma chamada bem feita, ou um workflow com passos fixos.</p>
+<h3>O erro se acumula</h3>
+<p>O artigo também avisa que a autonomia dos agentes tem custo maior e pode acumular erros. A conta é simples: se cada passo de um agente acerta com probabilidade p e os erros não se corrigem, a chance de acertar n passos seguidos é p elevado a n.</p>
+<div class="conta"><span class="rot">A conta · confiabilidade de uma cadeia de passos</span>
+<span>p = 0,95 por passo,  5 passos:  0,95⁵  ≈ 0,77</span>
+<span>p = 0,95 por passo, 10 passos:  0,95¹⁰ ≈ 0,60</span>
+<span>p = 0,95 por passo, 20 passos:  0,95²⁰ ≈ 0,36</span>
+<span>p = 0,99 por passo, 20 passos:  0,99²⁰ ≈ 0,82</span>
+</div>
+<p>Um passo que acerta 95% das vezes parece bom; numa cadeia de 20, o agente termina certo em pouco mais de um terço dos casos. Duas lições saem daí. Primeira: passos melhores valem muito (de 0,95 para 0,99, a cadeia de 20 vai de 36% para 82%), e passos melhores vêm de ferramentas bem desenhadas (seção 8). Segunda: o que salva o agente é a verdade do ambiente. Um erro devolvido pela ferramenta (seção 7) quebra a cadeia de erros, porque o modelo corrige no passo seguinte. Os erros que se acumulam são os silenciosos: a consulta que roda sem erro, mas com o filtro errado.</p>
+<h3>O que isso muda para quem constrói agentes de dados</h3>
+<ul>
+<li><strong>Perguntas abertas sobre dados</strong> ("por que as vendas caíram em março?") são bons casos de agente: o número de consultas não é previsível e cada resultado orienta a próxima;</li>
+<li><strong>Rotinas de formato fixo</strong> (o relatório semanal com os mesmos dez números) são workflows, e muitas vezes nem precisam de LLM para calcular, só para redigir (Aula 10.1);</li>
+<li><strong>Tudo que precisa ser exato</strong> é ferramenta: o modelo escolhe a consulta, o banco soma;</li>
+<li><strong>Ações com efeito</strong> (alterar dados, disparar e-mail) pedem permissão explícita, revisão humana ou as duas (Aulas 4.6 e 4.10);</li>
+<li><strong>O log da trajetória é obrigatório</strong>: sem ele, você não explica por que o agente respondeu o que respondeu.</li>
+</ul>
+
+<h2 id="s-armadilhas">13. Armadilhas comuns</h2>
+<p>Estes são os erros que mais aparecem em agentes construídos pela primeira vez. Quase todos têm um teste correspondente no lab.</p>
+<div class="tbl"><table><thead><tr><th>Armadilha</th><th>Sintoma</th><th>Correção</th></tr></thead><tbody>
+<tr><td>Resultado sem o <code>tool_use_id</code> certo, ou com mensagem no meio</td><td>Erro 400 da API</td><td>Resultado logo depois do pedido, com o id do pedido</td></tr>
+<tr><td>Um resultado por mensagem, quando o modelo pediu vários</td><td>O modelo passa a pedir uma ferramenta por vez, e o agente fica mais lento</td><td>Todos os resultados do turno numa mensagem só</td></tr>
+<tr><td>Exceção da ferramenta derruba o loop</td><td>O agente para no primeiro dado ruim</td><td>Toda falha vira <code>tool_result</code> com <code>is_error</code></td></tr>
+<tr><td>Mensagem de erro genérica</td><td>O modelo repete a mesma chamada errada</td><td>Diga o campo, o valor e o que é aceito</td></tr>
+<tr><td>Sem limite de turnos</td><td>Laços longos e caros em perguntas ambíguas</td><td><code>max_turns</code>, limite por ferramenta, orçamento</td></tr>
+<tr><td>Ferramenta devolve linhas cruas</td><td>Contexto lotado, custo quadrático (seção 5)</td><td>Agregue na fonte; limite e marque truncamento</td></tr>
+<tr><td>Data final exclusiva sem aviso</td><td>O trimestre perde o último dia</td><td>Datas inclusivas, ditas no esquema e testadas</td></tr>
+<tr><td>Divisão por zero em casos de borda</td><td>Cliente sem pedidos derruba a ferramenta</td><td>Trate o vazio explicitamente (ticket médio <code>None</code>)</td></tr>
+<tr><td>SQL montado com texto do modelo</td><td>Injeção, consultas imprevisíveis</td><td>Parâmetros e lista branca</td></tr>
+<tr><td>Permissão ampla "para facilitar"</td><td>O agente faz o que ninguém pediu</td><td>Mínimo de ferramentas, <code>dontAsk</code>, conexão só de leitura</td></tr>
+<tr><td>Confiar no texto que a ferramenta devolveu</td><td>Instrução embutida num campo do banco redireciona o agente</td><td>Trate resultado como dado não confiável (Aula 5.3)</td></tr>
+</tbody></table></div>
+<p>Uma última armadilha é de processo, e não de código: avaliar o agente pela resposta final de duas ou três perguntas. O agente pode acertar a resposta com uma trajetória ruim (dez chamadas onde bastavam duas) ou errar com uma trajetória razoável (a ferramenta devolveu o dado errado). O log de chamadas existe para isso, e a Aula 5.2 mostra como avaliar resultado e trajetória separadamente.</p>
+
+<h2 id="s-exercicios">14. Exercícios resolvidos</h2>
+<p>Tente cada um antes de abrir a resposta.</p>
+<div class="exemplo"><span class="rot">Exercício 1 · quanto de max_turns</span>
+<p>Uma pergunta exige que o modelo consulte vendas por mês, depois por região do mês que mais caiu, depois o resumo do maior cliente dessa região, e então responda. Qual é o menor <code>max_turns</code> que permite a resposta? O que acontece com <code>max_turns=3</code>?</p>
+<details><summary>Resposta</summary>
+<p>São três turnos com ferramenta (cada consulta depende do resultado da anterior, então não dá para pedir junto) mais um turno de resposta final: <code>max_turns</code> mínimo de 4. Com 3, o terceiro turno ainda pede ferramenta e a execução termina em <code>error_max_turns</code>, sem resposta: o campo <code>result</code> fica vazio e o seu código precisa tratar esse subtipo. Na prática, você daria uma folga de um ou dois turnos para correções de erro.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 2 · tokens de um loop de quatro turnos</span>
+<p>A parte fixa de um agente tem 2.000 tokens. Em cada turno com ferramenta, o modelo escreve 100 tokens e a ferramenta devolve 500. São três turnos com ferramenta e um de resposta. Qual é a entrada do turno 4 e a entrada total?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>d = 100 + 500 = 600 tokens por turno com ferramenta</span>
+<span>turno 1: 2.000 · turno 2: 2.600 · turno 3: 3.200 · turno 4: 3.800</span>
+<span>total = 4 × 2.000 + 600 × (0 + 1 + 2 + 3) = 8.000 + 3.600 = 11.600 tokens</span></div>
+<p>Se a ferramenta devolvesse 5.000 tokens em vez de 500, d seria 5.100 e o total iria a 8.000 + 5.100 × 6 = 38.600 tokens: mais que o triplo, só pelo tamanho do resultado.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 3 · escreva a mensagem de erro</span>
+<p>O modelo chamou <code>consultar_vendas({"agrupar_por": "mes", "inicio": "01/01/2026", "fim": "31/03/2026"})</code>. Escreva o <code>tool_result</code> que o seu código deve devolver.</p>
+<details><summary>Resposta</summary>
+<pre><code>{"type": "tool_result", "tool_use_id": "&lt;id do pedido&gt;",
+ "content": "Erro: 'inicio' = '01/01/2026' não é uma data válida. Use AAAA-MM-DD, por exemplo 2026-01-31.",
+ "is_error": true}</code></pre>
+<p>A mensagem diz o campo, o valor recebido e o formato com um exemplo. A validação para no primeiro erro; quando o modelo corrigir <code>inicio</code>, ele provavelmente corrige <code>fim</code> junto, porque o exemplo deixa o padrão claro. Melhor ainda é prevenir: dizer "AAAA-MM-DD" na descrição do parâmetro, como no esquema da seção 3.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 4 · confiabilidade de um agente longo</span>
+<p>Um agente de reconciliação faz 12 passos, cada um com 97% de acerto, e os erros são silenciosos. Qual é a chance de terminar certo? Quanto precisaria ser o acerto por passo para chegar a 90%?</p>
+<details><summary>Resposta</summary>
+<div class="conta"><span>0,97¹² ≈ 0,69</span><span>p¹² = 0,90  →  p = 0,90^(1/12) ≈ 0,9913</span></div>
+<p>Cerca de 69%. Para 90%, cada passo precisaria acertar mais de 99,1%. A saída realista não é só melhorar o passo: é tornar os erros visíveis (validações que devolvem erro ao modelo, conferências de totais contra o banco) para que eles deixem de ser silenciosos e possam ser corrigidos no loop.</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 5 · agente ou não</span>
+<p>Classifique cada caso: (a) categorizar 50 mil chamados de suporte em 8 categorias; (b) investigar por que a margem de uma região caiu no mês; (c) gerar todo dia o mesmo painel de 10 indicadores.</p>
+<details><summary>Resposta</summary>
+<p>(a) Não é agente: é uma chamada por chamado, de formato fixo, de alto volume. API direta, de preferência em lote (Aula 1.6). (b) É agente: o número de consultas é imprevisível e cada resultado orienta a próxima (preço, volume, mix, clientes). Ferramentas de leitura, limite de turnos e log. (c) Não é agente: é um workflow determinístico; o cálculo é SQL e, se houver texto, um LLM redige a narrativa com os números já calculados (Aula 10.7).</p>
+</details></div>
+<div class="exemplo"><span class="rot">Exercício 6 · diagnóstico pelo log</span>
+<p>No log de uma pergunta aparecem seis chamadas seguidas a <code>resumo_cliente</code> com <code>{"id_cliente": "42"}</code>, todas com a saída <code>Erro: entrada inválida</code>, e a execução termina em <code>error_max_turns</code>. O que aconteceu e o que muda?</p>
+<details><summary>Resposta</summary>
+<p>A mensagem de erro não ensinou nada: o modelo não sabia o que estava errado e repetiu a mesma chamada até o limite. Três correções: (1) a mensagem passa a dizer o formato com exemplo ("Use C seguido de 4 dígitos, como C0042"); (2) a descrição do parâmetro e um <code>pattern</code> no esquema previnem o erro; (3) o loop ganha uma guarda de repetição: a mesma ferramenta com a mesma entrada pela segunda vez recebe um erro que manda o modelo parar e explicar ao usuário. Bônus de poka-yoke: aceitar "42" e normalizar para C0042, se isso for seguro no seu domínio.</p>
+</details></div>
+
+<h2 id="s-resumo">15. Para levar</h2>
+<div class="levar">
+<ul>
+<li>Um <strong>agente</strong> é um LLM usando ferramentas num loop, guiado pelo retorno do ambiente; se o código decide a ordem dos passos, é um workflow;</li>
+<li>O modelo <strong>nunca executa</strong>: ele escreve blocos <code>tool_use</code> (id, nome, entrada); o seu código executa e devolve <code>tool_result</code> com o mesmo id;</li>
+<li>Resultados vêm logo depois do pedido, primeiro na mensagem do usuário, todos os do turno numa mensagem só, e a resposta do assistente volta sem alterações;</li>
+<li>A API não guarda estado: a cada turno o histórico inteiro é relido, e a entrada acumulada cresce com o quadrado do número de turnos;</li>
+<li>Um agente para pela <strong>resposta sem pedido</strong> ou por um limite (<code>max_turns</code>, <code>max_budget_usd</code>); conte um turno por rodada de ferramenta mais um para a resposta;</li>
+<li><strong>Erro de ferramenta é informação</strong>: devolva <code>is_error</code> com mensagem que diga campo, valor e o que é aceito; nunca deixe o loop cair;</li>
+<li>Boas ferramentas têm propósito, agregam na fonte, validam tudo, usam parâmetros e lista branca, e têm descrição que diz quando usar;</li>
+<li>No Agent SDK, <code>tools</code> controla o que o modelo vê, <code>allowed_tools</code> e <code>permission_mode</code> controlam o que pode rodar; use o mínimo;</li>
+<li>API, Agent SDK e Claude Code rodam o mesmo loop com graus diferentes de controle e de coisas prontas;</li>
+<li>Antes de construir um agente, passe por complexidade, valor, viabilidade e custo do erro; na dúvida, comece mais simples.</li>
+</ul>
+</div>
+<h3>Glossário</h3>
+<div class="tbl"><table><thead><tr><th>Termo</th><th>Significado</th></tr></thead><tbody>
+<tr><td>Agente</td><td>Sistema em que o modelo decide quais ferramentas chamar e quando parar, num loop</td></tr>
+<tr><td>Workflow</td><td>Sistema em que o código define a sequência de chamadas ao modelo e às ferramentas</td></tr>
+<tr><td>Ferramenta (<em>tool</em>)</td><td>Função que o seu código executa quando o modelo pede, descrita por nome, descrição e esquema</td></tr>
+<tr><td><code>tool_use</code></td><td>Bloco da resposta do modelo com o pedido: id, nome e entrada</td></tr>
+<tr><td><code>tool_result</code></td><td>Bloco que você devolve com o resultado, ligado ao pedido pelo <code>tool_use_id</code></td></tr>
+<tr><td><code>is_error</code></td><td>Marca de um resultado de falha, para o modelo corrigir ou explicar</td></tr>
+<tr><td>Turno</td><td>Uma resposta do modelo mais a execução das ferramentas que ela pediu</td></tr>
+<tr><td><code>max_turns</code></td><td>Limite de turnos do loop; ao ser atingido, o resultado é <code>error_max_turns</code></td></tr>
+<tr><td>Modo de permissão</td><td>Política global do SDK sobre aprovar ou negar chamadas (<code>default</code>, <code>dontAsk</code>, <code>acceptEdits</code>...)</td></tr>
+<tr><td>Servidor MCP em processo</td><td>Conjunto de ferramentas próprias criado com <code>create_sdk_mcp_server</code>, rodando dentro da sua aplicação</td></tr>
+<tr><td>Poka-yoke</td><td>Desenho que torna o erro difícil de cometer (datas inclusivas, enums, normalização)</td></tr>
+</tbody></table></div>

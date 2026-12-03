@@ -1,0 +1,8 @@
+{
+  "name": "time-dados",
+  "description": "Kit do time de dados: revisor de SQL, comando de revisão, trava de produção e auditoria",
+  "version": "0.1.0",
+  "author": {
+    "name": "Time de Dados da Vale Verde (fictício)"
+  }
+}

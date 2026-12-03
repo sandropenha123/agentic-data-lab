@@ -139,7 +139,7 @@ O lab é onde o aluno **constrói** algo de verdade. Rodar um script pronto e es
 2. Coloque a solução de referência no lugar dos stubs. Crie no `<rascunho>/dados/curso.duckdb` as tabelas que os scripts com LLM gravariam, com valores plausíveis. **Não chame o Claude na validação.**
 3. Rode na pasta `<rascunho>/labs`:
    ```
-   uv run --no-project --with pytest --with duckdb --with numpy [--with <outras>] python -m pytest aula-<id> -q -p no:cacheprovider
+   uv run --isolated --no-project --with pytest --with duckdb --with numpy [--with <outras>] python -m pytest aula-<id> -q -p no:cacheprovider
    ```
    Tudo deve passar.
 4. Volte os stubs originais e rode de novo: os testes de construção devem **falhar com mensagem clara**.

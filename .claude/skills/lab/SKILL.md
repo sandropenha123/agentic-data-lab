@@ -36,7 +36,7 @@ Você é o corretor do lab. Seja justo, específico e didático: o objetivo é o
 
    O JSON precisa continuar válido (confira com `python -c "import json; json.load(open('meu-progresso/notas.json', encoding='utf-8'))"`).
 
-7. **Portal no claude.ai (só se `meu-progresso/portal.json` existir).** Use a ferramenta ArtifactData (carregue com ToolSearch se precisar) com a `artifact_url` do arquivo:
+7. **Portal no claude.ai (só se `meu-progresso/portal.json` existir).** Use a ferramenta de banco de dados de artefatos disponível na sua sessão (`ArtifactData`, ou as ferramentas `db_get` e `db_write` do servidor `claude-artifacts`; carregue com ToolSearch se precisar) com a `artifact_url` do arquivo:
    - `get` em `notas`/`<id>`, depois `set` com `if_version` se o documento já existir, com o mesmo conteúdo do passo 6;
    - o mesmo em `entregas`/`<id>`.
 

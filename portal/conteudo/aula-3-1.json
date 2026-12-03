@@ -1,0 +1,2733 @@
+{
+ "id": "3-1",
+ "modulo": "3",
+ "titulo": "Método de trabalho: SDD com Claude Code",
+ "horas": 3,
+ "objetivos": [
+  "Explicar por que um agente de código executa rápido o que estiver mal especificado e calcular o custo das decisões deixadas em aberto",
+  "Escrever uma spec com problema, escopo, fora de escopo e critérios de aceitação testáveis no formato dado-quando-então",
+  "Transformar critérios em testes de aceitação escritos antes do código, incluindo o caso difícil que pega o erro de arredondamento",
+  "Planejar, quebrar em tarefas pequenas e implementar com o Claude Code, usando modo de planejamento, CLAUDE.md, git e commits por tarefa",
+  "Revisar um diff em duas camadas (agente e humano) e decidir achado por achado o que aceitar, recusar ou adiar"
+ ],
+ "video": {
+  "cenas": [
+   {
+    "titulo": "O empreiteiro rápido",
+    "beats": [
+     {
+      "fala": "Imagine um empreiteiro muito rápido. Você diz: quero uma cozinha maior. Quando volta do almoço, a parede já caiu.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 150,
+        "y": 330,
+        "s": 1.2
+       },
+       {
+        "t": "texto",
+        "x": 250,
+        "y": 300,
+        "txt": "“quero uma cozinha\nmaior”",
+        "tam": 38
+       },
+       {
+        "t": "icone",
+        "nome": "casa",
+        "x": 960,
+        "y": 340,
+        "s": 1.8
+       }
+      ]
+     },
+     {
+      "fala": "Ele não perguntou se a parede era estrutural nem onde ficaria a pia, porque você não disse. E ele é ótimo em preencher lacunas.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "xis",
+        "x": 960,
+        "y": 345,
+        "s": 1.5,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 960,
+        "y": 470,
+        "txt": "parede estrutural? pia onde?",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "O Claude Code é esse empreiteiro, só que para código. Em minutos entrega um script completo, com testes passando e uma mensagem confiante dizendo que terminou.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 150,
+        "y": 560,
+        "s": 1.2
+       },
+       {
+        "t": "lista",
+        "x": 260,
+        "y": 530,
+        "itens": [
+         "script completo",
+         "testes passando",
+         "“terminei!”"
+        ],
+        "tam": 32,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "A tese da aula: um agente de código executa rápido o que estiver mal especificado. A solução não é um empreiteiro mais lento. É uma planta antes da obra.",
+      "desenhar": [
+       {
+        "t": "marca",
+        "x": 636,
+        "y": 588,
+        "w": 528,
+        "h": 44
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 620,
+        "txt": "uma planta antes da obra",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A conta do pedido vago",
+    "beats": [
+     {
+      "fala": "Um pedido como “faça um script que resume as vendas do mês” parece simples, mas esconde cinco decisões que você ainda não tomou.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 215,
+        "txt": "“resuma as vendas do mês”",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "lista",
+        "x": 120,
+        "y": 300,
+        "itens": [
+         "por mês ou por mês e loja?",
+         "linha com data inválida?",
+         "venda repetida?",
+         "arredondamento?",
+         "metade do arquivo com erro?"
+        ],
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Para cada decisão o agente escolhe alguma coisa. Suponha que ele acerte setenta por cento das vezes. Acertar cinco cruzamentos seguidos, cada um assim, é multiplicar setenta por cento cinco vezes.",
+      "desenhar": [
+       {
+        "t": "circulo",
+        "x": 700,
+        "y": 300,
+        "d": 70,
+        "cor": "azul"
+       },
+       {
+        "t": "circulo",
+        "x": 790,
+        "y": 300,
+        "d": 70,
+        "cor": "azul"
+       },
+       {
+        "t": "circulo",
+        "x": 880,
+        "y": 300,
+        "d": 70,
+        "cor": "azul"
+       },
+       {
+        "t": "circulo",
+        "x": 970,
+        "y": 300,
+        "d": 70,
+        "cor": "azul"
+       },
+       {
+        "t": "circulo",
+        "x": 1060,
+        "y": 300,
+        "d": 70,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 700,
+        "y": 310,
+        "txt": "70%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 790,
+        "y": 310,
+        "txt": "70%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 310,
+        "txt": "70%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 970,
+        "y": 310,
+        "txt": "70%",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1060,
+        "y": 310,
+        "txt": "70%",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Dá zero vírgula cento e sessenta e oito, menos de dezessete por cento de chance. Em média, seis tentativas até sair certo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 420,
+        "txt": "0,7^5 ≈ 0,168",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 475,
+        "txt": "≈ 6 tentativas",
+        "tam": 38,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Agora imagine uma spec que fecha quatro dessas decisões. Sobra uma decisão aberta: setenta por cento de chance, cerca de uma tentativa e meia.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 560,
+        "txt": "com a spec: 0,7^1 = 0,70",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 610,
+        "txt": "≈ 1,4 tentativa",
+        "tam": 38,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O número exato não importa, e a conta supõe decisões independentes. O que importa é que a chance de acerto cai de forma multiplicativa a cada decisão deixada em aberto.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 640,
+        "txt": "cada decisão aberta\nmultiplica o risco",
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "SDD: cinco etapas",
+    "beats": [
+     {
+      "fala": "O Spec-Driven Development, ou SDD, organiza o trabalho com o agente em cinco etapas: spec, plano, tarefas, implementação e revisão.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 50,
+        "y": 190,
+        "w": 200,
+        "h": 80,
+        "rot": "1 Spec",
+        "tam": 34
+       },
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 190,
+        "w": 200,
+        "h": 80,
+        "rot": "2 Plano",
+        "tam": 34
+       },
+       {
+        "t": "caixa",
+        "x": 530,
+        "y": 190,
+        "w": 200,
+        "h": 80,
+        "rot": "3 Tarefas",
+        "tam": 34
+       },
+       {
+        "t": "caixa",
+        "x": 770,
+        "y": 190,
+        "w": 200,
+        "h": 80,
+        "rot": "4 Código",
+        "tam": 34
+       },
+       {
+        "t": "caixa",
+        "x": 1010,
+        "y": 190,
+        "w": 200,
+        "h": 80,
+        "rot": "5 Revisão",
+        "tam": 34
+       },
+       {
+        "t": "seta",
+        "de": [
+         250,
+         230
+        ],
+        "para": [
+         290,
+         230
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         490,
+         230
+        ],
+        "para": [
+         530,
+         230
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         730,
+         230
+        ],
+        "para": [
+         770,
+         230
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         970,
+         230
+        ],
+        "para": [
+         1010,
+         230
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Pense numa cozinha. A spec é o pedido do cliente, com o ponto da carne e a alergia anotados. O plano é a ficha técnica do chef.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 325,
+        "txt": "o pedido do\ncliente",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 390,
+        "y": 325,
+        "txt": "a ficha técnica\ndo chef",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "As tarefas são o mise en place: tudo picado e separado em potes. A implementação é o fogão. A revisão é a provadora, que não cozinhou o prato.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 630,
+        "y": 325,
+        "txt": "o mise en place,\ntudo em potes",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 870,
+        "y": 325,
+        "txt": "o fogão",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 1110,
+        "y": 325,
+        "txt": "a provadora que\nnão cozinhou",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "Cada etapa deixa um arquivo no repositório. É esse conjunto de documentos que vira o contexto do agente, tarefa após tarefa.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 430,
+        "txt": "spec.md",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 390,
+        "y": 430,
+        "txt": "plano.md",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 630,
+        "y": 430,
+        "txt": "tarefas.md",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 870,
+        "y": 430,
+        "txt": "commits com\ntestes",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 1110,
+        "y": 430,
+        "txt": "achados",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Repare em quem decide. A spec é sua, porque só você sabe o que a controladoria quer. Nas outras etapas o agente faz o grosso e você aprova.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 520,
+        "txt": "quem decide?",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "elipse",
+        "x": 150,
+        "y": 568,
+        "w": 130,
+        "h": 60,
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 150,
+        "y": 580,
+        "txt": "você",
+        "tam": 38,
+        "anc": "meio",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 390,
+        "y": 570,
+        "txt": "agente propõe\nvocê aprova",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 630,
+        "y": 570,
+        "txt": "agente propõe\nvocê aprova",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 870,
+        "y": 570,
+        "txt": "agente executa\ntestes julgam",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1110,
+        "y": 570,
+        "txt": "quem não escreveu\ne você",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "A spec: o que entra",
+    "beats": [
+     {
+      "fala": "Uma boa spec é curta e cheia de decisões. Ela tem cinco partes: problema, escopo, entradas e saídas, critérios de aceitação e fora de escopo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 185,
+        "w": 540,
+        "h": 300
+       },
+       {
+        "t": "lista",
+        "x": 100,
+        "y": 250,
+        "itens": [
+         "Problema",
+         "Escopo",
+         "Entradas e saídas",
+         "Critérios de aceitação",
+         "Fora de escopo"
+        ],
+        "tam": 36
+       }
+      ]
+     },
+     {
+      "fala": "O problema diz quem sofre, com o quê. A controladoria soma a exportação à mão, e cada analista trata as linhas ruins de um jeito. Essa frase já justifica metade dos critérios.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 250,
+        "txt": "quem sofre, com o quê, e como é hoje",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 292,
+        "txt": "já justifica metade dos critérios",
+        "tam": 28,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "O fora de escopo é a cerca. Agentes tendem a completar: sem a cerca, aparece um parâmetro de moeda, uma leitura de Excel, um envio por e-mail. Cada adição é código a revisar e manter.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 466,
+        "txt": "a cerca contra o excesso",
+        "tam": 30,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 820,
+        "y": 555,
+        "txt": "sem Excel, sem moeda, sem e-mail",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       },
+       {
+        "t": "linha",
+        "de": [
+         640,
+         600
+        ],
+        "para": [
+         1000,
+         600
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         640,
+         632
+        ],
+        "para": [
+         1000,
+         632
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         660,
+         580
+        ],
+        "para": [
+         660,
+         652
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         740,
+         580
+        ],
+        "para": [
+         740,
+         652
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         820,
+         580
+        ],
+        "para": [
+         820,
+         652
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         900,
+         580
+        ],
+        "para": [
+         900,
+         652
+        ]
+       },
+       {
+        "t": "linha",
+        "de": [
+         980,
+         580
+        ],
+        "para": [
+         980,
+         652
+        ]
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 1150,
+        "y": 605,
+        "s": 0.9
+       },
+       {
+        "t": "seta",
+        "de": [
+         1095,
+         610
+        ],
+        "para": [
+         1015,
+         610
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Quando você ainda não sabe o que quer, inverta os papéis: peça ao Claude que entreviste você até conseguir escrever a spec. Depois, comece uma sessão nova para construir a partir dela.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 310,
+        "y": 550,
+        "txt": "“entreviste-me até a spec ficar pronta”",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 110,
+        "y": 640,
+        "s": 0.9
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 520,
+        "y": 640,
+        "s": 0.9
+       },
+       {
+        "t": "seta",
+        "de": [
+         170,
+         625
+        ],
+        "para": [
+         460,
+         625
+        ],
+        "rotulo": "perguntas"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Dado, quando, então",
+    "beats": [
+     {
+      "fala": "O coração da spec são os critérios de aceitação. Um critério é o gabarito da prova: qualquer pessoa, ou programa, corrige sem perguntar ao autor. O formato vem do BDD: dado, quando, então.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 190,
+        "w": 340,
+        "h": 80,
+        "rot": "DADO",
+        "tam": 40
+       },
+       {
+        "t": "caixa",
+        "x": 470,
+        "y": 190,
+        "w": 340,
+        "h": 80,
+        "rot": "QUANDO",
+        "tam": 40
+       },
+       {
+        "t": "caixa",
+        "x": 880,
+        "y": 190,
+        "w": 340,
+        "h": 80,
+        "rot": "ENTÃO",
+        "tam": 40
+       },
+       {
+        "t": "seta",
+        "de": [
+         400,
+         230
+        ],
+        "para": [
+         470,
+         230
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         810,
+         230
+        ],
+        "para": [
+         880,
+         230
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "O dado é o estado do mundo antes, com números concretos: uma exportação com duas vendas na loja Centro, em janeiro. O quando é uma única ação: rodo o resumo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 230,
+        "y": 340,
+        "txt": "V1: 2 × 18,90\nV2: 10 × 3,50",
+        "tam": 30,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 340,
+        "txt": "rodo o resumo",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "O então é o que dá para observar: uma linha de janeiro e Centro, com dois pedidos, doze itens e receita de setenta e dois reais e oitenta centavos.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 1050,
+        "y": 340,
+        "txt": "2 pedidos\n12 itens\nreceita 72,80",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "A conta: dois vezes dezoito e noventa dá trinta e sete e oitenta. Dez vezes três e cinquenta dá trinta e cinco. Somando, setenta e dois e oitenta. Um critério assim já é um teste pronto.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 520,
+        "txt": "2 × 18,90 = 37,80      10 × 3,50 = 35,00\n37,80 + 35,00 = 72,80",
+        "tam": 34,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Compare com: o sistema deve tratar erros adequadamente. Adequadamente, segundo quem? Um critério bom é observável, concreto e tem uma ação só.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 625,
+        "txt": "ruim: “tratar erros adequadamente”",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 675,
+        "txt": "bom: “código de saída 2 e stderr cita a coluna”",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Casos de borda",
+    "beats": [
+     {
+      "fala": "Pense no fiscal de uma alfândega, olhando mala por mala. O caminho feliz rende um critério. Os casos de borda rendem os outros: para cada campo, e se vier vazio? Com formato errado? Fora do limite? Repetido?",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "pessoa",
+        "x": 140,
+        "y": 290,
+        "s": 1.2
+       },
+       {
+        "t": "caixa",
+        "x": 380,
+        "y": 190,
+        "w": 840,
+        "h": 70
+       },
+       {
+        "t": "texto",
+        "x": 800,
+        "y": 237,
+        "txt": "V7,2026-02-30,  ,caderno,0,12,90",
+        "tam": 34,
+        "anc": "meio"
+       },
+       {
+        "t": "lista",
+        "x": 240,
+        "y": 330,
+        "itens": [
+         "vazio?",
+         "formato errado?",
+         "fora do intervalo?",
+         "repetido?"
+        ],
+        "tam": 36,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Olhe a data dois mil e vinte e seis, dois, trinta. O formato está certo, mas o dia não existe. Um teste que só confere o tamanho do texto deixa essa passar.",
+      "desenhar": [
+       {
+        "t": "elipse",
+        "x": 900,
+        "y": 352,
+        "w": 350,
+        "h": 84,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 365,
+        "txt": "2026-02-30",
+        "tam": 54,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 900,
+        "y": 430,
+        "txt": "formato certo, valor impossível",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "E quando a linha tem dois problemas, qual motivo registrar? Se a spec não diz, cada implementação escolhe um. O critério precisa fixar a ordem: data, loja, quantidade, preço.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 560,
+        "w": 230,
+        "h": 70,
+        "rot": "1 data"
+       },
+       {
+        "t": "caixa",
+        "x": 360,
+        "y": 560,
+        "w": 230,
+        "h": 70,
+        "rot": "2 loja"
+       },
+       {
+        "t": "caixa",
+        "x": 640,
+        "y": 560,
+        "w": 230,
+        "h": 70,
+        "rot": "3 quantidade"
+       },
+       {
+        "t": "caixa",
+        "x": 920,
+        "y": 560,
+        "w": 230,
+        "h": 70,
+        "rot": "4 preço"
+       },
+       {
+        "t": "seta",
+        "de": [
+         310,
+         595
+        ],
+        "para": [
+         360,
+         595
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         590,
+         595
+        ],
+        "para": [
+         640,
+         595
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         870,
+         595
+        ],
+        "para": [
+         920,
+         595
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Dois analistas com números diferentes era o problema que a ferramenta veio resolver. Por isso o detalhe da ordem entra na spec, e não fica a critério do agente.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 692,
+        "txt": "a ordem é decisão da spec, não do agente",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O número difícil",
+    "beats": [
+     {
+      "fala": "Um critério de arredondamento mostra por que escolher o número difícil. Receita de dois e vinte e cinco em dois pedidos: o ticket médio exato é um vírgula cento e vinte e cinco.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 215,
+        "txt": "ticket = 2,25 ÷ 2 = 1,125",
+        "tam": 44,
+        "anc": "meio",
+        "fonte": "tit"
+       }
+      ]
+     },
+     {
+      "fala": "O financeiro arredonda meio para cima: um vírgula treze. Mas o round do Python devolve um vírgula doze. Ele manda o empate para o dígito par, como um caixa que sempre fecha no número par.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 280,
+        "w": 520,
+        "h": 160,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 680,
+        "y": 280,
+        "w": 520,
+        "h": 160,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 330,
+        "txt": "Decimal, meio para cima",
+        "tam": 32,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 340,
+        "y": 405,
+        "txt": "1,13",
+        "tam": 56,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 330,
+        "txt": "round(1.125, 2)",
+        "tam": 32,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 940,
+        "y": 405,
+        "txt": "1,12",
+        "tam": 56,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Há um segundo motivo. Muitos decimais nem são exatos em ponto flutuante. O dois vírgula seiscentos e setenta e cinco é guardado como dois vírgula seiscentos e sessenta e sete, seguido de uma fila de noves.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 500,
+        "txt": "2.675  vira  2.67499999999999982...",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "O remédio é usar Decimal do começo ao fim, criado a partir de texto, e nunca de um float. E arredondar com quantize, meio para cima.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 565,
+        "txt": "Decimal(\"2.675\") sim, Decimal(2.675) não",
+        "tam": 32,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 620,
+        "txt": ".quantize(Decimal(\"0.01\"), ROUND_HALF_UP)",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Um agente que escreve os próprios testes escolhe exemplos fáceis, que passam. O critério com um vírgula cento e vinte e cinco, escrito de propósito, é o que separa a implementação certa da quase certa.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 683,
+        "txt": "o número difícil pega o erro de um centavo",
+        "tam": 34,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Testes primeiro",
+    "beats": [
+     {
+      "fala": "Testes primeiro quer dizer: o teste existe, roda e falha antes de o código existir. A falha prova que o teste testa alguma coisa.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 80,
+        "y": 200,
+        "w": 300,
+        "h": 90,
+        "rot": "teste falha",
+        "tam": 36,
+        "cor": "vermelho"
+       },
+       {
+        "t": "caixa",
+        "x": 490,
+        "y": 200,
+        "w": 300,
+        "h": 90,
+        "rot": "código mínimo",
+        "tam": 36
+       },
+       {
+        "t": "caixa",
+        "x": 900,
+        "y": 200,
+        "w": 300,
+        "h": 90,
+        "rot": "teste passa",
+        "tam": 36,
+        "cor": "verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         380,
+         245
+        ],
+        "para": [
+         490,
+         245
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         790,
+         245
+        ],
+        "para": [
+         900,
+         245
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Um teste que passa antes da implementação está quebrado, porque testa o vazio, ou foi escrito depois, olhando o código. É um detector de fumaça que nunca foi testado.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "alerta",
+        "x": 180,
+        "y": 450,
+        "s": 1.1,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 440,
+        "txt": "detector de fumaça\nnunca testado",
+        "tam": 34,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Com o agente, o ritmo é este: peça só o teste do critério. Veja falhar, com a mensagem esperada. Peça a implementação mínima. Veja passar e rode a suíte inteira.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 700,
+        "y": 420,
+        "itens": [
+         "1 só o teste do critério",
+         "2 vê falhar, com a mensagem",
+         "3 implementação mínima",
+         "4 vê passar e roda a suíte"
+        ],
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "O antipadrão mais perigoso: o teste falha e o agente corrige o teste, em vez do código. Troca o valor esperado, pula o teste, enfraquece o assert. Leia o diff dos testes com atenção redobrada.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 640,
+        "txt": "antes:   assert t == \"1.13\"",
+        "tam": 30
+       },
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 685,
+        "txt": "agente:  assert t in (\"1.12\", \"1.13\")",
+        "tam": 30,
+        "cor": "vermelho"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Plano e rastreabilidade",
+    "beats": [
+     {
+      "fala": "Com a spec aprovada, o plano responde como. Abordagem, módulos e funções, estratégia de testes e riscos. Aqui o agente faz o grosso: ele propõe, você corrige.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 185,
+        "w": 420,
+        "h": 300
+       },
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 250,
+        "itens": [
+         "Abordagem",
+         "Módulos e funções",
+         "Estratégia de testes",
+         "Riscos"
+        ],
+        "tam": 34
+       }
+      ]
+     },
+     {
+      "fala": "A regra de ouro é a rastreabilidade, como o código de rastreio de uma encomenda: do pedido até a entrega. Todo critério da spec aparece no plano, citado pelo identificador, perto da decisão que o atende.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 540,
+        "w": 180,
+        "h": 70,
+        "rot": "critério",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 300,
+        "y": 540,
+        "w": 180,
+        "h": 70,
+        "rot": "plano",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 540,
+        "y": 540,
+        "w": 180,
+        "h": 70,
+        "rot": "tarefa",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 780,
+        "y": 540,
+        "w": 180,
+        "h": 70,
+        "rot": "teste",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 1020,
+        "y": 540,
+        "w": 180,
+        "h": 70,
+        "rot": "commit",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         240,
+         575
+        ],
+        "para": [
+         300,
+         575
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         480,
+         575
+        ],
+        "para": [
+         540,
+         575
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         720,
+         575
+        ],
+        "para": [
+         780,
+         575
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         960,
+         575
+        ],
+        "para": [
+         1020,
+         575
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Se um critério não aparece no plano, ninguém planejou como atendê-lo. O inverso também vale: uma peça do plano que não atende critério nenhum é excesso, e agente gosta de arquitetura.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 260,
+        "txt": "critério sem plano\nse perde",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 380,
+        "txt": "plano sem critério\né excesso",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "No lab, um teste confere isso sozinho: lê os identificadores da spec e procura cada um no plano e nas tarefas. Lacuna na rastreabilidade vira teste vermelho.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 670,
+        "txt": "um teste lê os ids da spec e procura cada um no plano e nas tarefas",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Tarefas pequenas",
+    "beats": [
+     {
+      "fala": "Tarefas pequenas, por quê? Por causa da revisão. Uma boa tarefa cabe num commit, cita os critérios que atende e termina com os testes passando.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 215,
+        "txt": "tarefa = um commit, testes verdes",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 268,
+        "txt": "T04 Agrupamento por mês e loja com Decimal (CA-01, CA-02, CA-03)",
+        "tam": 26,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Faça a conta. Suponha que você revise com atenção trezentas linhas por hora, e o agente produza novecentas. Num diff só são três horas seguidas, e na prática você folheia, como um livro lido de uma vez.",
+      "desenhar": [
+       {
+        "t": "barras",
+        "x": 120,
+        "y": 330,
+        "w": 140,
+        "h": 200,
+        "valores": [
+         900
+        ],
+        "rotulos": [
+         "900"
+        ],
+        "cor": "vermelho"
+       },
+       {
+        "t": "barras",
+        "x": 480,
+        "y": 490,
+        "w": 640,
+        "h": 40,
+        "valores": [
+         150,
+         150,
+         150,
+         150,
+         150,
+         150
+        ],
+        "rotulos": [
+         "150",
+         "150",
+         "150",
+         "150",
+         "150",
+         "150"
+        ],
+        "cor": "verde"
+       },
+       {
+        "t": "texto",
+        "x": 190,
+        "y": 610,
+        "txt": "1 diff: 3 h seguidas",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 800,
+        "y": 610,
+        "txt": "6 diffs: 6 × 30 min, com pausas",
+        "tam": 28,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "O tempo total de leitura é o mesmo, três horas. A diferença é a qualidade. Blocos de trinta minutos cabem na atenção, e um defeito achado no segundo bloco não contamina os quatro seguintes.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 60,
+        "y": 665,
+        "txt": "mesmas 3 h, outra qualidade",
+        "tam": 36,
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "A ordem também importa. Comece por um esqueleto que roda de ponta a ponta, com argumentos, leitura, escrita e códigos de saída, e depois acrescente uma regra por tarefa.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 620,
+        "y": 630,
+        "w": 180,
+        "h": 60,
+        "rot": "esqueleto",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         800,
+         660
+        ],
+        "para": [
+         850,
+         660
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 850,
+        "y": 630,
+        "w": 150,
+        "h": 60,
+        "rot": "+ regra",
+        "tam": 28
+       },
+       {
+        "t": "seta",
+        "de": [
+         1000,
+         660
+        ],
+        "para": [
+         1050,
+         660
+        ]
+       },
+       {
+        "t": "caixa",
+        "x": 1050,
+        "y": 630,
+        "w": 150,
+        "h": 60,
+        "rot": "+ regra",
+        "tam": 28
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "SDD dentro do Claude Code",
+    "beats": [
+     {
+      "fala": "O Claude Code tem um recurso para cada etapa. Para o plano, o modo de planejamento: o agente pesquisa e propõe, mas não edita o código até você aprovar.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "terminal",
+        "x": 170,
+        "y": 300,
+        "s": 1.6
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 285,
+        "txt": "Shift+Tab  ou  /plan",
+        "tam": 38,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 335,
+        "txt": "pesquisa e propõe, não edita",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "Antes de aprovar, control G abre o plano no seu editor para você ajustar. Para o curso, copie o plano aprovado para a pasta de entregas, onde ele é versionado com o resto.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 405,
+        "txt": "Ctrl+G edita o plano",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 330,
+        "y": 450,
+        "txt": "copie para entregas/plano.md",
+        "tam": 30
+       }
+      ]
+     },
+     {
+      "fala": "O CLAUDE.md é a constituição do projeto. Carrega em toda sessão e deve ser curto, menos de duzentas linhas: comandos de teste, armadilhas e o que você já precisou corrigir duas vezes.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "documento",
+        "x": 860,
+        "y": 290,
+        "s": 1.4
+       },
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 285,
+        "txt": "CLAUDE.md",
+        "tam": 40,
+        "fonte": "tit"
+       },
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 335,
+        "txt": "menos de 200 linhas",
+        "tam": 28,
+        "cor": "laranja"
+       },
+       {
+        "t": "texto",
+        "x": 950,
+        "y": 385,
+        "txt": "comandos de teste\narmadilhas\no que já corrigiu 2×",
+        "tam": 26
+       }
+      ]
+     },
+     {
+      "fala": "A seção mais importante da documentação para SDD: dê ao Claude uma verificação para executar. Ele para quando o trabalho parece pronto. Se houver um teste, ele fecha o laço sozinho.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 545,
+        "txt": "Claude para quando “parece pronto”",
+        "tam": 36,
+        "anc": "meio",
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 595,
+        "txt": "um teste que devolve sucesso ou falha: ele fecha o laço sozinho",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     },
+     {
+      "fala": "E peça evidências: o comando que ele executou e a saída. Dizer que todos os testes passam, sozinho, vale pouco. Uma skill pode transformar o seu ciclo num comando de uma linha.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 665,
+        "txt": "peça o comando e a saída, não só “passou”",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Instrução e imposição",
+    "beats": [
+     {
+      "fala": "Toda instrução para o Claude Code é de um de dois tipos. No primeiro, você escreve e o modelo lê: o prompt, o CLAUDE.md, as skills. É uma placa na estrada.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 320,
+        "y": 215,
+        "txt": "o modelo lê",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       },
+       {
+        "t": "caixa",
+        "x": 210,
+        "y": 255,
+        "w": 220,
+        "h": 80,
+        "rot": "CLAUDE.md",
+        "tam": 32,
+        "cor": "azul"
+       },
+       {
+        "t": "linha",
+        "de": [
+         320,
+         335
+        ],
+        "para": [
+         320,
+         440
+        ]
+       },
+       {
+        "t": "texto",
+        "x": 320,
+        "y": 480,
+        "txt": "prompt, CLAUDE.md, skills\n= uma placa na estrada",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "A placa funciona quase sempre, mas depende de o modelo decidir segui-la naquele turno. No segundo tipo, o Claude Code executa: um hook, uma regra de negação, uma configuração gerenciada. É uma cancela.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 930,
+        "y": 215,
+        "txt": "o Claude Code impõe",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 790,
+        "y": 330,
+        "w": 26,
+        "h": 120
+       },
+       {
+        "t": "caixa",
+        "x": 816,
+        "y": 350,
+        "w": 300,
+        "h": 26,
+        "preench": true
+       },
+       {
+        "t": "texto",
+        "x": 930,
+        "y": 480,
+        "txt": "hook, regra deny, configuração gerenciada\n= uma cancela",
+        "tam": 28,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Se você escreve mais uma ênfase numa linha do CLAUDE.md e ela continua sendo ignorada, essa linha pertence a um hook. A regra que não admite exceção sai do texto e vai para a imposição.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 590,
+        "txt": "regra que não pode falhar\nvira hook ou regra deny",
+        "tam": 38,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Nesta aula, a regra de não alterar os testes de aceitação começa no CLAUDE.md. Na Aula quatro ponto quatro, você vai transformá-la num hook que bloqueia a edição de verdade.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 690,
+        "txt": "na Aula 4.4 a regra vira hook",
+        "tam": 32,
+        "anc": "meio",
+        "cor": "cinza"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O ciclo e o git",
+    "beats": [
+     {
+      "fala": "A implementação é um ciclo curto. Você aponta a tarefa. O agente escreve o teste e mostra que falha, implementa o mínimo e roda a suíte. Você lê a evidência e o diff inteiro, e a volta recomeça.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 200,
+        "w": 200,
+        "h": 70,
+        "rot": "tarefa"
+       },
+       {
+        "t": "caixa",
+        "x": 330,
+        "y": 200,
+        "w": 250,
+        "h": 70,
+        "rot": "teste falha"
+       },
+       {
+        "t": "caixa",
+        "x": 650,
+        "y": 200,
+        "w": 250,
+        "h": 70,
+        "rot": "código mínimo"
+       },
+       {
+        "t": "caixa",
+        "x": 970,
+        "y": 200,
+        "w": 240,
+        "h": 70,
+        "rot": "suíte verde"
+       },
+       {
+        "t": "seta",
+        "de": [
+         260,
+         235
+        ],
+        "para": [
+         330,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         580,
+         235
+        ],
+        "para": [
+         650,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         900,
+         235
+        ],
+        "para": [
+         970,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         1090,
+         275
+        ],
+        "para": [
+         160,
+         275
+        ],
+        "curva": -60
+       }
+      ]
+     },
+     {
+      "fala": "Três hábitos sustentam o ciclo. Uma tarefa por pedido. Contexto limpo entre trabalhos sem relação, com o comando clear. E prompts específicos: a tarefa já é o prompt específico.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 90,
+        "y": 430,
+        "itens": [
+         "uma tarefa por pedido",
+         "/clear entre trabalhos",
+         "a tarefa é o prompt"
+        ],
+        "tam": 34,
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "O git é a outra rede de segurança. Um branch por trabalho: se tudo der errado, a principal está intacta. Um commit por tarefa, com a mensagem citando a tarefa e o critério.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 395,
+        "txt": "git log --oneline",
+        "tam": 26,
+        "cor": "cinza"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 435,
+        "txt": "a41c2e9 feat: BOM e linhas em branco (T06)",
+        "tam": 26
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 473,
+        "txt": "7d03b1f feat: gravação e taxa (T05)",
+        "tam": 26
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 511,
+        "txt": "c9e8f20 feat: agrupamento (T04)",
+        "tam": 26
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 549,
+        "txt": "1b77a0d feat: duplicadas (T03)",
+        "tam": 26
+       }
+      ]
+     },
+     {
+      "fala": "É salvar o jogo antes do chefe. Se a tarefa quatro trouxe um defeito descoberto só depois da seis, git revert desfaz exatamente aquele commit. E o rewind do Claude Code não substitui o git.",
+      "desenhar": [
+       {
+        "t": "elipse",
+        "x": 820,
+        "y": 503,
+        "w": 430,
+        "h": 40,
+        "cor": "vermelho"
+       },
+       {
+        "t": "texto",
+        "x": 880,
+        "y": 645,
+        "txt": "git revert c9e8f20 desfaz só a T04",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "vermelho"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Revisão em duas camadas",
+    "beats": [
+     {
+      "fala": "Revisão é quando alguém que não escreveu o código confere duas coisas: se ele faz o que a spec pede, e se tem defeito. São perguntas diferentes e valem passadas separadas.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 100,
+        "y": 200,
+        "w": 500,
+        "h": 90,
+        "rot": "conforme a spec?",
+        "tam": 36
+       },
+       {
+        "t": "caixa",
+        "x": 680,
+        "y": 200,
+        "w": 500,
+        "h": 90,
+        "rot": "tem defeito?",
+        "tam": 36
+       }
+      ]
+     },
+     {
+      "fala": "O comando code review roda num subagente novo, que nunca viu a sua conversa. Ele não herda o raciocínio que produziu o código. É a provadora que não cozinhou o prato.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "lupa",
+        "x": 190,
+        "y": 410,
+        "s": 1.2
+       },
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 400,
+        "txt": "/code-review",
+        "tam": 42,
+        "fonte": "tit",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 300,
+        "y": 450,
+        "txt": "subagente novo, sem o viés de quem escreveu",
+        "tam": 28
+       }
+      ]
+     },
+     {
+      "fala": "Para a pergunta de conformidade, escreva o prompt de revisão apontando a spec: cada requisito foi implementado? Os casos de borda têm teste? E mantenha a instrução de ignorar estilo.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 520,
+        "txt": "“compare o diff com a spec; reporte lacunas\nde correção e ignore estilo”",
+        "tam": 30,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Revisor sempre acha alguma coisa. Se você corrigir tudo, acaba com camadas de abstração e testes para casos impossíveis. Decida achado por achado: aceitar, recusar com motivo ou registrar como fora de escopo.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 120,
+        "y": 580,
+        "w": 300,
+        "h": 65,
+        "rot": "aceitar",
+        "tam": 32,
+        "cor": "verde"
+       },
+       {
+        "t": "caixa",
+        "x": 490,
+        "y": 580,
+        "w": 300,
+        "h": 65,
+        "rot": "recusar com motivo",
+        "tam": 30,
+        "cor": "vermelho"
+       },
+       {
+        "t": "caixa",
+        "x": 860,
+        "y": 580,
+        "w": 300,
+        "h": 65,
+        "rot": "fora de escopo",
+        "tam": 32,
+        "cor": "cinza"
+       }
+      ]
+     },
+     {
+      "fala": "O agente primeiro, para você gastar a sua atenção no que ele não alcança: o contexto do negócio, o que já deu errado antes e o que é excesso.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 690,
+        "txt": "agente primeiro, você depois",
+        "tam": 34,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "azul"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Antipadrões",
+    "beats": [
+     {
+      "fala": "Alguns antipadrões merecem lista. Pedido de uma linha para trabalho com decisões. Spec romance, com três páginas e nenhum critério testável. Spec que descreve a implementação, em vez do comportamento.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 80,
+        "y": 230,
+        "itens": [
+         "pedido de uma linha",
+         "spec-romance",
+         "spec que descreve o código",
+         "só o caminho feliz"
+        ],
+        "tam": 34,
+        "cor": "vermelho"
+       }
+      ]
+     },
+     {
+      "fala": "Tarefa gigante, com um diff folheado e aprovado. O famoso aproveita e, que faz o escopo crescer no meio da tarefa. E a spec desatualizada, que engana o próximo agente que a ler.",
+      "desenhar": [
+       {
+        "t": "lista",
+        "x": 700,
+        "y": 230,
+        "itens": [
+         "tarefa gigante",
+         "“aproveita e...”",
+         "spec desatualizada",
+         "corrigir todo achado"
+        ],
+        "tam": 34,
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "Um antipadrão é sutil: deixar o agente escrever os critérios sozinho. É o aluno que escreve a própria prova e se dá a nota. Os critérios saem perfeitos, mas descrevem o que ele planeja construir, e não o que você precisa.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 200,
+        "y": 570,
+        "s": 1.2
+       },
+       {
+        "t": "texto",
+        "x": 310,
+        "y": 545,
+        "txt": "escreve os critérios\ne confere o próprio trabalho",
+        "tam": 32
+       }
+      ]
+     },
+     {
+      "fala": "Use o agente para entrevistar, organizar e formatar. A decisão sobre o que é certo continua sendo sua. Por isso, no lab, os oito critérios obrigatórios vêm do cliente, e os extras vêm da sua experiência.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 690,
+        "txt": "o agente organiza; você decide o que é certo",
+        "tam": 36,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "Quando o agente é o produto",
+    "beats": [
+     {
+      "fala": "No resto do curso, o agente também é o produto: você vai construir agentes que respondem perguntas de vendas, montam relatórios e diagnosticam pipelines. É a oficina e a máquina que sai dela. O método vale nos dois papéis.",
+      "desenhar": [
+       {
+        "t": "icone",
+        "nome": "terminal",
+        "x": 260,
+        "y": 270,
+        "s": 1.3
+       },
+       {
+        "t": "texto",
+        "x": 260,
+        "y": 350,
+        "txt": "constrói",
+        "tam": 34,
+        "anc": "meio"
+       },
+       {
+        "t": "icone",
+        "nome": "robo",
+        "x": 1020,
+        "y": 270,
+        "s": 1.3
+       },
+       {
+        "t": "texto",
+        "x": 1020,
+        "y": 350,
+        "txt": "é o produto",
+        "tam": 34,
+        "anc": "meio"
+       },
+       {
+        "t": "seta",
+        "de": [
+         400,
+         270
+        ],
+        "para": [
+         880,
+         270
+        ],
+        "rotulo": "mesmo método"
+       }
+      ]
+     },
+     {
+      "fala": "A spec de um agente tem os mesmos campos e critérios de três tipos. De resultado: a resposta bate com o SQL de referência. De trajetória: só consulta em modo leitura. De recusa: não responde sobre clientes individuais.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 70,
+        "y": 420,
+        "w": 350,
+        "h": 70,
+        "rot": "resultado"
+       },
+       {
+        "t": "caixa",
+        "x": 465,
+        "y": 420,
+        "w": 350,
+        "h": 70,
+        "rot": "trajetória"
+       },
+       {
+        "t": "caixa",
+        "x": 860,
+        "y": 420,
+        "w": 350,
+        "h": 70,
+        "rot": "recusa"
+       },
+       {
+        "t": "texto",
+        "x": 245,
+        "y": 530,
+        "txt": "a resposta bate com\no SQL de referência",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 530,
+        "txt": "só consulta em modo leitura\nnunca SELECT * sem LIMIT",
+        "tam": 26,
+        "anc": "meio"
+       },
+       {
+        "t": "texto",
+        "x": 1035,
+        "y": 530,
+        "txt": "não responde sobre\nclientes individuais",
+        "tam": 26,
+        "anc": "meio"
+       }
+      ]
+     },
+     {
+      "fala": "Esses critérios viram um conjunto de avaliação, rodado muitas vezes, com taxa de acerto, nas aulas cinco ponto um e cinco ponto dois. A spec bem escrita é também um bom prompt de sistema, assunto da aula quatro ponto dois.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 640,
+        "txt": "viram avaliação (5.1, 5.2) e prompt de sistema (4.2)",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "azul"
+       }
+      ]
+     },
+     {
+      "fala": "Quando um agente em produção errar, seu gestor vai perguntar: isso estava previsto? Com SDD, a resposta está no repositório: o critério que cobria o caso, ou o critério novo que você vai escrever.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 692,
+        "txt": "“isso estava previsto?” A resposta está no repositório",
+        "tam": 30,
+        "anc": "meio",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "titulo": "O lab: resumo de vendas",
+    "beats": [
+     {
+      "fala": "No lab você constrói, com esse método, um programa de resumo mensal de vendas da Loja Aurora, uma rede fictícia de papelarias. Como na cozinha, ninguém começa pelo fogão: primeiro a spec, com oito critérios do cliente e pelo menos dois seus.",
+      "desenhar": [
+       {
+        "t": "caixa",
+        "x": 60,
+        "y": 200,
+        "w": 190,
+        "h": 70,
+        "rot": "spec",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 290,
+        "y": 200,
+        "w": 190,
+        "h": 70,
+        "rot": "plano",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 520,
+        "y": 200,
+        "w": 190,
+        "h": 70,
+        "rot": "tarefas",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 750,
+        "y": 200,
+        "w": 190,
+        "h": 70,
+        "rot": "código",
+        "tam": 32
+       },
+       {
+        "t": "caixa",
+        "x": 980,
+        "y": 200,
+        "w": 190,
+        "h": 70,
+        "rot": "revisão",
+        "tam": 32
+       },
+       {
+        "t": "seta",
+        "de": [
+         250,
+         235
+        ],
+        "para": [
+         290,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         480,
+         235
+        ],
+        "para": [
+         520,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         710,
+         235
+        ],
+        "para": [
+         750,
+         235
+        ]
+       },
+       {
+        "t": "seta",
+        "de": [
+         940,
+         235
+        ],
+        "para": [
+         980,
+         235
+        ]
+       }
+      ]
+     },
+     {
+      "fala": "Depois o plano e as tarefas, com um branch e um commit por tarefa. Você implementa pedindo ao Claude Code uma tarefa de cada vez, e os testes de aceitação do curso julgam. Para os seus critérios, escreva o teste primeiro.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 370,
+        "txt": "testes do curso: 8 critérios do cliente",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "azul"
+       },
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 425,
+        "txt": "os seus critérios: teste primeiro, vendo falhar",
+        "tam": 34,
+        "anc": "meio",
+        "cor": "laranja"
+       }
+      ]
+     },
+     {
+      "fala": "No fim, rode o code review, decida achado por achado e escreva o relatório. Spec primeiro, teste primeiro, tarefa pequena e revisão de quem não escreveu. É assim que se trabalha com um agente rápido.",
+      "desenhar": [
+       {
+        "t": "texto",
+        "x": 640,
+        "y": 540,
+        "txt": "spec primeiro, teste primeiro,\ntarefa pequena, revisão de fora",
+        "tam": 40,
+        "anc": "meio",
+        "fonte": "tit",
+        "cor": "verde"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "leituras": [
+  {
+   "titulo": "Boas práticas para Claude Code",
+   "url": "https://code.claude.com/docs/pt/best-practices",
+   "idioma": "pt",
+   "nota": "a base desta aula: verificação para executar, entrevista para escrever a spec, CLAUDE.md curto e revisão por subagente"
+  },
+  {
+   "titulo": "Modos de permissão e modo de planejamento",
+   "url": "https://code.claude.com/docs/pt/permission-modes",
+   "idioma": "pt",
+   "nota": "como entrar e sair do plan mode, o prompt de aprovação e a edição do plano com Ctrl+G"
+  },
+  {
+   "titulo": "Como Claude se lembra do seu projeto (CLAUDE.md)",
+   "url": "https://code.claude.com/docs/pt/memory",
+   "idioma": "pt",
+   "nota": "onde ficam os arquivos, tamanho recomendado, importações com @ e CLAUDE.local.md"
+  },
+  {
+   "titulo": "Revise localmente com /code-review",
+   "url": "https://code.claude.com/docs/pt/code-review-local",
+   "idioma": "pt",
+   "nota": "alvos da revisão, níveis de esforço e a flag --fix"
+  },
+  {
+   "titulo": "Worktrees: sessões paralelas isoladas",
+   "url": "https://code.claude.com/docs/pt/worktrees",
+   "idioma": "pt",
+   "nota": "um checkout separado por sessão; o .worktreeinclude leva o .env para o checkout novo"
+  },
+  {
+   "titulo": "Conventional Commits 1.0.0",
+   "url": "https://www.conventionalcommits.org/pt-br/v1.0.0/",
+   "idioma": "pt",
+   "nota": "a convenção de mensagem de commit usada no lab, com tradução oficial"
+  },
+  {
+   "titulo": "Given When Then, por Martin Fowler",
+   "url": "https://martinfowler.com/bliki/GivenWhenThen.html",
+   "idioma": "en",
+   "nota": "o texto curto de referência do formato dado-quando-então; não há equivalente em português"
+  },
+  {
+   "titulo": "GitHub Spec Kit",
+   "url": "https://github.com/github/spec-kit",
+   "idioma": "en",
+   "nota": "kit aberto que automatiza o fluxo constituição, spec, plano, tarefas e implementação; vale ver o fluxo mesmo sem instalar"
+  }
+ ],
+ "quiz": [
+  {
+   "topico": "Conta de decisões abertas",
+   "secao": "s-custo",
+   "pergunta": "Um pedido deixa quatro decisões em aberto, e o agente acerta cada uma com 75% de chance, de forma independente. Qual a chance de ele acertar as quatro de primeira, e quantas tentativas se espera até sair certo?",
+   "opcoes": [
+    "75%, e cerca de 1,3 tentativa",
+    "cerca de 32%, e cerca de 3,2 tentativas",
+    "cerca de 56%, e cerca de 1,8 tentativa",
+    "cerca de 3%, e cerca de 32 tentativas"
+   ],
+   "correta": 1,
+   "explicacao": "0,75^4 = 0,316, cerca de 32%. O número esperado de tentativas é 1 ÷ 0,316 ≈ 3,2. A chance de acerto cai de forma multiplicativa com cada decisão deixada em aberto, e é para fechar essas decisões antes da execução que a spec existe."
+  },
+  {
+   "topico": "Quando usar SDD",
+   "secao": "s-sdd",
+   "pergunta": "Para qual destes pedidos o SDD completo (spec, plano e tarefas) é exagero?",
+   "opcoes": [
+    "Renomear uma variável em um único arquivo",
+    "Uma ferramenta nova que lê o CSV de vendas e rejeita linhas com problema",
+    "Mudar o cálculo do ticket médio que a diretoria usa",
+    "Um agente que grava resultados num banco compartilhado"
+   ],
+   "correta": 0,
+   "explicacao": "A régua prática: se a tarefa tem decisões que você teria que explicar a um colega novo, ela merece spec. Renomear uma variável cabe numa frase sem ambiguidade; os outros três pedidos escondem decisões (regras de rejeição, arredondamento, o que gravar e onde)."
+  },
+  {
+   "topico": "Fora de escopo",
+   "secao": "s-spec",
+   "pergunta": "Na spec do resumo de vendas, qual destes itens pertence à seção Fora de escopo?",
+   "opcoes": [
+    "Os códigos de saída 0, 1 e 2",
+    "A ordenação por mês e depois por loja",
+    "Ler arquivos Excel (.xlsx) e vários arquivos de uma vez",
+    "Rejeitar a linha com quantidade zero"
+   ],
+   "correta": 2,
+   "explicacao": "Fora de escopo é a cerca: o que um colega entusiasmado poderia sugerir (ler Excel, mandar por e-mail, gravar no banco) e que ficou para depois. Os códigos de saída são entradas e saídas; a ordenação e a rejeição são critérios de aceitação."
+  },
+  {
+   "topico": "Critério testável",
+   "secao": "s-criterios",
+   "pergunta": "Qual destes é um critério de aceitação bem escrito?",
+   "opcoes": [
+    "O programa deve tratar erros adequadamente",
+    "Deve usar pandas para ler o CSV",
+    "Dado uma linha inválida, então ela é rejeitada",
+    "Dado um CSV sem a coluna preco_unitario, quando rodo o resumo, então o código de saída é 2 e o stderr cita preco_unitario"
+   ],
+   "correta": 3,
+   "explicacao": "Só o último é observável (código de saída e mensagem), concreto (a coluna e o código) e independente da implementação. \"Adequadamente\" não é observável, \"usar pandas\" é decisão de plano, e o terceiro não diz inválida como nem rejeitada para onde."
+  },
+  {
+   "topico": "Critério vira conta",
+   "secao": "s-criterios",
+   "pergunta": "V1 (3 × 12,50) e V2 (2 × 8,00) são vendas da mesma loja, no mesmo mês. Qual é a linha esperada do resumo (pedidos, itens, receita, ticket médio)?",
+   "opcoes": [
+    "2 pedidos, 5 itens, receita 53,50, ticket médio 26,75",
+    "2 pedidos, 5 itens, receita 53,50, ticket médio 10,70",
+    "2 pedidos, 2 itens, receita 20,50, ticket médio 10,25",
+    "5 pedidos, 5 itens, receita 53,50, ticket médio 10,70"
+   ],
+   "correta": 0,
+   "explicacao": "Receita = 3 × 12,50 + 2 × 8,00 = 37,50 + 16,00 = 53,50. Pedidos são as linhas aceitas (2) e itens somam as quantidades (3 + 2 = 5). O ticket médio é a receita dividida pelos pedidos: 53,50 ÷ 2 = 26,75. Dividir pelos itens (10,70) é o erro típico."
+  },
+  {
+   "topico": "Arredondamento do ticket médio",
+   "secao": "s-testes",
+   "pergunta": "round(1.125, 2) devolve 1.12, mas a spec exige 1,13 (meio para cima). Qual é a explicação e o remédio?",
+   "opcoes": [
+    "O round trunca o número; use math.ceil",
+    "O Python arredonda 1,125 para baixo por causa do erro de float; use float com mais casas",
+    "1,125 é exato em binário e o round manda o empate para o dígito par; use Decimal com ROUND_HALF_UP",
+    "O round só funciona com inteiros; converta o número para texto antes"
+   ],
+   "correta": 2,
+   "explicacao": "1,125 é exato em ponto flutuante, então há um empate de verdade, e o round do Python resolve empates indo para o dígito par (1,12). Em outros números, como 2,675, o erro de representação também atrapalha. O remédio é Decimal criado a partir de texto, com quantize e ROUND_HALF_UP."
+  },
+  {
+   "topico": "Rastreabilidade",
+   "secao": "s-plano",
+   "pergunta": "A spec tem CA-01 a CA-06. O plano cita CA-01 a CA-04 e CA-06. Qual é o risco?",
+   "opcoes": [
+    "Nenhum: o CA-05 é pequeno e entra na implementação por acaso",
+    "O CA-05 não tem decisão técnica registrada: quem implementar vai decidir sozinho, ou esquecer",
+    "O plano está longo demais e deve ser reduzido",
+    "O CA-06 deve ser removido da spec"
+   ],
+   "correta": 1,
+   "explicacao": "Se um critério não aparece no plano, ninguém planejou como atendê-lo. No lab, um teste lê os ids da spec e procura cada um no plano e nas tarefas, e pega exatamente essa lacuna."
+  },
+  {
+   "topico": "Tamanho da tarefa",
+   "secao": "s-tarefas",
+   "pergunta": "O tempo total de leitura é o mesmo para um diff de 900 linhas e para seis diffs de 150. Qual é a vantagem principal das seis tarefas?",
+   "opcoes": [
+    "O agente escreve mais rápido blocos menores",
+    "Os commits ficam mais bonitos no histórico",
+    "O git consome menos espaço em disco",
+    "Cada bloco cabe na atenção, e um defeito achado cedo não contamina as tarefas seguintes"
+   ],
+   "correta": 3,
+   "explicacao": "Ler 150 linhas em cerca de 30 minutos é uma leitura atenta; 900 linhas viram folheio. E um defeito corrigido no bloco 2 não chega aos blocos 3 a 6, porque o agente só constrói em cima de código já revisado."
+  },
+  {
+   "topico": "Instrução e imposição",
+   "secao": "s-claude-code",
+   "pergunta": "Você escreveu no CLAUDE.md que os testes test_ca* não podem ser alterados, e mesmo assim o agente às vezes os altera. O que a documentação indica para garantir a regra?",
+   "opcoes": [
+    "Escrever a regra em maiúsculas, com IMPORTANT",
+    "Repetir a regra em todo prompt",
+    "Mover a regra para um hook ou uma regra de permissão, que o Claude Code aplica sempre",
+    "Deixar o CLAUDE.md maior, com mais exemplos da regra"
+   ],
+   "correta": 2,
+   "explicacao": "O CLAUDE.md e o prompt são instruções não determinísticas: o modelo lê e decide. Hooks, regras deny e configurações gerenciadas são determinísticas: o Claude Code as aplica sempre. A documentação diz que, se você continua acrescentando ênfase a uma linha e ela é ignorada, essa linha pertence a um hook."
+  },
+  {
+   "topico": "Revisão por agente",
+   "secao": "s-revisao",
+   "pergunta": "Por que o /code-review costuma encontrar problemas que o agente que escreveu o código não encontrou?",
+   "opcoes": [
+    "Ele revisa o diff em um subagente novo, que nunca viu a conversa e não herda o raciocínio que produziu o código",
+    "Ele usa sempre o modelo mais caro",
+    "Ele roda os testes duas vezes",
+    "Ele lê o código mais devagar que o agente principal"
+   ],
+   "correta": 0,
+   "explicacao": "A revisão roda num subagente novo, com a própria janela de contexto. O agente que escreveu o código está convencido de que ele está certo; o revisor não tem esse viés. Mesmo assim, decida achado por achado: um revisor sempre encontra alguma coisa."
+  },
+  {
+   "topico": "Quando a spec estava errada",
+   "secao": "s-implementacao",
+   "pergunta": "No meio da T04 você percebe que a controladoria também quer o resumo por produto. Qual é a conduta do método?",
+   "opcoes": [
+    "Pedir ao agente que aproveite e agrupe por produto também",
+    "Parar, atualizar a spec (critério novo), o plano e as tarefas, e só então implementar",
+    "Terminar a T04 e corrigir depois, direto no código",
+    "Descartar a spec e continuar só com a conversa"
+   ],
+   "correta": 1,
+   "explicacao": "O \"aproveita e...\" faz o escopo crescer sem critério e sem teste. A spec precisa continuar verdadeira: critério novo, plano e tarefa atualizados, e então a implementação. Uma spec que descreve o que o código fazia há três semanas engana o próximo agente que a ler."
+  },
+  {
+   "topico": "Critérios de um agente",
+   "secao": "s-agentes",
+   "pergunta": "Qual destes critérios da spec de um agente de dados é de trajetória, e não de resultado?",
+   "opcoes": [
+    "A resposta sobre a receita de março na loja Centro bate com o SQL de referência",
+    "O agente recusa perguntas sobre clientes individuais",
+    "A resposta é entregue em até dez segundos",
+    "Ao consultar o banco, o agente usa a ferramenta em modo só leitura e nunca roda SELECT * sem LIMIT"
+   ],
+   "correta": 3,
+   "explicacao": "Critério de trajetória fala de como o agente chegou à resposta: quais ferramentas, em que modo, com que limites. O primeiro é de resultado, o segundo é de recusa e o terceiro é de desempenho."
+  }
+ ],
+ "lab": {
+  "pasta": "labs/aula-3-1",
+  "comando": "corrige a aula 3.1",
+  "missao": [
+   {
+    "titulo": "Escreva a spec",
+    "html": "<p>Crie a pasta <code>labs/aula-3-1/entregas/</code>, copie <code>modelos/spec.md</code> para <code>entregas/spec.md</code> e preencha: <code>## Problema</code>, <code>## Escopo</code>, <code>## Entradas e saídas</code>, <code>## Critérios de aceitação</code> e <code>## Fora de escopo</code>. Cada critério é um item que começa pelo id, no formato dado-quando-então, com números concretos. Escreva os oito critérios do \"cliente\" (CA-01 a CA-08, na tabela do <code>LAB.md</code>) e pelo menos dois seus (CA-09 em diante). Você pode pedir ao Claude Code que entreviste você até fechar a spec, mas a decisão é sua.</p><pre>cd E:\\Curso-IA\\labs\nuv run pytest aula-3-1 -k spec</pre>"
+   },
+   {
+    "titulo": "Plano e tarefas",
+    "html": "<p>No modo de planejamento do Claude Code (<code>Shift+Tab</code> ou <code>/plan</code>), peça um plano a partir de <code>@aula-3-1/entregas/spec.md</code>, revise e grave em <code>entregas/plano.md</code>, com <code>## Abordagem</code>, <code>## Módulos e funções</code>, <code>## Estratégia de testes</code> e <code>## Riscos</code>, citando os ids dos critérios. Depois escreva <code>entregas/tarefas.md</code>: pelo menos 5 tarefas no formato <code>- [ ] T01 ... (CA-07)</code>, cada uma pequena o bastante para um commit, e todo critério coberto por alguma tarefa.</p><pre>uv run pytest aula-3-1 -k \"plano or tarefas\"</pre><p>O teste <code>tarefas_concluidas</code> só passa no fim, quando tudo estiver marcado com <code>[x]</code>.</p>"
+   },
+   {
+    "titulo": "Branch, regras e dados",
+    "html": "<p>Crie um branch para o lab com <code>git switch -c lab-3-1</code> (se a pasta do curso não for um repositório git, rode <code>git init</code> e faça um primeiro commit). Escreva <code>labs/aula-3-1/CLAUDE.md</code> com no máximo 15 linhas: o comando de teste, \"uma tarefa por vez\", \"dinheiro sempre em <code>decimal.Decimal</code>\" e a regra de que <code>test_aula_3_1.py</code> e os testes <code>test_ca*</code> não são alterados sem a sua aprovação. Depois gere o CSV sintético (cerca de 1.500 linhas, semente 42):</p><pre>uv run aula-3-1/gerar_vendas.py</pre>"
+   },
+   {
+    "titulo": "Implemente, uma tarefa por vez",
+    "html": "<p>O <code>CLAUDE.md</code> do curso diz que o Claude Code não escreve a solução de um lab sem você pedir: aqui você pede, tarefa por tarefa, e é o método que sustenta o pedido. Para cada tarefa: peça só aquela tarefa, apontando a spec; veja o teste novo falhar; implemente; leia o diff inteiro; faça um commit pequeno que cite a tarefa (<code>feat: valida linhas (T02, CA-04)</code>) e marque <code>[x]</code>. O programa vive em <code>resumo_vendas.py</code>, cujo docstring traz o contrato da interface.</p><pre>uv run pytest aula-3-1 -k \"ca0 or dataset\"\nuv run aula-3-1/resumo_vendas.py ..\\dados\\vendas_aula31.csv --saida ..\\dados\\resumo_aula31</pre><p>Os testes conferem cada critério e, no fim, o resumo do dataset inteiro contra uma conta independente.</p>"
+   },
+   {
+    "titulo": "Os seus critérios, testes primeiro",
+    "html": "<p>Para cada critério seu (CA-09 em diante), escreva o teste em <code>labs/aula-3-1/test_meus_criterios.py</code> <strong>antes</strong> de implementar, veja falhar, implemente e veja passar. Cite o id no nome do teste (<code>test_ca09_...</code>) ou no docstring. Os testes do curso conferem que existe pelo menos um teste por critério extra e que os seus testes passam.</p>"
+   },
+   {
+    "titulo": "Revisão, relatório e entrega",
+    "html": "<p>Rode <code>/code-review</code> no Claude Code e decida, achado por achado, o que aceitar, recusar ou registrar como fora de escopo. Escreva <code>labs/aula-3-1/RELATORIO.md</code> com <code>## Spec</code> (o que escrever a spec revelou), <code>## Implementação</code> (como foi com o Claude Code, onde ele errou e como os testes pegaram) e <code>## Revisão</code> (achados aceitos e recusados, e por quê).</p><pre>uv run pytest aula-3-1</pre><p>Depois, no Claude Code: <strong>corrige a aula 3.1</strong>.</p>"
+   }
+  ],
+  "criterios": [
+   [
+    "Testes automáticos (pytest)",
+    "70%",
+    "spec com critérios dado-quando-então, plano e tarefas rastreáveis, programa que passa nos testes de aceitação e no dataset sintético, testes seus para os critérios extras e relatório com as três seções"
+   ],
+   [
+    "Análise do Claude",
+    "30%",
+    "critérios testáveis e com números concretos, rastreabilidade entre spec, plano, tarefas, testes e commits, CLAUDE.md curto que protege os testes de aceitação, e revisão com achados aceitos e recusados justificados"
+   ]
+  ]
+ }
+}

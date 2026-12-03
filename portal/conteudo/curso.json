@@ -132,7 +132,8 @@
         {
           "id": "2-1",
           "titulo": "O que é um agente: o loop e as ferramentas",
-          "resumo": "Uso de ferramentas, o ciclo pensar-agir-observar, condições de parada e tratamento de erros, passo a passo com o Agent SDK. Lab: um agente mínimo com duas ferramentas."
+          "resumo": "Uso de ferramentas, o ciclo pensar-agir-observar, condições de parada e tratamento de erros, passo a passo com o Agent SDK. Lab: um agente mínimo com duas ferramentas.",
+          "liberada": true
         },
         {
           "id": "2-2",
@@ -155,7 +156,8 @@
         {
           "id": "3-1",
           "titulo": "Método de trabalho: SDD com Claude Code",
-          "resumo": "Spec, plano, tarefas, implementação e revisão com o Claude Code."
+          "resumo": "Spec, plano, tarefas, implementação e revisão com o Claude Code.",
+          "liberada": true
         },
         {
           "id": "3-2",
@@ -188,7 +190,8 @@
         {
           "id": "4-4",
           "titulo": "Subagentes, hooks e plugin para o time",
-          "resumo": "Subagentes, hooks como trava de segurança, comandos e um plugin para o time."
+          "resumo": "Subagentes, hooks como trava de segurança, comandos e um plugin para o time.",
+          "liberada": true
         },
         {
           "id": "4-5",
