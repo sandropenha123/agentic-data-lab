@@ -50,11 +50,13 @@ As aulas são publicadas à medida que ficam prontas. O portal mostra quais já 
 
 | | Só ler | Fazer o curso completo |
 |---|---|---|
-| **Para quê** | Assistir aos vídeos, ler os textos e fazer os quizzes | Tudo isso, mais os labs, as notas e o professor |
+| **Para quê** | Assistir aos vídeos, ler os textos e fazer os quizzes | Tudo isso, mais os labs, as notas, o professor no chat e o app com ícone |
 | **Como** | Abra https://sandropenha123.github.io/agentic-data-lab/ | Siga a [instalação do zero](#3-instalação-do-zero) |
 | **Precisa instalar** | Nada | Git, uv e Claude Code |
 | **Precisa de assinatura** | Não | Claude Pro ou Max |
-| **Onde fica o progresso** | No seu navegador | No navegador (vídeos e quiz) e em `meu-progresso/notas.json` (labs) |
+| **Onde fica o progresso** | No seu navegador | Em arquivos na pasta `meu-progresso/` do seu computador |
+
+Não há login: o curso não tem servidor na internet. No site, cada pessoa tem o progresso no próprio navegador. No app, cada aluno roda o curso no próprio computador, com a própria assinatura do Claude, e ninguém vê o progresso de ninguém.
 
 ## 3. Instalação do zero
 
@@ -115,20 +117,26 @@ cd ..
 ```
 Isso cria o ambiente Python dos labs (`labs/.venv`) com o Claude Agent SDK, o DuckDB, o NumPy e o pytest.
 
-### Passo 6 · Abrir o portal na sua máquina
+### Passo 6 · Instalar o app do curso
 
-Na pasta raiz do curso:
+Na pasta raiz do curso, crie o atalho (uma vez só):
 ```powershell
-uv run --no-project portal/abrir.py
+powershell -ExecutionPolicy Bypass -File app\criar_atalho.ps1
 ```
-O navegador abre em http://localhost:8000/docs/. Deixe o terminal aberto enquanto estuda (Ctrl+C encerra).
+Aparece o ícone **Agentic Data Lab** na Área de Trabalho e no Menu Iniciar. Ele abre o curso numa janela própria (do Edge ou do Chrome), com tudo funcionando:
 
-- **Por que abrir assim, e não com dois cliques no arquivo?** Servido pela sua máquina, o portal consegue ler as notas dos labs (`meu-progresso/notas.json`). Aberto direto do arquivo, ele mostra o conteúdo, mas não as notas.
-- **Narração:** o portal usa as vozes do navegador. No **Microsoft Edge**, as vozes "Natural" em português (Francisca, Antonio, Thalita) soam muito melhor. Também há legenda e controle de velocidade.
+- **professor no chat**, respondendo pela sua assinatura do Claude (pelo Claude Code instalado no passo 3, sem chave de API);
+- **progresso** de vídeos e quizzes salvo em `meu-progresso/progresso.json`, junto com as notas dos labs;
+- **estúdio de narração** (botão "Gravar narração" abaixo do vídeo), para quem quer gravar a própria voz.
+
+O app roda só no seu computador (endereço 127.0.0.1) e se encerra sozinho alguns minutos depois que você fecha a janela. Sem atalho, o mesmo app abre com `uv run --project labs app/servidor.py`. Se algo falhar, o registro fica em `meu-progresso/app.log`.
+
+- **Narração:** se houver gravação, o vídeo toca a voz gravada; senão, usa as vozes do navegador. No **Microsoft Edge**, as vozes "Natural" em português (Francisca, Antonio, Thalita) soam muito melhor. Também há legenda e controle de velocidade.
+- **Sem o app:** `uv run --no-project portal/abrir.py` abre só o portal (http://localhost:8000/docs/), com progresso no navegador e professor apenas no Claude Code.
 
 ## 4. Seu primeiro dia: a Aula 0
 
-1. No portal, abra a **Aula 0**: assista ao vídeo e leia o texto.
+1. No app, abra a **Aula 0**: assista ao vídeo e leia o texto.
 2. Rode o checklist do ambiente:
    ```powershell
    cd labs
@@ -140,13 +148,13 @@ O navegador abre em http://localhost:8000/docs/. Deixe o terminal aberto enquant
    ```
    corrige a aula 0
    ```
-5. Recarregue o portal: a nota do lab, o feedback e os tópicos para revisar aparecem na aba Lab e no Boletim.
+5. Volte à janela do app: a nota do lab, o feedback e os tópicos para revisar aparecem na aba Lab e no Boletim.
 
 ## 5. O ciclo de cada aula
 
 1. **Vídeo** (15 a 20 min): o quadro é desenhado enquanto a narração explica, com analogias.
 2. **Texto** (cerca de 1 h): conceito completo, contas com números pequenos, código e exercícios resolvidos (a resposta fica escondida até você abrir).
-3. **Quiz** (12 questões): ao corrigir, o portal mostra o que revisar e leva você ao trecho certo do texto. O botão "Montar plano de estudo" copia um pedido para você colar no Claude Code.
+3. **Quiz** (12 questões): ao corrigir, o portal mostra o que revisar e leva você ao trecho certo do texto. O botão "Montar plano de estudo" pede ao professor um plano a partir dos seus erros (no site sem o app, ele copia o pedido para você colar no Claude Code).
 4. **Lab** (cerca de 1h30): siga as missões do `LAB.md`. Teste quantas vezes quiser:
    ```powershell
    cd labs
@@ -159,9 +167,9 @@ O navegador abre em http://localhost:8000/docs/. Deixe o terminal aberto enquant
 
    Você pode entregar de novo: vale a última.
 
-## 6. O professor no Claude Code
+## 6. O professor
 
-Com o Claude Code aberto na pasta do curso, comece a mensagem com "professor":
+No app, use o botão **Professor** (canto inferior direito): ele responde com o contexto da aula aberta. No Claude Code, com a pasta do curso aberta, comece a mensagem com "professor":
 
 ```
 professor, explique a seção 5 da aula 1.1 com outro exemplo
@@ -170,6 +178,10 @@ professor, qual a diferença entre top-k e top-p? me dá um exercício
 ```
 
 O professor lê o texto da própria aula antes de responder e indica a seção para reler. Nos labs, ele dá pistas e explica os erros, mas só escreve a solução se você pedir explicitamente.
+
+## 6a. Estúdio de narração (para quem cria o curso)
+
+No app, abaixo do vídeo, **Gravar narração** abre o estúdio da aula: cada trecho da fala aparece como teleprompter, com o ritmo sugerido. **Espaço** grava e para, **←/→** mudam de trecho e **O** ouve a gravação. Cada trecho vira um arquivo em `portal/conteudo/audio/<aula>/`; o vídeo toca a sua voz junto com o desenho, trecho a trecho, e os trechos sem gravação passam com legenda. Para publicar as gravações, rode `python portal/build.py` (copia os áudios para `docs/audio/`).
 
 ## 7. Custos, limites e privacidade
 
@@ -183,6 +195,7 @@ O professor lê o texto da própria aula antes de responder e indica a seção p
 ```
 agentic-data-lab/
 ├── docs/index.html          o portal pronto (GitHub Pages e uso local)
+├── app/                     o app do curso: servidor local, atalho e ícone
 ├── portal/
 │   ├── index.html           modelo do portal
 │   ├── conteudo/            curso.json (grade) e as aulas (aula-<id>.json e .texto.html)
