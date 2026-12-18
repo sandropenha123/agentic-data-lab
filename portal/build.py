@@ -32,7 +32,9 @@ if modelo.count("__DADOS__") != 1:
 
 pagina = modelo.replace("__DADOS__", dados)
 # dist/ é a cópia publicada no claude.ai; docs/ é a do GitHub Pages e do uso local (portal/abrir.py)
+CABECA = '<!DOCTYPE html>\n<html lang="pt-BR">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
 for saida in (BASE / "dist" / "index.html", BASE.parent / "docs" / "index.html"):
     saida.parent.mkdir(exist_ok=True)
-    saida.write_text(pagina, encoding="utf-8")
+    # docs/ é servido fora do claude.ai (GitHub Pages e uso local): precisa declarar UTF-8 e o viewport
+    saida.write_text(pagina if saida.parent.name == "dist" else CABECA + pagina, encoding="utf-8")
     print(f"ok: {saida} ({saida.stat().st_size // 1024} KB, aulas embutidas: {', '.join(aulas) or 'nenhuma'})")

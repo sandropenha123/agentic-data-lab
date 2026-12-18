@@ -19,9 +19,14 @@
     ],
     "sobre": {
       "nome": "Sandro Penha",
-      "cargo": "Tech Lead de Dados na Hapvida NotreDame Intermédica",
+      "cargo": "Tech Lead de IA e Dados na Hapvida NotreDame Intermédica",
       "local": "Fortaleza, CE",
-      "resumo": "Comecei na contabilidade e na inteligência de mercado. Em 2019 fui para dados, passei por analytics, ciência e engenharia de dados, e hoje lidero um squad de dados.",
+      "resumo": [
+        "Trabalho com dados desde 2014 e hoje sou Tech Lead de IA e Dados na Hapvida NotreDame Intermédica, onde lidero a squad de Planejamento Estratégico.",
+        "Comecei na contabilidade e na inteligência de mercado, passei por análise e ciência de dados e cheguei à engenharia de dados. Essa base de negócio pesa muito no meu trabalho: antes de pensar na tecnologia, procuro entender qual decisão o dado precisa apoiar.",
+        "Meu foco tem sido levar IA generativa para dentro da engenharia de dados e do analytics. Construí um conjunto de agentes com Claude Code e MCP que cobre ingestão, modelagem dimensional, catalogação, criação de dashboards e homologação no Databricks. Também transformei a plataforma em um ambiente self-service, em que analistas consultam dados e executam rotinas por meio de agentes, com governança no Unity Catalog.",
+        "Gosto muito de formar gente. Já liderei times de ciência de dados, analytics engineering e pesquisa, fui mentor de engenheiros em início de carreira e ajudei analistas de dataviz a migrarem para analytics engineering. Em 2025 fui convidado para dar um seminário sobre ciência de dados aplicada a negócios no MBA de Ciência de Dados da Universidade Federal do Ceará (UFC)."
+      ],
       "trajetoria": [
         {
           "periodo": "2010–2018",
@@ -40,8 +45,8 @@
         },
         {
           "periodo": "2026",
-          "titulo": "Tech Lead de Dados",
-          "texto": "Na Hapvida NotreDame Intermédica, liderando um squad de dados."
+          "titulo": "Tech Lead de IA e Dados",
+          "texto": "Na Hapvida NotreDame Intermédica, liderando a squad de Planejamento Estratégico."
         }
       ]
     }
