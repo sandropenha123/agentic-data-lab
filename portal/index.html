@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
 <style>
-/* Marca sandropenha · Agentic Data Lab.
+/* Agentic Data Lab · curso aberto de Sandro Penha.
    Layout: portfólio de uma pessoa. Fundo preto com grade técnica sutil, azul como única cor de destaque.
    O "quadro" escuro com desenho à mão é a assinatura visual (hero e vídeo-aulas), igual nos dois temas.
    Tema padrão escuro; tema claro inverte só as superfícies. */
@@ -157,7 +157,7 @@ main.dense{gap:30px}
 .idcard{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:grid;gap:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
 .idcard::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent)}
 .idcard .id-top{display:flex;align-items:center;gap:16px;position:relative;z-index:1}
-.idcard .id-top svg{width:60px;height:60px;flex:none}
+.avatar-autor{width:60px;height:60px;flex:none;border-radius:50%;display:grid;place-items:center;white-space:nowrap;background:var(--blue-soft);border:1px solid var(--blue);color:var(--ink);font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing:.02em}
 .idcard h3{font-size:1.45rem;margin-top:2px}
 .idcard .cargo{font-weight:600;line-height:1.45}
 .idcard .resumo{color:var(--muted);line-height:1.6;position:relative;z-index:1}
@@ -368,9 +368,9 @@ footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);displ
 
 <header class="topbar">
   <div class="topbar-in">
-    <a class="brand" href="#inicio" aria-label="sandropenha, Agentic Data Lab, início">
-      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0b1222" stroke="var(--blue)" stroke-width="1.5"/><path d="M15.5 14.5c-1.2-1.4-3.3-1.9-5-1.1-1.8.8-2 3.1-.3 4.1l3.4 1.9c1.9 1.1 1.7 3.6-.4 4.4-1.8.7-3.8.1-5-1.3" fill="none" stroke="#eaf0f8" stroke-width="2.4" stroke-linecap="round"/><path d="M21 31V13.4m0 0h4.6a4.3 4.3 0 1 1 0 8.6H21" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="31.5" cy="29.5" r="2.2" fill="var(--blue)"/></svg>
-      <span class="wordmark">sandro<i>penha</i></span><span class="sub">/ agentic data lab</span>
+    <a class="brand" href="#inicio" aria-label="Agentic Data Lab, início">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0b1222" stroke="#3d7dff" stroke-width="1.5"/><path d="M12 29 20 11 28 29" fill="none" stroke="#eaf0f8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.6 22.2h8.8" fill="none" stroke="#3d7dff" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="11" r="3.1" fill="#3d7dff"/><circle cx="12" cy="29" r="2.8" fill="#eaf0f8"/><circle cx="28" cy="29" r="2.8" fill="#eaf0f8"/></svg>
+      <span class="wordmark">Agentic Data <i>Lab</i></span><span class="sub">por Sandro Penha</span>
     </a>
     <nav class="nav" aria-label="Seções">
       <a href="#inicio" id="nav-inicio">Curso</a>
@@ -382,9 +382,9 @@ footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);displ
 </header>
 
 <main id="view">
-  <section class="hero"><div class="hero-txt"><span class="kicker"><b>sandropenha</b> / agentic data lab</span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
+  <section class="hero"><div class="hero-txt"><span class="kicker">Curso aberto · por <b>Sandro Penha</b></span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
 </main>
-<footer class="rod"><span><b style="color:var(--ink)">sandro<span style="color:var(--blue)">penha</span></b> · Agentic Data Lab · 2026</span><span>Construído com Claude Code. Conteúdo de estudo aberto.</span></footer>
+<footer class="rod"><span><b style="color:var(--ink)">Agentic Data <span style="color:var(--blue)">Lab</span></b> · por Sandro Penha · 2026</span><span>Construído com Claude Code. Conteúdo de estudo aberto.</span></footer>
 
 <button class="fab" id="btn-prof" type="button" aria-haspopup="dialog"><span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span>Professor</button>
 
@@ -416,7 +416,7 @@ const fmt = n => (n == null ? "—" : r1(n).toFixed(1).replace(".", ","));
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const RM = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
-const MARCA = `<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0b1222" stroke="var(--blue)" stroke-width="1.5"/><path d="M15.5 14.5c-1.2-1.4-3.3-1.9-5-1.1-1.8.8-2 3.1-.3 4.1l3.4 1.9c1.9 1.1 1.7 3.6-.4 4.4-1.8.7-3.8.1-5-1.3" fill="none" stroke="#eaf0f8" stroke-width="2.4" stroke-linecap="round"/><path d="M21 31V13.4m0 0h4.6a4.3 4.3 0 1 1 0 8.6H21" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="31.5" cy="29.5" r="2.2" fill="var(--blue)"/></svg>`;
+const AUTOR = `<div class="avatar-autor" aria-hidden="true">SP</div>`;
 const idTxt = id => String(id).replace("-", ".");
 
 const S = { curso: null, aulas: {}, prog: {}, ent: {}, notas: {}, db: null, owner: null, dbState: "carregando", sample: null, route: null };
@@ -1218,7 +1218,7 @@ function viewInicio() {
   return `
   <section class="hero">
     <div class="hero-txt">
-      <span class="kicker"><b>sandropenha</b> / agentic data lab</span>
+      <span class="kicker">Curso aberto · por <b>Sandro Penha</b></span>
       <h1>Agentic Data Lab<span class="dot">.</span></h1>
       <p class="lead">${esc(c.subtitulo)}</p>
       <div class="hero-cta">${nx ? `<a class="btn primary lg" href="#aula-${esc(nx.id)}">${ICO.play}${dono() ? "Continuar" : "Começar"}: Aula ${esc(idTxt(nx.id))}</a>` : ""}<a class="btn lg" href="#trilha">Ver a trilha</a></div>
@@ -1247,7 +1247,7 @@ function viewInicio() {
   </section>
   <section class="sec" id="sec-sobre" aria-labelledby="h-sobre">
     <div class="about">
-      <div class="idcard"><div class="id-top">${MARCA}<div><span class="kicker">Sobre mim</span><h3 id="h-sobre">${esc(so.nome)}</h3></div></div><p class="cargo">${esc(so.cargo)}</p><div class="tags"><span>${esc(so.local)}</span><span>dados</span><span>agentes de IA</span></div></div>
+      <div class="idcard"><div class="id-top">${AUTOR}<div><span class="kicker">Sobre mim</span><h3 id="h-sobre">${esc(so.nome)}</h3></div></div><p class="cargo">${esc(so.cargo)}</p><div class="tags"><span>${esc(so.local)}</span><span>dados</span><span>agentes de IA</span></div></div>
       <div style="display:grid;gap:22px"><div class="bio">${(Array.isArray(so.resumo) ? so.resumo : [so.resumo || ""]).map((par, i) => `<p${i ? "" : ' class="lead" style="color:var(--ink)"'}>${esc(par)}</p>`).join("")}</div><ol class="timeline">${trajetoria}</ol></div>
     </div>
   </section>`;

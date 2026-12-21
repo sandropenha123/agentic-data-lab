@@ -44,7 +44,8 @@ shutil.rmtree(destino_audio, ignore_errors=True)
 if (conteudo / "audio").is_dir():
     shutil.copytree(conteudo / "audio", destino_audio, ignore=shutil.ignore_patterns("*.tmp"))
 
-ICONE = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2238%22%20height%3D%2238%22%20rx%3D%2210%22%20fill%3D%22%230b1222%22%20stroke%3D%22%233d7dff%22%20stroke-width%3D%221.5%22/%3E%3Cpath%20d%3D%22M15.5%2014.5c-1.2-1.4-3.3-1.9-5-1.1-1.8.8-2%203.1-.3%204.1l3.4%201.9c1.9%201.1%201.7%203.6-.4%204.4-1.8.7-3.8.1-5-1.3%22%20fill%3D%22none%22%20stroke%3D%22%23eaf0f8%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M21%2031V13.4m0%200h4.6a4.3%204.3%200%201%201%200%208.6H21%22%20fill%3D%22none%22%20stroke%3D%22%233d7dff%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3Ccircle%20cx%3D%2231.5%22%20cy%3D%2229.5%22%20r%3D%222.2%22%20fill%3D%22%233d7dff%22/%3E%3C/svg%3E">\n'
+import urllib.parse
+ICONE = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + urllib.parse.quote((BASE.parent / "app" / "icone.svg").read_text(encoding="utf-8").strip()) + '">\n'
 CABECA = '<!DOCTYPE html>\n<html lang="pt-BR">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' + ICONE
 for saida in (BASE / "dist" / "index.html", BASE.parent / "docs" / "index.html"):
     saida.parent.mkdir(exist_ok=True)
