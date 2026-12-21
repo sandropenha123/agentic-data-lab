@@ -89,6 +89,9 @@ code,pre{font-family:var(--f-mono)}
 main{max-width:1180px;margin:0 auto;display:grid;gap:72px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:44px 120px}
 main.dense{gap:30px}
+.aviso-site{background:var(--blue-soft);border-bottom:1px solid var(--line2)}
+.aviso-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:.9rem}
+.aviso-in p{flex:1 1 420px;margin:0;line-height:1.5}
 .banner{border-radius:12px;padding:11px 15px;font-size:.92rem;background:var(--warn-soft);border:1px solid var(--line)}
 .banner b{color:var(--warn)}
 .sec{display:grid;gap:22px}
@@ -381,6 +384,13 @@ footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);displ
     </nav>
   </div>
 </header>
+<div class="aviso-site" id="aviso-site" hidden role="note">
+  <div class="aviso-in">
+    <p><b>Você está no modo de leitura.</b> Vídeos, textos e quizzes funcionam aqui, mas o progresso fica só neste navegador e o professor no chat não está disponível. Para fazer o curso completo, com professor, labs, notas e progresso salvo, instale o app no seu computador.</p>
+    <a class="btn primary sm" href="https://github.com/sandropenha123/agentic-data-lab#3-instala%C3%A7%C3%A3o-do-zero" target="_blank" rel="noopener">Como instalar o app</a>
+    <button class="btn ghost sm" type="button" id="aviso-fechar" aria-label="Fechar aviso">Fechar</button>
+  </div>
+</div>
 
 <main id="view">
   <section class="hero"><div class="hero-txt"><span class="kicker">Curso aberto · por <b>sandropenha</b></span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
@@ -563,6 +573,11 @@ async function initLocal() {
     if (j.entregas && typeof j.entregas === "object") S.ent = Object.assign({}, S.ent, j.entregas);
     refresh();
   }).catch(() => {});
+  // site (GitHub Pages ou portal sem o app): avisa que o curso completo é pelo app
+  if (lsGet("aviso-site-fechado") !== "1") {
+    const av = $("#aviso-site"); if (av) av.hidden = false;
+    const bt = $("#aviso-fechar"); if (bt) bt.addEventListener("click", () => { $("#aviso-site").hidden = true; lsSet("aviso-site-fechado", "1"); });
+  }
   updateChatUi(); render(true);
 }
 function initCaps() {
