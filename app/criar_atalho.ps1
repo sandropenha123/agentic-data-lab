@@ -2,7 +2,7 @@
 # Uso, na pasta raiz do curso:  powershell -ExecutionPolicy Bypass -File app\criar_atalho.ps1
 $raiz = Split-Path -Parent $PSScriptRoot
 $vbs  = Join-Path $PSScriptRoot "abrir-app.vbs"
-$ico  = Join-Path $PSScriptRoot "icone.ico"
+$ico  = Join-Path $PSScriptRoot "icone-adl.ico"
 $sh   = New-Object -ComObject WScript.Shell
 $destinos = @([Environment]::GetFolderPath("Desktop"), (Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs"))
 foreach ($pasta in $destinos) {

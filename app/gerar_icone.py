@@ -37,9 +37,9 @@ def main():
     for t, b in imgs:
         dirs += struct.pack("<BBBBHHII", t % 256, t % 256, 0, 0, 1, 32, len(b), desloc)
         dados += b; desloc += len(b)
-    (AQUI / "icone.ico").write_bytes(cab + dirs + dados)
+    (AQUI / "icone-adl.ico").write_bytes(cab + dirs + dados)
     (AQUI / "icone.png").write_bytes(imgs[0][1])
-    print("ok:", AQUI / "icone.ico")
+    print("ok:", AQUI / "icone-adl.ico")
 
 
 if __name__ == "__main__":
