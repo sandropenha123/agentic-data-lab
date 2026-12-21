@@ -1,5 +1,5 @@
 {
-  "versao": 7,
+  "versao": 8,
   "marca": "Agentic Data Lab",
   "autor": "sandropenha",
   "nome": "Agentic Data Lab",
@@ -10,7 +10,7 @@
     "minimo": 7.0
   },
   "apresentacao": {
-    "oque": "Um curso prático em 12 módulos e 71 aulas, cerca de 213 horas. Cada aula tem vídeo-aula desenhada à mão, leitura longa com exemplos resolvidos e código, quiz e um lab em que você constrói algo que o próprio Claude Code testa e corrige.",
+    "oque": "Um curso prático em 13 módulos e 80 aulas, cerca de 240 horas. Cada aula tem vídeo-aula desenhada à mão, leitura longa com exemplos resolvidos e código, quiz e um lab em que você constrói algo que o próprio Claude Code testa e corrige.",
     "praquem": "Para quem trabalha com dados e quer construir, operar e liderar agentes de IA: de analistas e engenheiros de dados a tech leads.",
     "como": "Tudo roda no seu computador, com Claude Code, Python e DuckDB. O Databricks entra num módulo próprio, com a conta gratuita. As fontes são documentação oficial e material aberto, em português sempre que existe.",
     "motivacao": [
@@ -132,7 +132,7 @@
     {
       "id": "2",
       "titulo": "Fundamentos de agentes",
-      "horas": 9,
+      "horas": 12,
       "descricao": "Do LLM ao agente: o loop com ferramentas, os padrões de workflow e de agentes, e o ecossistema do Claude Code.",
       "aulas": [
         {
@@ -151,6 +151,11 @@
           "id": "2-3",
           "titulo": "O ecossistema Claude Code: MCP, skills, subagentes, hooks e plugins",
           "resumo": "MCP (clientes, servidores, tools e resources), skills, subagentes, hooks, plugins e o Agent SDK, e quando usar cada um."
+        },
+        {
+          "id": "2-4",
+          "titulo": "Teoria de agentes: do agente reativo à agentic AI",
+          "resumo": "Agentes reativos, deliberativos e híbridos; ambiente, sensores, atuadores e objetivos; agentes com utilidade e com aprendizado; a evolução até os agentes com LLM e o que mudou de fato."
         }
       ]
     },
@@ -503,17 +508,65 @@
     },
     {
       "id": "11",
+      "titulo": "Do caso de uso à adoção: estratégia, ética e governança",
+      "descricao": "O lado de negócio e de organização de um projeto de agentes: onde vale a pena automatizar, como estruturar e prototipar o caso de uso, quando usar plataformas no-code, ética, governança e normas, riscos, gestão do projeto e adoção pelas pessoas.",
+      "aulas": [
+        {
+          "id": "11-1",
+          "titulo": "Mapeamento e priorização de oportunidades",
+          "resumo": "Encontrar tarefas repetitivas e decisões apoiáveis por agentes, analisar processos, estimar impacto e viabilidade e priorizar casos de uso com uma matriz e números."
+        },
+        {
+          "id": "11-2",
+          "titulo": "Estruturação do caso de uso e storyboard",
+          "resumo": "Objetivo, escopo, stakeholders, métricas de sucesso e roadmap; design thinking aplicado à automação, storyboard de como o agente vai atuar e protótipo funcional."
+        },
+        {
+          "id": "11-3",
+          "titulo": "Plataformas no-code e low-code × código",
+          "resumo": "O que plataformas de automação e de agentes sem código oferecem, REST APIs e webhooks, e o critério para escolher entre elas e um agente escrito com o Agent SDK."
+        },
+        {
+          "id": "11-4",
+          "titulo": "Ética em sistemas autônomos",
+          "resumo": "Impactos sociais e organizacionais, vieses, transparência, responsabilidade por decisões automatizadas e dilemas éticos típicos de agentes."
+        },
+        {
+          "id": "11-5",
+          "titulo": "Governança, compliance e normas para agentes",
+          "resumo": "LGPD, regulação de IA, normas e frameworks de gestão de IA, políticas de controle, trilha de auditoria e transparência das ações dos agentes."
+        },
+        {
+          "id": "11-6",
+          "titulo": "Avaliação de impacto e riscos",
+          "resumo": "Métodos de avaliação de risco de IA, análise de impacto, simulação de cenários e plano de mitigação para um agente em produção."
+        },
+        {
+          "id": "11-7",
+          "titulo": "Gestão de projetos de agentes",
+          "resumo": "Planejamento, roadmap e backlog, métodos ágeis aplicados a projetos de IA, estimativa com incerteza e critérios de pronto."
+        },
+        {
+          "id": "11-8",
+          "titulo": "Gestão de mudança e adoção",
+          "resumo": "Estratégias de implantação, transformação organizacional, frameworks de adoção, treinamento e como medir se as pessoas de fato usam o agente."
+        }
+      ],
+      "horas": 24
+    },
+    {
+      "id": "12",
       "titulo": "Consultoria em dados com agentes",
       "horas": 6,
       "descricao": "Do primeiro cliente à proposta, precificação, entrega e encerramento.",
       "aulas": [
         {
-          "id": "11-1",
+          "id": "12-1",
           "titulo": "O trabalho de consultoria",
           "resumo": "Primeiro cliente, discovery, proposta e precificação."
         },
         {
-          "id": "11-2",
+          "id": "12-2",
           "titulo": "Da entrega ao encerramento",
           "resumo": "Entrega, iteração, suporte e encerramento; proposta completa para um cliente fictício."
         }

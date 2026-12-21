@@ -4,7 +4,7 @@
 
 Por Sandro Penha · [Abrir o curso no navegador](https://sandropenha123.github.io/agentic-data-lab/)
 
-O curso tem 12 módulos e 71 aulas, cerca de 213 horas. Cada aula tem:
+O curso tem 13 módulos e 80 aulas, cerca de 240 horas. Cada aula tem:
 - vídeo-aula desenhada à mão, narrada pelo navegador;
 - leitura longa com exemplos resolvidos e código;
 - quiz com feedback por tópico;
