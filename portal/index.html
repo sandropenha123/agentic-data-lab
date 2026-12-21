@@ -157,7 +157,8 @@ main.dense{gap:30px}
 .idcard{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:grid;gap:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
 .idcard::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent)}
 .idcard .id-top{display:flex;align-items:center;gap:16px;position:relative;z-index:1}
-.avatar-autor{width:60px;height:60px;flex:none;border-radius:50%;display:grid;place-items:center;white-space:nowrap;background:var(--blue-soft);border:1px solid var(--blue);color:var(--ink);font-family:var(--f-display);font-weight:700;font-size:1.25rem;letter-spacing:.02em}
+.avatar-autor{flex:none;border-radius:12px;padding:8px 12px;white-space:nowrap;background:var(--blue-soft);border:1px solid var(--line2);color:var(--ink);font-family:var(--f-display);font-weight:700;font-size:1rem;letter-spacing:-.02em}
+.avatar-autor i,.brand .sub i{font-style:normal;color:var(--blue)}
 .idcard h3{font-size:1.45rem;margin-top:2px}
 .idcard .cargo{font-weight:600;line-height:1.45}
 .idcard .resumo{color:var(--muted);line-height:1.6;position:relative;z-index:1}
@@ -370,7 +371,7 @@ footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);displ
   <div class="topbar-in">
     <a class="brand" href="#inicio" aria-label="Agentic Data Lab, início">
       <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0b1222" stroke="#3d7dff" stroke-width="1.5"/><path d="M12 29 20 11 28 29" fill="none" stroke="#eaf0f8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.6 22.2h8.8" fill="none" stroke="#3d7dff" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="11" r="3.1" fill="#3d7dff"/><circle cx="12" cy="29" r="2.8" fill="#eaf0f8"/><circle cx="28" cy="29" r="2.8" fill="#eaf0f8"/></svg>
-      <span class="wordmark">Agentic Data <i>Lab</i></span><span class="sub">por Sandro Penha</span>
+      <span class="wordmark">Agentic Data <i>Lab</i></span><span class="sub">por sandro<i>penha</i></span>
     </a>
     <nav class="nav" aria-label="Seções">
       <a href="#inicio" id="nav-inicio">Curso</a>
@@ -382,9 +383,9 @@ footer.rod{max-width:1180px;margin:0 auto;border-top:1px solid var(--line);displ
 </header>
 
 <main id="view">
-  <section class="hero"><div class="hero-txt"><span class="kicker">Curso aberto · por <b>Sandro Penha</b></span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
+  <section class="hero"><div class="hero-txt"><span class="kicker">Curso aberto · por <b>sandropenha</b></span><h1>Agentic Data Lab<span class="dot">.</span></h1><p class="lead">Carregando o laboratório.</p></div></section>
 </main>
-<footer class="rod"><span><b style="color:var(--ink)">Agentic Data <span style="color:var(--blue)">Lab</span></b> · por Sandro Penha · 2026</span><span>Construído com Claude Code. Conteúdo de estudo aberto.</span></footer>
+<footer class="rod"><span><b style="color:var(--ink)">Agentic Data <span style="color:var(--blue)">Lab</span></b> · por sandro<span style="color:var(--blue)">penha</span> · 2026</span><span>Construído com Claude Code. Conteúdo de estudo aberto.</span></footer>
 
 <button class="fab" id="btn-prof" type="button" aria-haspopup="dialog"><span class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10H10l-4 4v-4H4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg></span>Professor</button>
 
@@ -416,7 +417,7 @@ const fmt = n => (n == null ? "—" : r1(n).toFixed(1).replace(".", ","));
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const RM = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
-const AUTOR = `<div class="avatar-autor" aria-hidden="true">SP</div>`;
+const AUTOR = `<div class="avatar-autor" aria-hidden="true">sandro<i>penha</i></div>`;
 const idTxt = id => String(id).replace("-", ".");
 
 const S = { curso: null, aulas: {}, prog: {}, ent: {}, notas: {}, db: null, owner: null, dbState: "carregando", sample: null, route: null };
@@ -1218,7 +1219,7 @@ function viewInicio() {
   return `
   <section class="hero">
     <div class="hero-txt">
-      <span class="kicker">Curso aberto · por <b>Sandro Penha</b></span>
+      <span class="kicker">Curso aberto · por <b>sandropenha</b></span>
       <h1>Agentic Data Lab<span class="dot">.</span></h1>
       <p class="lead">${esc(c.subtitulo)}</p>
       <div class="hero-cta">${nx ? `<a class="btn primary lg" href="#aula-${esc(nx.id)}">${ICO.play}${dono() ? "Continuar" : "Começar"}: Aula ${esc(idTxt(nx.id))}</a>` : ""}<a class="btn lg" href="#trilha">Ver a trilha</a></div>

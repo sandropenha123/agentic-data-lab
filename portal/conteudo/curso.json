@@ -1,7 +1,7 @@
 {
   "versao": 7,
   "marca": "Agentic Data Lab",
-  "autor": "Sandro Penha",
+  "autor": "sandropenha",
   "nome": "Agentic Data Lab",
   "subtitulo": "Um laboratório aberto para aprender a construir agentes de IA que trabalham com dados, do zero ao deploy, com Claude Code.",
   "criterio": {
